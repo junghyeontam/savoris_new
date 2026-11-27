@@ -56,8 +56,9 @@ function New-RandomSecret {
 foreach ($tool in 'java', 'node', 'npm.cmd', 'docker') {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "Missing prerequisite: $tool (see README.md)." }
 }
-$javaMajor = ((& java -version 2>&1)[0] | Select-String -Pattern '"(\d+)' ).Matches[0].Groups[1].Value
-if ([int]$javaMajor -lt 17) { throw "Java 17+ is required (found $javaMajor)." }
+$javaVersionText = (cmd /c 'java -version 2>&1' | Out-String)
+if ($javaVersionText -notmatch '"(\d+)') { throw 'Cannot read the Java version (java -version).' }
+if ([int]$Matches[1] -lt 17) { throw "Java 17+ is required (found $($Matches[1]))." }
 $nodeMajor = [int]((& node -v).TrimStart('v').Split('.')[0])
 if ($nodeMajor -lt 20) { throw "Node.js 20+ is required (found $(& node -v))." }
 

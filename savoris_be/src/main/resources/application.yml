@@ -77,7 +77,7 @@ savoris:
     # API key set on the SePay webhook (Authorization: Apikey <key>). Empty = webhook off, the cashier confirms transfers
     api-key: ${SEPAY_API_KEY:}
   reservation:
-    # Opening windows of a branch that has not set its own hours yet (Chi nhÃ¡nh > Giá» má»Ÿ cá»­a), every day
+    # Opening windows of a branch that has not set its own hours yet (Chi nhánh > Giờ mở cửa), every day
     default-hours: "11:00-14:00,17:00-22:00"
   kitchen:
     # Max dish portions waiting/cooking per branch before takeaway & delivery are paused.
@@ -85,10 +85,10 @@ savoris:
     default-capacity: 40
   approval:
     # Manual discount (percent of the bill) a cashier may give alone; above it the branch manager approves.
-    # Override per branch with branches.discount_approval_percent (Chi nhÃ¡nh > Cáº¥u hÃ¬nh).
+    # Override per branch with branches.discount_approval_percent (Chi nhánh > Cấu hình).
     manual-discount-max-percent: 10
   alerts:
-    # "Cáº§n chÃº Ã½" on the owner's overview. Ratios are over the last `window-days` days.
+    # "Cần chú ý" on the owner's overview. Ratios are over the last `window-days` days.
     window-days: 7
     # Kitchen overloaded and the oldest waiting dish older than this
     kitchen-overload-minutes: 15
