@@ -30,7 +30,7 @@ npm install
 npm run dev          # http://localhost:5173
 ```
 
-Tài khoản demo (database trống sẽ tự có dữ liệu mẫu): `owner` / `Owner@123`; `manager1..9`, `cashier1..9`, `chef1..9`, `waiter1..9` / `Staff@123`. Màn hình đăng nhập có nút điền nhanh.
+Tài khoản demo và cách nạp dữ liệu mẫu: xem [README.md ở thư mục gốc](../README.md) (mục "Tài khoản mẫu"; ví dụ `admin` / `Savoris@Dev2026`).
 
 ## Màn hình theo vai trò
 
