@@ -1,0 +1,59 @@
+# ---- Secrets (never commit) ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+_keys_backup/
+**/certs/
+.local-run/
+
+# ---- Nested repositories' own metadata (see README: monorepo) ----
+savoris_be/.git.nested/
+savoris_fe/.git.nested/
+
+# ---- Build output / dependencies / caches ----
+node_modules/
+target/
+dist/
+dist-ssr/
+build/
+.npm-cache/
+.cache/
+.vite/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo
+.mvn/wrapper/maven-wrapper.jar
+
+# ---- Logs / temp ----
+*.log
+*.pid
+*.tmp
+*.bak
+*.swp
+.DS_Store
+Thumbs.db
+~$*
+
+# ---- IDE / tooling ----
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.claude/
+.playwright-mcp/
+.impeccable/review/
+.impeccable/hook.cache.json
+.impeccable/config.local.json
+.vercel
+
+# ---- Local-only heavy artifacts ----
+savoris_fe/artifacts/
+report-work/Backups/
+report-work/qa-run/
+database/.work/
+database/seed/*.tmp

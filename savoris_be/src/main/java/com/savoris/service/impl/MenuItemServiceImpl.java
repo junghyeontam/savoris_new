@@ -1,0 +1,137 @@
+package com.savoris.service.impl;
+
+import com.savoris.dto.request.CreateMenuItemRequest;
+import com.savoris.dto.request.UpdateMenuItemRequest;
+import com.savoris.dto.response.MenuItemResponse;
+import com.savoris.entity.MenuItemEntity;
+import com.savoris.repository.MenuCategoryRepository;
+import com.savoris.repository.MenuItemRepository;
+import com.savoris.service.MenuItemService;
+import com.savoris.exception.AppException;
+import com.savoris.exception.ErrorCode;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class MenuItemServiceImpl implements MenuItemService {
+
+    private final MenuItemRepository itemRepository;
+    private final MenuCategoryRepository categoryRepository;
+
+    @Override
+    @Transactional
+    public MenuItemResponse createItem(CreateMenuItemRequest request) {
+        if (itemRepository.findByCode(request.getCode()).isPresent()) {
+            throw new AppException(ErrorCode.DUPLICATE_CODE, "Item code already exists: " + request.getCode());
+        }
+        requireActiveCategory(request.getCategoryId());
+
+        MenuItemEntity item = MenuItemEntity.builder()
+            .code(request.getCode())
+            .name(request.getName())
+            .description(request.getDescription())
+            .categoryId(request.getCategoryId())
+            .basePrice(request.getBasePrice())
+            .imageUrl(request.getImageUrl())
+            .unit(request.getUnit() != null ? request.getUnit() : "phần")
+            .isActive(request.getIsActive() != null ? request.getIsActive() : true)
+            .needsKitchen(request.getNeedsKitchen() != null ? request.getNeedsKitchen() : true)
+            .takeawayAvailable(request.getTakeawayAvailable() != null ? request.getTakeawayAvailable() : true)
+            .station(request.getStation() != null ? request.getStation() : com.savoris.constant.KitchenStation.KITCHEN)
+            .build();
+
+        MenuItemEntity saved = itemRepository.save(item);
+        log.info("Created menu item: {} ({})", saved.getName(), saved.getCode());
+        return MenuItemResponse.from(saved);
+    }
+
+    @Override
+    public MenuItemResponse getItem(Integer itemId) {
+        MenuItemEntity item = itemRepository.findById(itemId)
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Item not found: " + itemId));
+        return MenuItemResponse.from(item);
+    }
+
+    @Override
+    @Transactional
+    public MenuItemResponse updateItem(Integer itemId, UpdateMenuItemRequest request) {
+        MenuItemEntity item = itemRepository.findById(itemId)
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Item not found: " + itemId));
+
+        if (request.getCategoryId() != null && !request.getCategoryId().equals(item.getCategoryId())) {
+            requireActiveCategory(request.getCategoryId());
+            item.setCategoryId(request.getCategoryId());
+        }
+        item.setName(request.getName());
+        item.setDescription(request.getDescription());
+        if (request.getBasePrice() != null) {
+            item.setBasePrice(request.getBasePrice());
+        }
+        if (request.getImageUrl() != null) {
+            item.setImageUrl(request.getImageUrl());
+        }
+        if (request.getUnit() != null) {
+            item.setUnit(request.getUnit());
+        }
+        if (request.getIsActive() != null) {
+            item.setIsActive(request.getIsActive());
+        }
+        if (request.getNeedsKitchen() != null) {
+            item.setNeedsKitchen(request.getNeedsKitchen());
+        }
+        if (request.getTakeawayAvailable() != null) {
+            item.setTakeawayAvailable(request.getTakeawayAvailable());
+        }
+        if (request.getStation() != null) {
+            item.setStation(request.getStation());
+        }
+
+        MenuItemEntity updated = itemRepository.save(item);
+        log.info("Updated menu item: {} ({})", updated.getName(), updated.getCode());
+        return MenuItemResponse.from(updated);
+    }
+
+    @Override
+    @Transactional
+    public void deleteItem(Integer itemId) {
+        MenuItemEntity item = itemRepository.findById(itemId)
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Item not found: " + itemId));
+
+        // Soft-delete so historical orders, reviews, and recipes keep their referential integrity
+        item.setIsActive(false);
+        item.setDeletedAt(LocalDateTime.now());
+        itemRepository.save(item);
+        log.info("Soft-deleted menu item: {} ({})", item.getName(), item.getCode());
+    }
+
+    private void requireActiveCategory(Integer categoryId) {
+        categoryRepository.findById(categoryId)
+            .filter(c -> Boolean.TRUE.equals(c.getIsActive()))
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Active menu category not found: " + categoryId));
+    }
+
+    @Override
+    public List<MenuItemResponse> getItemsByCategory(Integer categoryId) {
+        return itemRepository.findByCategoryId(categoryId)
+            .stream()
+            .filter(item -> Boolean.TRUE.equals(item.getIsActive()) && item.getDeletedAt() == null)
+            .map(MenuItemResponse::from)
+            .toList();
+    }
+
+    @Override
+    public List<MenuItemResponse> searchItems(String name) {
+        return itemRepository.findByNameContainingIgnoreCase(name)
+            .stream()
+            .filter(item -> Boolean.TRUE.equals(item.getIsActive()) && item.getDeletedAt() == null)
+            .map(MenuItemResponse::from)
+            .toList();
+    }
+}

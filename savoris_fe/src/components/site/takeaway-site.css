@@ -1,0 +1,642 @@
+/* Luxury dark + antique gold SAVORIS Takeaway Modal, Cart Drawer, Checkout & Tracking */
+
+.svt-dialog {
+  width: min(560px, calc(100% - 28px));
+  max-height: calc(100dvh - 36px);
+  padding: 0;
+  border: 1px solid #c1a16d44;
+  border-radius: 14px;
+  background: #0d1010;
+  color: #f3efe6;
+  overflow: auto;
+  box-shadow: 0 24px 64px #000000cc;
+}
+.svt-dialog::backdrop {
+  background: #000000cc;
+  backdrop-filter: blur(8px);
+}
+.svt-modal {
+  padding: 26px 26px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.svt-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+.svt-kicker {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #c1a16d;
+  font-weight: 600;
+}
+.svt-modal-head h2 {
+  margin: 4px 0 0;
+  font-family: 'Noto Serif Display Variable', Georgia, serif;
+  font-weight: 400;
+  font-size: 26px;
+  line-height: 1.2;
+  color: #f5f1e8;
+}
+.svt-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.svt-cart-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid #c1a16d55;
+  background: #c1a16d18;
+  color: #e9d2a6;
+  font-size: 12.5px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.svt-cart-chip:hover {
+  background: #c1a16d2c;
+}
+.svt-close-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid #ffffff24;
+  background: #141818;
+  color: #f3efe6;
+  cursor: pointer;
+}
+.svt-close-btn:hover {
+  border-color: #c1a16d;
+  color: #c1a16d;
+}
+
+.svt-dish-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px;
+  border-radius: 10px;
+  background: #141818;
+  border: 1px solid #ffffff16;
+}
+.svt-dish-thumb {
+  width: 82px;
+  height: 82px;
+  border-radius: 10px;
+  overflow: hidden;
+  flex: none;
+  background: #1c2222;
+  display: grid;
+  place-items: center;
+  color: #c1a16d;
+  font-family: 'Noto Serif Display Variable', Georgia, serif;
+  font-size: 28px;
+}
+.svt-dish-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.svt-dish-meta {
+  min-width: 0;
+  flex: 1;
+}
+.svt-dish-meta h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: #f7f3eb;
+}
+.svt-dish-sub {
+  margin: 4px 0 6px;
+  font-size: 13px;
+  color: #a6a198;
+}
+.svt-dish-price {
+  font-size: 17px;
+  font-weight: 600;
+  color: #c9a86e;
+}
+
+.svt-divider {
+  height: 1px;
+  background: #ffffff18;
+}
+
+.svt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.svt-field > label,
+.svt-field > span {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #e4dfd5;
+}
+.svt-select,
+.svt-input,
+.svt-textarea {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 9px;
+  border: 1px solid #ffffff24;
+  background: #121515;
+  color: #f4f0e8;
+  font: 400 14px/1.5 'Be Vietnam Pro', system-ui, sans-serif;
+}
+.svt-select:focus,
+.svt-input:focus,
+.svt-textarea:focus {
+  outline: none;
+  border-color: #c1a16d;
+}
+.svt-textarea {
+  resize: vertical;
+  min-height: 76px;
+}
+
+.svt-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.svt-status-pill--ok {
+  background: #132a1d;
+  border: 1px solid #2b6b46;
+  color: #9be5b8;
+}
+.svt-status-pill--warn {
+  background: #2b2110;
+  border: 1px solid #7d5b20;
+  color: #f2cf8d;
+}
+.svt-status-pill--bad {
+  background: #2e1414;
+  border: 1px solid #7d2c2c;
+  color: #f3a6a0;
+}
+
+.svt-qty-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.svt-qty-ctrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+.svt-qty-btn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid #ffffff30;
+  background: #141818;
+  color: #f3efe6;
+  cursor: pointer;
+}
+.svt-qty-btn:hover:not(:disabled) {
+  border-color: #c1a16d;
+  color: #c1a16d;
+}
+.svt-qty-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.svt-qty-val {
+  min-width: 26px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 600;
+  color: #fff;
+}
+
+.svt-subtotal-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-top: 12px;
+  border-top: 1px solid #ffffff18;
+}
+.svt-subtotal-row span {
+  font-size: 14px;
+  color: #bdb8af;
+}
+.svt-subtotal-row strong {
+  font-size: 20px;
+  color: #d6b67d;
+}
+
+.svt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 13px 18px;
+  border-radius: 9px;
+  border: 1px solid #c1a16d;
+  font: 600 13px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.2s, color 0.2s, border-color 0.2s, opacity 0.2s;
+}
+.svt-btn--gold {
+  background: #9f8659;
+  border-color: #c1a16d;
+  color: #0e100f;
+}
+.svt-btn--gold:hover:not(:disabled) {
+  background: #c1a16d;
+}
+.svt-btn--outline {
+  background: transparent;
+  border-color: #ffffff30;
+  color: #f3efe6;
+}
+.svt-btn--outline:hover:not(:disabled) {
+  border-color: #c1a16d;
+  color: #e6cb99;
+}
+.svt-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.svt-btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+/* Floating takeaway cart pill on public menu pages */
+.svt-float-cart {
+  position: fixed;
+  right: 22px;
+  bottom: 24px;
+  z-index: 65;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border-radius: 999px;
+  border: 1px solid #c1a16d;
+  background: #121515f2;
+  backdrop-filter: blur(12px);
+  color: #f6eedf;
+  text-decoration: none;
+  box-shadow: 0 14px 36px #00000099;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.svt-float-cart:hover {
+  background: #c1a16d;
+  color: #0d1010;
+}
+.svt-float-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #c1a16d;
+  color: #0d1010;
+  font-size: 12px;
+  font-weight: 700;
+}
+.svt-float-cart:hover .svt-float-badge {
+  background: #0d1010;
+  color: #e7cca0;
+}
+
+/* Full Takeaway Page (/mang-ve and /mang-ve/:slug) */
+.svt-page {
+  min-height: 100dvh;
+  background: #080909;
+  color: #f2eee6;
+}
+.svt-main {
+  padding: 104px 0 80px;
+}
+.svt-shell {
+  width: min(1240px, calc(100% - 32px));
+  margin: 0 auto;
+}
+.svt-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 24px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid #ffffff1a;
+}
+.svt-hero h1 {
+  margin: 6px 0 6px;
+  font-family: 'Noto Serif Display Variable', Georgia, serif;
+  font-weight: 400;
+  font-size: clamp(32px, 3.6vw, 48px);
+  line-height: 1.1;
+}
+.svt-hero h1 em {
+  color: #c1a16d;
+  font-style: italic;
+}
+.svt-hero p {
+  margin: 0;
+  color: #a9a49b;
+  font-size: 14.5px;
+}
+.svt-branch-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+.svt-branch-card {
+  flex: 1 1 240px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid #ffffff1c;
+  background: #101313;
+  color: #f2eee6;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color 0.2s, background 0.2s;
+}
+.svt-branch-card:hover {
+  border-color: #c1a16d88;
+}
+.svt-branch-card.is-selected {
+  border-color: #c1a16d;
+  background: #171510;
+  box-shadow: 0 0 0 1px #c1a16d44;
+}
+.svt-branch-card strong {
+  font-size: 15px;
+  color: #f7f3eb;
+}
+.svt-branch-card small {
+  font-size: 12.5px;
+  color: #9e998f;
+}
+
+.svt-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(340px, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.svt-catalog-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.svt-cat-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.svt-cat-pills button {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #ffffff20;
+  background: #101313;
+  color: #b8b3aa;
+  font-size: 12px;
+  cursor: pointer;
+}
+.svt-cat-pills button.is-active {
+  border-color: #c1a16d;
+  background: #c1a16d22;
+  color: #eccf9c;
+}
+.svt-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
+}
+.svt-menu-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 11px;
+  border: 1px solid #ffffff16;
+  background: #101313;
+  overflow: hidden;
+}
+.svt-menu-card.is-out {
+  opacity: 0.58;
+}
+.svt-menu-photo {
+  position: relative;
+  aspect-ratio: 16 / 11;
+  background: #181c1c;
+  overflow: hidden;
+}
+.svt-menu-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.svt-menu-body {
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+.svt-menu-body h3 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 600;
+  color: #f6f2ea;
+}
+.svt-menu-foot {
+  margin-top: auto;
+  padding-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.svt-checkout-box {
+  position: sticky;
+  top: 96px;
+  padding: 20px;
+  border-radius: 12px;
+  border: 1px solid #c1a16d44;
+  background: #101313;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.svt-checkout-box h2 {
+  margin: 0;
+  font-family: 'Noto Serif Display Variable', Georgia, serif;
+  font-weight: 400;
+  font-size: 24px;
+  color: #f7f3eb;
+}
+.svt-cart-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.svt-cart-item {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: #161a1a;
+  border: 1px solid #ffffff14;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.svt-cart-item.is-invalid {
+  border-color: #8c3434;
+  background: #241313;
+}
+.svt-cart-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.svt-cart-note-input {
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid #ffffff1a;
+  background: #0d1010;
+  color: #e6e1d7;
+  font-size: 12.5px;
+}
+.svt-promo-row {
+  display: flex;
+  gap: 8px;
+}
+.svt-promo-row input {
+  flex: 1;
+}
+.svt-money-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 12px;
+  border-top: 1px solid #ffffff1a;
+  font-size: 13.5px;
+}
+.svt-money-lines > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: #c7c2b9;
+}
+.svt-money-lines .svt-grand {
+  padding-top: 8px;
+  margin-top: 4px;
+  border-top: 1px solid #ffffff1c;
+  font-size: 16px;
+  font-weight: 600;
+  color: #f6f2ea;
+}
+.svt-money-lines .svt-grand strong {
+  color: #d9b87e;
+  font-size: 20px;
+}
+.svt-pay-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid #ffffff20;
+  background: #141818;
+  cursor: pointer;
+}
+.svt-pay-option.is-on {
+  border-color: #c1a16d;
+  background: #1b1710;
+}
+.svt-pay-option.is-off {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+.svt-pay-option strong {
+  display: block;
+  font-size: 13.5px;
+  color: #f6f2ea;
+}
+.svt-pay-option span {
+  font-size: 12px;
+  color: #a39e95;
+}
+
+/* Header takeaway cart pill */
+.sv-cart-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: 999px;
+  border: 1px solid #c1a16d66;
+  background: #c1a16d1c;
+  color: #eed6aa;
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.sv-cart-link:hover {
+  background: #c1a16d33;
+}
+
+@media (max-width: 960px) {
+  .svt-layout {
+    grid-template-columns: 1fr;
+  }
+  .svt-checkout-box {
+    position: static;
+  }
+}
+@media (max-width: 640px) {
+  .svt-modal {
+    padding: 20px 16px;
+  }
+  .svt-btn-row {
+    grid-template-columns: 1fr;
+  }
+  .svt-float-cart {
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+    justify-content: center;
+  }
+}

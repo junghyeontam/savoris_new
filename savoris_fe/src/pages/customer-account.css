@@ -1,0 +1,701 @@
+/* Customer membership & account portal — compact fine-dining dark-luxury lounge */
+.svc-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(ellipse 80% 40% at 50% 0%, rgba(193, 161, 109, 0.06), transparent 65%), var(--sv-bg);
+}
+
+.svc-main {
+  flex: 1;
+  padding: 124px 24px 80px;
+}
+
+.svc-shell {
+  width: min(1020px, 100%);
+  margin-inline: auto;
+}
+
+/* ── Auth (Login / Register) ── */
+.svc-auth-wrap {
+  max-width: 460px;
+  margin: 12px auto 0;
+  padding: 34px 32px;
+  background: linear-gradient(160deg, #131616 0%, #0d0f0f 100%);
+  border: 1px solid rgba(193, 161, 109, 0.22);
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.svc-auth-wrap .sv-eyebrow {
+  font-size: 10.5px;
+  margin-bottom: 12px;
+}
+
+.svc-auth-wrap h1 {
+  font-size: clamp(30px, 3.4vw, 40px);
+  line-height: 1.15;
+  margin-bottom: 10px;
+}
+
+.svc-auth-lead {
+  color: var(--sv-muted);
+  font-size: 13.5px;
+  line-height: 1.7;
+  margin-bottom: 22px !important;
+}
+
+/* ── Unified compact buttons ── */
+.svc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-family: 'Be Vietnam Pro', sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.12s ease;
+}
+
+.svc-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.svc-btn--primary {
+  background: var(--sv-gold);
+  border-color: var(--sv-gold);
+  color: #10100e !important;
+  font-weight: 600;
+}
+
+.svc-btn--primary:hover:not(:disabled) {
+  background: #d5b887;
+  border-color: #d5b887;
+}
+
+.svc-btn--outline {
+  background: rgba(193, 161, 109, 0.06);
+  border-color: rgba(193, 161, 109, 0.35);
+  color: #e9d9bd;
+}
+
+.svc-btn--outline:hover:not(:disabled) {
+  background: rgba(193, 161, 109, 0.16);
+  border-color: var(--sv-gold);
+  color: var(--sv-fg);
+}
+
+.svc-btn--ghost {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--sv-muted);
+}
+
+.svc-btn--ghost:hover:not(:disabled) {
+  background: rgba(229, 154, 143, 0.1);
+  border-color: rgba(229, 154, 143, 0.38);
+  color: #f3b5ac;
+}
+
+.svc-btn--full {
+  width: 100%;
+  height: 42px;
+}
+
+/* ── Member Hero Card ── */
+.svc-member-card {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 28px;
+  align-items: center;
+  padding: 28px 30px;
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse 65% 90% at 95% 0%, rgba(193, 161, 109, 0.13), transparent 62%),
+    linear-gradient(145deg, #141717 0%, #0d0f0f 100%);
+  border: 1px solid rgba(193, 161, 109, 0.24);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.36);
+  margin-bottom: 24px;
+}
+
+.svc-member-left {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.svc-identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.svc-avatar {
+  flex: none;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, rgba(193, 161, 109, 0.22), rgba(193, 161, 109, 0.05));
+  border: 1px solid rgba(193, 161, 109, 0.45);
+  color: #e6cfa4;
+  font-family: 'Noto Serif Display Variable', Georgia, serif;
+  font-size: 24px;
+}
+
+.svc-identity-copy {
+  min-width: 0;
+}
+
+.svc-member-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.svc-tier-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(193, 161, 109, 0.14);
+  border: 1px solid rgba(193, 161, 109, 0.4);
+  color: #e4c998;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+
+.svc-mult-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--sv-muted);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.svc-member-card h1 {
+  font-size: clamp(24px, 2.4vw, 32px);
+  line-height: 1.18;
+  color: var(--sv-fg);
+}
+
+.svc-member-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 5px;
+  color: var(--sv-muted);
+  font-size: 12.5px;
+}
+
+.svc-member-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.svc-member-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Right metrics panel */
+.svc-member-right {
+  display: grid;
+  gap: 14px;
+}
+
+.svc-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.svc-stat {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: rgba(8, 9, 9, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.svc-stat span {
+  display: block;
+  font-size: 10.5px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--sv-muted);
+}
+
+.svc-stat strong {
+  display: block;
+  margin-top: 4px;
+  font-family: 'Noto Serif Display Variable', Georgia, serif;
+  font-weight: 400;
+  font-size: 24px;
+  line-height: 1.2;
+  color: #e4c998;
+}
+
+.svc-stat strong small {
+  font-family: 'Be Vietnam Pro', sans-serif;
+  font-size: 12px;
+  color: var(--sv-muted);
+  margin-left: 2px;
+}
+
+.svc-progress-wrap {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(8, 9, 9, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.svc-progress-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 11.5px;
+  color: var(--sv-muted);
+  margin-bottom: 8px;
+}
+
+.svc-progress-label b {
+  color: var(--sv-gold);
+  font-weight: 600;
+}
+
+.svc-progress-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+
+.svc-progress-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b28f57, #e4c998);
+  transition: width 0.35s ease;
+}
+
+/* ── Segmented Pill Tabs ── */
+.svc-tabs-wrap {
+  margin-bottom: 22px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.svc-tabs-wrap::-webkit-scrollbar {
+  display: none;
+}
+
+.svc-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: #101212;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 10px;
+}
+
+.svc-tabs--auth {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  margin-bottom: 20px;
+}
+
+.svc-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 15px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--sv-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  line-height: 1.3;
+  transition: color 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+}
+
+.svc-tabs button:hover {
+  color: var(--sv-fg);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.svc-tabs button.is-active {
+  color: #ebd3a6;
+  background: rgba(193, 161, 109, 0.14);
+  border-color: rgba(193, 161, 109, 0.34);
+}
+
+.svc-tab-count {
+  font-style: normal;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: inherit;
+}
+
+/* ── Forms & Profile Cards ── */
+.svc-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.svc-box {
+  padding: 24px 26px;
+  border-radius: 12px;
+  background: #101212;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.svc-box-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.svc-box-icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: rgba(193, 161, 109, 0.1);
+  border: 1px solid rgba(193, 161, 109, 0.25);
+  color: var(--sv-gold);
+  margin-top: 2px;
+}
+
+.svc-box h2 {
+  font-size: 21px !important;
+  line-height: 1.25 !important;
+  color: var(--sv-fg);
+}
+
+.svc-box-head p {
+  margin-top: 3px !important;
+  font-size: 12px;
+  color: var(--sv-muted);
+  line-height: 1.5;
+}
+
+.svc-form {
+  display: grid;
+  gap: 15px;
+  align-content: start;
+}
+
+.svc-field {
+  display: grid;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #b7b3ab;
+}
+
+.svc-field input,
+.svc-field textarea {
+  width: 100%;
+  height: 42px;
+  padding: 0 13px;
+  border-radius: 8px;
+  background: #090a0a;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  color: var(--sv-fg);
+  font: 400 13.5px/1.4 'Be Vietnam Pro', sans-serif;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.svc-field input::placeholder {
+  color: #6a6862;
+}
+
+.svc-field input:focus,
+.svc-field textarea:focus {
+  outline: none;
+  border-color: var(--sv-gold);
+  box-shadow: 0 0 0 3px rgba(193, 161, 109, 0.14);
+}
+
+.svc-form-foot {
+  padding-top: 4px;
+  display: flex;
+  justify-content: flex-start;
+}
+
+.svc-alert {
+  padding: 10px 13px;
+  border-radius: 8px;
+  border: 1px solid rgba(212, 121, 110, 0.4);
+  background: rgba(43, 20, 18, 0.75);
+  color: #f4b7af;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.svc-alert--ok {
+  border-color: rgba(193, 161, 109, 0.4);
+  background: rgba(193, 161, 109, 0.1);
+  color: #e6cfa4;
+}
+
+.svc-note {
+  margin-top: 18px !important;
+  color: var(--sv-muted);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+/* ── Lists & Empty states ── */
+.svc-list {
+  display: grid;
+  gap: 12px;
+}
+
+.svc-card {
+  padding: 18px 22px;
+  border-radius: 12px;
+  background: #101212;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 18px;
+  flex-wrap: wrap;
+  transition: border-color 0.18s ease;
+}
+
+.svc-card:hover {
+  border-color: rgba(193, 161, 109, 0.28);
+}
+
+.svc-card h3 {
+  font-size: 20px;
+  line-height: 1.25;
+  margin-bottom: 4px;
+}
+
+.svc-card p {
+  font-size: 13px;
+  color: var(--sv-muted);
+}
+
+.svc-card-note {
+  margin-top: 4px !important;
+  color: #c5bfb4 !important;
+}
+
+.svc-card-items {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.svc-card-items li {
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: #090a0a;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+  color: #ddd8ce;
+}
+
+.svc-card-right {
+  text-align: right;
+  display: grid;
+  gap: 6px;
+  justify-items: end;
+}
+
+.svc-status {
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(193, 161, 109, 0.12);
+  border: 1px solid rgba(193, 161, 109, 0.34);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #e4c998;
+}
+
+.svc-status--ok {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(52, 211, 153, 0.34);
+  color: #6ee7b7;
+}
+
+.svc-status--bad {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(248, 113, 113, 0.32);
+  color: #fca5a5;
+}
+
+.svc-section-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.svc-section-hint {
+  font-size: 12px;
+  color: var(--sv-muted);
+}
+
+.svc-btn--sm {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.svc-card-code {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--sv-gold);
+  margin-bottom: 4px;
+}
+
+.svc-card-reason {
+  margin-top: 8px !important;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(248, 113, 113, 0.24);
+  color: #fca5a5 !important;
+  font-size: 12px !important;
+}
+
+.svc-cancel-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(248, 113, 113, 0.28);
+  background: rgba(239, 68, 68, 0.08);
+  color: #fca5a5;
+  font: 500 11.5px 'Be Vietnam Pro', sans-serif;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.svc-cancel-btn:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(248, 113, 113, 0.5);
+}
+
+.svc-cancel-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.svc-amount {
+  font-family: 'Noto Serif Display Variable', Georgia, serif;
+  font-size: 22px;
+  color: var(--sv-fg);
+}
+
+.svc-empty {
+  padding: 40px 24px;
+  text-align: center;
+  border-radius: 12px;
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  background: rgba(16, 18, 18, 0.65);
+  color: var(--sv-muted);
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.svc-empty-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(193, 161, 109, 0.1);
+  border: 1px solid rgba(193, 161, 109, 0.25);
+  color: var(--sv-gold);
+  margin-bottom: 4px;
+}
+
+.svc-empty h3 {
+  font-size: 20px;
+  color: var(--sv-fg);
+}
+
+.svc-empty p {
+  font-size: 13px;
+  max-width: 420px;
+}
+
+.svc-empty .svc-btn {
+  margin-top: 10px;
+}
+
+@media (max-width: 860px) {
+  .svc-main {
+    padding: 104px 16px 56px;
+  }
+  .svc-auth-wrap,
+  .svc-member-card {
+    padding: 22px 18px;
+  }
+  .svc-member-card,
+  .svc-profile-grid {
+    grid-template-columns: 1fr;
+  }
+  .svc-card-right {
+    text-align: left;
+    justify-items: start;
+  }
+}

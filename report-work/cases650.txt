@@ -1,0 +1,914 @@
+
+# 1. Đăng nhập & Đăng xuất [Nguyễn Trung Tâm]
+## Đăng nhập
+LOG_01|S|F|Đăng nhập bằng tài khoản ADMIN đang hoạt động, đúng mật khẩu.|Đăng nhập thành công; vào trang quản trị.
+LOG_02|S|F|Đăng nhập bằng tài khoản BRANCH_MANAGER đang hoạt động, đúng mật khẩu.|Đăng nhập thành công; vào trang quản lý chi nhánh.
+LOG_03|S|F|Đăng nhập bằng tài khoản WAITER đang hoạt động, đúng mật khẩu.|Đăng nhập thành công; vào màn hình bán hàng.
+LOG_04|S|F|Đăng nhập bằng tài khoản CHEF đang hoạt động, đúng mật khẩu.|Đăng nhập thành công; vào màn hình bếp.
+LOG_05|S|F|Đăng nhập bằng tài khoản WAREHOUSE đang hoạt động, đúng mật khẩu.|Đăng nhập thành công; vào màn hình kho.
+LOG_06|N|F|Nhập đúng tên đăng nhập, sai mật khẩu.|Báo sai thông tin đăng nhập; không vào hệ thống.
+LOG_07|N|F|Nhập tên đăng nhập không tồn tại, mật khẩu của tài khoản khác.|Báo sai thông tin đăng nhập.
+LOG_08|N|F|Nhập sai cả tên đăng nhập và mật khẩu.|Báo sai thông tin đăng nhập.
+LOG_09|N|F|Bỏ trống tên đăng nhập, nhập mật khẩu.|Yêu cầu nhập tên đăng nhập.
+LOG_10|N|F|Nhập tên đăng nhập, bỏ trống mật khẩu.|Yêu cầu nhập mật khẩu.
+LOG_11|N|F|Bỏ trống cả tên đăng nhập và mật khẩu.|Yêu cầu nhập đủ thông tin.
+LOG_12|N|F|Nhập tên đăng nhập dài 2 ký tự.|Báo tên đăng nhập phải có từ 3 đến 100 ký tự.
+LOG_13|N|F|Nhập tên đăng nhập dài 101 ký tự.|Báo tên đăng nhập vượt 100 ký tự.
+LOG_14|N|F|Tên đăng nhập chỉ gồm khoảng trắng.|Không chấp nhận tên đăng nhập rỗng.
+LOG_15|N|F|Đăng nhập bằng tài khoản đã nghỉ việc.|Từ chối đăng nhập.
+LOG_16|N|F|Sai mật khẩu 5 lần trong 15 phút; lần 6 nhập đúng, cùng IP.|Tạm chặn đăng nhập và báo thời gian thử lại.
+LOG_17|S|F|Sai mật khẩu 4 lần, lần thứ 5 nhập đúng.|Đăng nhập thành công; xóa bộ đếm sai.
+LOG_18|S|G|Nhập mật khẩu và kiểm tra cách hiển thị.|Mật khẩu được che bằng ký tự ẩn.
+LOG_19|S|G|Nhấn biểu tượng mắt để hiện rồi ẩn mật khẩu.|Chuyển đúng giữa hiện và ẩn mật khẩu.
+LOG_20|S|F|Nhập đúng tài khoản và mật khẩu rồi nhấn Enter.|Gửi đăng nhập và vào hệ thống.
+LOG_21|S|G|Nhấn Quên mật khẩu trên màn hình đăng nhập.|Hiện hướng dẫn liên hệ quản lý để đặt lại mật khẩu.
+LOG_22|S|F|Nhấn Đăng nhập nhiều lần khi yêu cầu đang xử lý.|Nút bị khóa trong lúc chờ; chỉ gửi một yêu cầu.
+## Đăng xuất
+LOG_23|S|F|Sau khi đăng nhập, nhấn Đăng xuất.|Xóa phiên trên trình duyệt; về trang đăng nhập.
+LOG_24|N|F|Sau khi đăng xuất, nhấn Back để mở lại trang nội bộ.|Yêu cầu đăng nhập lại; không cho thao tác nội bộ.
+LOG_25|N|F|Dùng lại refresh token của phiên đã đăng xuất.|Từ chối làm mới phiên.
+## Đổi mật khẩu
+PWD_01|S|F|Nhập đúng mật khẩu hiện tại và mật khẩu mới từ 5 ký tự.|Lưu mật khẩu mới; thu hồi các phiên làm mới cũ.
+PWD_02|S|F|Đăng nhập bằng mật khẩu mới sau khi đổi.|Đăng nhập thành công.
+PWD_03|N|F|Đăng nhập bằng mật khẩu cũ sau khi đổi.|Báo sai thông tin đăng nhập.
+PWD_04|N|F|Nhập sai mật khẩu hiện tại.|Báo mật khẩu hiện tại không đúng; không đổi mật khẩu.
+PWD_05|N|F|Bỏ trống mật khẩu hiện tại.|Yêu cầu nhập mật khẩu hiện tại.
+PWD_06|N|F|Bỏ trống mật khẩu mới.|Yêu cầu nhập mật khẩu mới.
+PWD_07|N|F|Nhập mật khẩu mới dài 4 ký tự.|Báo mật khẩu mới phải có ít nhất 5 ký tự.
+## Phiên đăng nhập
+LOG_26|S|F|Xem thông tin tài khoản đang đăng nhập.|Hiện đúng tên, vai trò và chi nhánh của tài khoản.
+LOG_27|N|F|Mở trang nội bộ khi chưa đăng nhập.|Chuyển đến trang đăng nhập.
+LOG_28|S|F|Tải lại trang khi phiên đăng nhập còn hiệu lực.|Giữ phiên và quyền của người đang đăng nhập.
+LOG_29|S|F|Tiếp tục sử dụng khi access token hết hạn, refresh token còn hạn.|Làm mới phiên và tiếp tục thao tác.
+LOG_30|N|F|Làm mới phiên bằng refresh token không hợp lệ.|Xóa phiên; yêu cầu đăng nhập lại.
+LOG_31|N|F|Truy cập dữ liệu bằng token đã bị sửa nội dung.|Từ chối truy cập; không trả dữ liệu nội bộ.
+
+# 2. Quản lý chi nhánh [Nguyễn Trung Tâm]
+## Xem chi nhánh
+BR_01|S|F|Xem chi nhánh.|Trả đúng thông tin chi nhánh đã chọn.
+## Danh sách chi nhánh
+BR_02|S|F|Danh sách chi nhánh.|Danh sách chỉ có các chi nhánh đang hoạt động.
+## Tìm kiếm chi nhánh
+BR_03|S|F|Tìm chi nhánh bằng một phần tên.|Kết quả khớp từ khóa; không phân biệt chữ hoa, chữ thường.
+## Thêm chi nhánh
+BR_04|S|F|Thêm chi nhánh với mã, tên, địa chỉ và thành phố hợp lệ.|Thêm một chi nhánh mới với đúng thông tin đã nhập.
+BR_05|N|F|Nhân viên kho thực hiện thêm chi nhánh khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+BR_06|N|F|Thực hiện thêm chi nhánh khi chưa đăng nhập.|Yêu cầu đăng nhập; không trả hoặc thay đổi dữ liệu.
+BR_07|N|F|Nhập mã chi nhánh sai định dạng (qa 10).|Báo mã chi nhánh không hợp lệ; không lưu dữ liệu.
+BR_08|N|F|Nhập số điện thoại sai định dạng (09abc123).|Báo số điện thoại không hợp lệ; không lưu dữ liệu.
+BR_09|N|F|Nhập vĩ độ bằng -91.|Báo vĩ độ phải từ -90.
+BR_10|N|F|Nhập vĩ độ bằng 91.|Báo vĩ độ phải không vượt 90.
+BR_11|N|F|Nhập kinh độ bằng -181.|Báo kinh độ phải từ -180.
+BR_12|N|F|Thêm chi nhánh với mã đã tồn tại.|Báo trùng mã; không tạo thêm chi nhánh.
+## Sửa chi nhánh
+BR_13|S|F|Sửa tên, địa chỉ và sức chứa bếp của chi nhánh.|Lưu thông tin mới; mã chi nhánh không đổi.
+BR_14|N|F|Nhân viên kho thực hiện sửa chi nhánh khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+BR_15|N|F|Nhập số điện thoại sai định dạng (09abc123).|Báo số điện thoại không hợp lệ; không lưu dữ liệu.
+BR_16|N|F|Nhập vĩ độ bằng -91.|Báo vĩ độ phải từ -90.
+BR_17|N|F|Nhập vĩ độ bằng 91.|Báo vĩ độ phải không vượt 90.
+BR_18|N|F|Nhập kinh độ bằng -181.|Báo kinh độ phải từ -180.
+BR_19|N|F|Nhập kinh độ bằng 181.|Báo kinh độ phải không vượt 180.
+BR_20|N|F|Quản lý sửa thông tin chi nhánh khác.|Từ chối; thông tin chi nhánh kia không đổi.
+## Xóa chi nhánh
+BR_21|S|F|Xóa chi nhánh đang hoạt động đã có lịch sử đơn.|Chi nhánh ngừng hoạt động; giữ lịch sử đơn hàng.
+BR_22|N|F|Nhân viên kho thực hiện xóa chi nhánh khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Kiểm tra dữ liệu
+BR_23|N|F|Ghi hai chi nhánh trùng mã trực tiếp vào CSDL.|CSDL từ chối bản trùng; mỗi mã chỉ có một chi nhánh.
+
+# 3. Quản lý nhân viên [Nguyễn Trung Tâm]
+## Xem nhân viên
+STF_01|S|F|Xem nhân viên.|Trả đúng hồ sơ nhân viên; không lộ mật khẩu.
+STF_02|N|F|Nhân viên xem hồ sơ của đồng nghiệp.|Từ chối; không lộ thông tin cá nhân và lương.
+## Xem nhân viên chi nhánh
+STF_03|S|F|Xem nhân viên chi nhánh.|Chỉ hiện nhân viên còn làm việc tại chi nhánh đã chọn.
+STF_04|N|F|Nhân viên kho thực hiện xem nhân viên chi nhánh khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Tìm kiếm nhân viên
+STF_05|S|F|Tìm kiếm nhân viên.|Trả nhân viên khớp tên; không phân biệt hoa thường.
+STF_06|N|F|Nhân viên kho thực hiện tìm kiếm nhân viên khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Thêm nhân viên
+STF_07|S|F|Thêm nhân viên với đầy đủ thông tin hợp lệ.|Thêm nhân viên đúng vai trò, chi nhánh và lương.
+STF_08|N|F|Nhân viên kho thực hiện thêm nhân viên khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+STF_09|N|F|Thực hiện thêm nhân viên khi chưa đăng nhập.|Yêu cầu đăng nhập; không trả hoặc thay đổi dữ liệu.
+STF_10|N|F|Nhập tên đăng nhập dài 2 ký tự.|Báo tên đăng nhập phải có ít nhất 3 ký tự.
+STF_11|N|F|Nhập tên đăng nhập dài 101 ký tự.|Báo tên đăng nhập không được quá 100 ký tự.
+STF_12|N|F|Nhập email sai định dạng (khong-co-at).|Báo email không hợp lệ; không lưu dữ liệu.
+STF_13|N|F|Nhập số điện thoại sai định dạng (09abc123).|Báo số điện thoại không hợp lệ; không lưu dữ liệu.
+STF_14|N|F|Nhập mật khẩu dài 4 ký tự.|Báo mật khẩu phải có ít nhất 5 ký tự.
+STF_15|N|F|Thêm nhân viên với tên đăng nhập đã tồn tại.|Báo trùng tên đăng nhập; không tạo nhân viên.
+STF_16|N|F|Thêm nhân viên với email đã tồn tại.|Báo trùng email; không tạo nhân viên.
+STF_17|N|F|Quản lý chi nhánh tạo tài khoản ADMIN.|Từ chối; không tạo tài khoản quản trị.
+STF_18|N|F|Quản lý tạo nhân viên cho chi nhánh khác.|Từ chối; không tạo nhân viên ngoài chi nhánh.
+## Sửa nhân viên
+STF_19|S|F|Sửa thông tin và lương nhân viên trong chi nhánh.|Lưu tên, liên hệ, vai trò và lương mới.
+STF_20|N|F|Nhân viên kho thực hiện sửa nhân viên khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+STF_21|N|F|Nhập email sai định dạng (khong-co-at).|Báo email không hợp lệ; không lưu dữ liệu.
+STF_22|N|F|Nhập số điện thoại sai định dạng (09abc123).|Báo số điện thoại không hợp lệ; không lưu dữ liệu.
+STF_23|N|F|Nhập lương theo giờ bằng -1.|Báo lương theo giờ phải từ 0.
+STF_24|N|F|Không nhập họ tên.|Yêu cầu nhập họ tên; không lưu dữ liệu.
+STF_25|N|F|Quản lý sửa vai trò của mình thành ADMIN.|Từ chối; giữ vai trò quản lý chi nhánh.
+## Đặt lại mật khẩu
+STF_26|S|F|Quản lý đặt mật khẩu mới hợp lệ cho nhân viên.|Nhân viên dùng được mật khẩu mới; mật khẩu cũ bị từ chối.
+STF_27|N|F|Nhân viên kho thực hiện đặt lại mật khẩu khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+STF_28|N|F|Nhập mật khẩu mới dài 4 ký tự.|Báo mật khẩu mới phải có ít nhất 5 ký tự.
+STF_29|N|F|Không nhập mật khẩu mới.|Yêu cầu nhập mật khẩu mới; không lưu dữ liệu.
+STF_30|N|F|Nhập mật khẩu mới chỉ gồm khoảng trắng.|Báo mật khẩu mới không được để trống.
+## Cho nhân viên nghỉ việc
+STF_31|S|F|Cho một nhân viên đang hoạt động nghỉ việc.|Chuyển nhân viên sang nghỉ việc; không cho đăng nhập.
+STF_32|N|F|Nhân viên kho thực hiện cho nhân viên nghỉ việc khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Kiểm tra dữ liệu
+STF_33|N|F|Ghi hai nhân viên trùng tên đăng nhập trực tiếp vào CSDL.|CSDL từ chối bản trùng; tên đăng nhập là duy nhất.
+STF_34|N|F|Ghi hai nhân viên trùng email trực tiếp vào CSDL.|CSDL từ chối bản trùng; giữ email cũ.
+STF_35|N|F|Ghi vai trò CASHIER cũ sau khi đã gộp sang WAITER.|CSDL từ chối vai trò cũ; dùng vai trò WAITER.
+
+# 4. Ca làm & Chấm công [Nguyễn Trung Tâm]
+## Danh sách ca của chi nhánh
+SHF_01|S|F|Danh sách ca của chi nhánh.|Chỉ hiện ca thuộc chi nhánh đã chọn.
+SHF_02|N|F|Nhân viên kho thực hiện danh sách ca của chi nhánh khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Lịch làm việc của chi nhánh
+SHF_03|S|F|Lịch làm việc của chi nhánh.|Hiện đúng lịch của chi nhánh trong khoảng ngày đã chọn.
+SHF_04|N|F|Nhân viên kho thực hiện lịch làm việc của chi nhánh khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+SHF_05|N|F|Xem lịch làm trong khoảng 63 ngày.|Báo khoảng ngày vượt giới hạn cho phép.
+## Lịch làm việc của tôi
+SHF_06|S|F|Lịch làm việc của tôi.|Chỉ hiện lịch làm của người đang đăng nhập.
+SHF_07|N|F|Nhân viên kho thực hiện lịch làm việc của tôi khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Tạo ca
+SHF_08|S|F|Tạo ca 18:00–22:00 với tên hợp lệ.|Tạo ca đúng tên, giờ bắt đầu và giờ kết thúc.
+SHF_09|S|F|Tạo ca từ 18:00 đến 02:00 hôm sau.|Tạo thành công; hiểu giờ kết thúc thuộc ngày hôm sau.
+SHF_10|N|F|Nhân viên kho thực hiện tạo ca khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+SHF_11|N|F|Nhập tên ca dài 51 ký tự.|Báo tên ca không được quá 50 ký tự.
+SHF_12|N|F|Không nhập tên ca.|Yêu cầu nhập tên ca; không lưu dữ liệu.
+SHF_13|N|F|Nhập tên ca chỉ gồm khoảng trắng.|Báo tên ca không được để trống.
+SHF_14|N|F|Không nhập giờ bắt đầu ca.|Yêu cầu nhập giờ bắt đầu ca; không lưu dữ liệu.
+SHF_15|N|F|Tạo ca có giờ bắt đầu bằng giờ kết thúc.|Báo giờ ca không hợp lệ; không tạo ca.
+## Xếp nhân viên vào ca
+SHF_16|S|F|Phân nhân viên cùng chi nhánh vào ca và ngày hợp lệ.|Lưu đúng nhân viên, ca và ngày làm việc.
+SHF_17|N|F|Nhân viên kho thực hiện xếp nhân viên vào ca khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+SHF_18|N|F|Không nhập nhân viên.|Yêu cầu nhập nhân viên; không lưu dữ liệu.
+SHF_19|N|F|Không nhập ngày làm.|Yêu cầu nhập ngày làm; không lưu dữ liệu.
+SHF_20|N|F|Phân ca cho nhân viên thuộc chi nhánh khác.|Từ chối; không tạo phân công.
+SHF_21|N|F|Phân cùng nhân viên vào cùng ca và ngày lần thứ hai.|Báo trùng phân công; chỉ có một lịch.
+## Bỏ xếp ca
+SHF_22|S|F|Bỏ phân ca của một nhân viên.|Bỏ phân công; không xóa ca hoặc nhân viên.
+SHF_23|N|F|Nhân viên kho thực hiện bỏ xếp ca khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Chấm công vào
+SHF_24|S|F|Nhân viên chấm công vào đúng ca được phân.|Ghi nhận giờ vào; chưa ghi giờ ra.
+SHF_25|S|F|Chấm công vào sớm đúng 30 phút.|Chấp nhận và ghi giờ vào.
+SHF_26|N|F|Nhân viên kho thực hiện chấm công vào khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+SHF_27|N|F|Thực hiện chấm công vào khi chưa đăng nhập.|Yêu cầu đăng nhập; không trả hoặc thay đổi dữ liệu.
+SHF_28|N|F|Chấm công vào sớm hơn giờ bắt đầu 31 phút.|Từ chối; chưa ghi giờ vào.
+## Chấm công ra
+SHF_29|S|F|Nhân viên chấm công ra sau khi đã chấm công vào.|Ghi giờ ra; giữ giờ vào và tính đúng thời gian làm.
+SHF_30|N|F|Nhân viên kho thực hiện chấm công ra khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+SHF_31|N|F|Chấm công ra khi chưa chấm công vào.|Yêu cầu chấm công vào trước.
+## Bảng công
+SHF_32|S|F|Xem bảng công đã làm 90 phút, lương 30.000đ/giờ.|90 phút, 30.000đ/giờ: 1,5 giờ công, lương 45.000đ.
+SHF_33|N|F|Nhân viên kho thực hiện bảng công khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Kiểm tra luồng đầy đủ
+SHF_34|S|F|Chấm ca 18:00–02:00 hôm sau, lương 30.000đ/giờ.|Tính 8 giờ làm, lương 240.000đ.
+
+# 5. Danh mục món [Nguyễn Xuân Đạt]
+## Xem danh mục
+CAT_01|S|F|Xem danh mục.|Trả đúng tên và thứ tự danh mục đã chọn.
+## Tìm kiếm danh mục
+CAT_02|S|F|Tìm kiếm danh mục.|Trả danh mục khớp tên, không phân biệt hoa thường.
+## Thêm danh mục
+CAT_03|S|F|Thêm danh mục với tên và thứ tự hợp lệ.|Thêm danh mục hoạt động với đúng tên và thứ tự.
+CAT_04|N|F|Nhân viên kho thực hiện thêm danh mục khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+CAT_05|N|F|Không nhập tên danh mục.|Yêu cầu nhập tên danh mục; không lưu dữ liệu.
+CAT_06|N|F|Nhập tên danh mục chỉ gồm khoảng trắng.|Báo tên danh mục không được để trống.
+## Sửa danh mục
+CAT_07|S|F|Sửa tên và thứ tự của danh mục có món.|Lưu tên và thứ tự mới; giữ các món trong danh mục.
+CAT_08|N|F|Nhân viên kho thực hiện sửa danh mục khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+CAT_09|N|F|Không nhập tên danh mục.|Yêu cầu nhập tên danh mục; không lưu dữ liệu.
+CAT_10|N|F|Nhập tên danh mục chỉ gồm khoảng trắng.|Báo tên danh mục không được để trống.
+## Xóa danh mục
+CAT_11|S|F|Xóa danh mục đã có món và lịch sử đơn.|Ngừng danh mục; giữ món và lịch sử đơn hàng.
+CAT_12|N|F|Nhân viên kho thực hiện xóa danh mục khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+
+# 6. Quản lý món ăn [Nguyễn Xuân Đạt]
+## Xem món
+MNU_01|S|F|Xem món.|Trả đúng món và giá gốc; không nhầm giá riêng chi nhánh.
+## Xem món theo danh mục
+MNU_02|S|F|Xem món theo danh mục.|Chỉ trả món đang bán thuộc danh mục đã chọn.
+## Tìm kiếm món
+MNU_03|S|F|Tìm kiếm món.|Trả món khớp từ khóa; loại món đã ngừng bán.
+## Thêm món
+MNU_04|S|F|Thêm món với mã, tên, danh mục và giá hợp lệ.|Thêm món đúng mã, tên, danh mục và giá.
+MNU_05|N|F|Nhân viên kho thực hiện thêm món khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+MNU_06|N|F|Thực hiện thêm món khi chưa đăng nhập.|Yêu cầu đăng nhập; không trả hoặc thay đổi dữ liệu.
+MNU_07|N|F|Nhập giá gốc bằng -1.|Báo giá gốc phải từ 0.
+MNU_08|N|F|Không nhập mã món.|Yêu cầu nhập mã món; không lưu dữ liệu.
+MNU_09|N|F|Nhập mã món chỉ gồm khoảng trắng.|Báo mã món không được để trống.
+MNU_10|N|F|Không nhập tên món.|Yêu cầu nhập tên món; không lưu dữ liệu.
+MNU_11|N|F|Thêm món với mã đã tồn tại.|Báo trùng mã; không tạo món.
+## Sửa món
+MNU_12|S|F|Đổi giá món từ 50.000đ lên 55.000đ.|Lưu giá mới 55.000đ; đơn cũ vẫn giữ giá 50.000đ.
+MNU_13|S|F|Sửa tên món và không gửi giá mới.|Đổi tên; giữ nguyên giá, ảnh và đơn vị cũ.
+MNU_14|N|F|Nhân viên kho thực hiện sửa món khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+MNU_15|N|F|Nhập giá gốc bằng -1.|Báo giá gốc phải từ 0.
+MNU_16|N|F|Không nhập tên món.|Yêu cầu nhập tên món; không lưu dữ liệu.
+MNU_17|N|F|Nhập tên món chỉ gồm khoảng trắng.|Báo tên món không được để trống.
+## Xóa món
+MNU_18|S|F|Xóa món đã có trong đơn hàng cũ.|Ngừng bán món; giữ lịch sử món trong đơn cũ.
+MNU_19|N|F|Nhân viên kho thực hiện xóa món khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Kiểm tra dữ liệu
+MNU_20|S|F|Ngừng bán món đã có trong đơn cũ.|Đơn cũ vẫn giữ tên món, số lượng và đơn giá.
+
+# 7. Thực đơn chi nhánh [Nguyễn Xuân Đạt]
+## Xem thực đơn chi nhánh
+BMN_01|S|F|Xem thực đơn chi nhánh.|Món có giá riêng 60.000đ dùng giá này thay giá chung 50.000đ.
+## Xem nơi bán món
+BMN_02|S|F|Xem nơi bán món.|Trả đúng chi nhánh đang bán và không bán món.
+BMN_03|N|F|Nhân viên kho thực hiện xem nơi bán món khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Xem nơi chưa bán món
+BMN_04|S|F|Xem nơi chưa bán món.|Liệt kê đúng các cặp món và chi nhánh chưa phân phối.
+BMN_05|N|F|Nhân viên kho thực hiện xem nơi chưa bán món khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Giá riêng của chi nhánh
+BMN_06|S|F|Đổi giá riêng món từ 50.000đ thành 60.000đ.|Đơn mới dùng giá 60.000đ; đơn cũ giữ giá 50.000đ.
+BMN_07|S|F|Xóa giá riêng của món tại chi nhánh.|Dùng lại giá chung; đơn cũ giữ nguyên giá.
+BMN_08|S|F|Đặt giá riêng của món bằng 0đ.|Lưu giá 0đ; đơn mới tính đúng giá này.
+BMN_09|N|F|Nhân viên kho thực hiện giá riêng của chi nhánh khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+BMN_10|N|F|Nhập giá riêng bằng -1.|Báo giá riêng phải từ 0.
+## Báo hết món / bán lại
+BMN_11|S|F|Đánh dấu một món là Hết món tại chi nhánh.|Món chuyển hết hàng tại chi nhánh; không nhận gọi món mới.
+BMN_12|N|F|Nhân viên kho thực hiện báo hết món / bán lại khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+BMN_13|N|F|Không nhập trạng thái còn món.|Yêu cầu nhập trạng thái còn món; không lưu dữ liệu.
+## Chọn chi nhánh bán món
+BMN_14|S|F|Chọn CN01 bán món và bỏ chọn CN02.|Món chỉ được bán tại các chi nhánh đã chọn.
+BMN_15|N|F|Nhân viên kho thực hiện chọn chi nhánh bán món khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+BMN_16|N|F|Không nhập danh sách chi nhánh bán món.|Yêu cầu nhập danh sách chi nhánh bán món; không lưu dữ liệu.
+## Kiểm tra dữ liệu
+BMN_17|N|F|Ghi hai giá riêng cho cùng món tại cùng chi nhánh.|CSDL từ chối; chỉ giữ một giá riêng.
+
+# 8. Khu vực & Bàn [Nguyễn Xuân Đạt]
+## Sơ đồ bàn
+TBL_01|S|F|Sơ đồ bàn.|Hiện đúng bàn, sức chứa và trạng thái của chi nhánh.
+TBL_02|N|F|Thực hiện sơ đồ bàn khi chưa đăng nhập.|Yêu cầu đăng nhập; không trả hoặc thay đổi dữ liệu.
+## Xem khu vực
+TBL_03|S|F|Xem khu vực.|Chỉ liệt kê khu vực thuộc chi nhánh đã chọn.
+## Thêm khu vực
+TBL_04|S|F|Thêm khu vực mới với tên hợp lệ.|Thêm khu vực mới; chưa tự tạo bàn.
+TBL_05|N|F|Nhân viên kho thực hiện thêm khu vực khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+TBL_06|N|F|Nhập tên khu vực dài 101 ký tự.|Báo tên khu vực không được quá 100 ký tự.
+TBL_07|N|F|Không nhập tên khu vực.|Yêu cầu nhập tên khu vực; không lưu dữ liệu.
+TBL_08|N|F|Nhập tên khu vực chỉ gồm khoảng trắng.|Báo tên khu vực không được để trống.
+## Thêm bàn
+TBL_09|S|F|Thêm bàn mới, tên chưa trùng, sức chứa 4 người.|Thêm bàn trống với sức chứa 4 và mã QR riêng.
+TBL_10|S|F|Thêm bàn trùng tên nhưng ở chi nhánh khác.|Tạo bàn thành công.
+TBL_11|N|F|Nhân viên kho thực hiện thêm bàn khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+TBL_12|N|F|Nhập tên bàn dài 21 ký tự.|Báo tên bàn không được quá 20 ký tự.
+TBL_13|N|F|Nhập sức chứa bàn bằng 0.|Báo sức chứa bàn phải lớn hơn 0.
+TBL_14|N|F|Nhập sức chứa bàn bằng 101.|Báo sức chứa bàn phải không vượt 100.
+TBL_15|N|F|Không nhập tên bàn.|Yêu cầu nhập tên bàn; không lưu dữ liệu.
+TBL_16|N|F|Thêm bàn trùng tên ở khu vực khác trong cùng chi nhánh.|Báo trùng tên; không tạo bàn.
+## Đổi tên khu vực
+TBL_17|S|F|Đổi tên khu vực đang có bàn.|Đổi tên khu vực; giữ các bàn đang thuộc khu vực.
+TBL_18|N|F|Nhân viên kho thực hiện đổi tên khu vực khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Sửa bàn
+TBL_19|S|F|Sửa tên và sức chứa của bàn.|Lưu tên và sức chứa mới; giữ khu vực và mã QR.
+TBL_20|N|F|Nhân viên kho thực hiện sửa bàn khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Xóa khu vực
+TBL_21|S|F|Xóa khu vực chưa có bàn.|Xóa khu vực trống; không ảnh hưởng khu vực khác.
+TBL_22|N|F|Nhân viên kho thực hiện xóa khu vực khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+TBL_23|N|F|Xóa khu vực vẫn còn bàn.|Từ chối; yêu cầu xóa bàn trước.
+## Xóa bàn
+TBL_24|S|F|Xóa bàn chưa từng có đơn hàng.|Xóa bàn chưa có đơn; không ảnh hưởng bàn khác.
+TBL_25|N|F|Nhân viên kho thực hiện xóa bàn khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+TBL_26|N|F|Xóa bàn đã có lịch sử đơn hàng.|Từ chối; giữ bàn và lịch sử đơn.
+## Kiểm tra dữ liệu
+TBL_27|N|F|Gán bàn vào khu vực không tồn tại trong CSDL.|Từ chối lưu; giữ khu vực cũ của bàn.
+
+# 9. Đặt bàn [Nguyễn Xuân Đạt]
+## Xem đặt bàn
+RES_01|S|F|Xem đặt bàn.|Trả đúng thông tin của lượt đặt bàn đã chọn.
+RES_02|N|F|Xem đặt bàn của chi nhánh khác bằng tài khoản quản lý.|Từ chối; không lộ tên và điện thoại khách.
+## Xem đặt bàn theo chi nhánh
+RES_03|S|F|Xem đặt bàn theo chi nhánh.|Chỉ liệt kê đặt bàn đang chờ của chi nhánh.
+## Xem đặt bàn theo khách
+RES_04|S|F|Xem đặt bàn theo khách.|Chỉ trả các lượt đặt bàn của khách đã chọn.
+RES_05|N|F|Nhân viên kho thực hiện xem đặt bàn theo khách khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Xem khung giờ trống
+RES_06|S|F|Xem khung giờ trống.|Hiện khung giờ và số chỗ còn trống; giới hạn 40 khách/khung.
+RES_07|S|F|Hủy đặt bàn duy nhất trong khung giờ.|Số khách đã đặt về 0; khung giờ còn chỗ.
+RES_08|S|F|Xem khung 18:00 đã đầy khi 18:30 còn chỗ.|Báo hết chỗ và gợi ý 18:30.
+RES_09|S|F|Xem khung 21:30 đã đầy, không còn khung sau.|Báo hết chỗ; không gợi ý giờ ngoài danh sách.
+RES_10|N|F|Đặt 4 khách đúng 18:30 rồi xem hai khung 18:00 và 18:30.|Cần xác nhận cách tính biên giờ; ghi nhận nếu 4 khách bị đếm hai lần.
+## Tạo đặt bàn
+RES_11|S|F|Nhân viên đặt bàn cho khách đã có hồ sơ, chọn giờ hợp lệ.|Tạo đặt bàn chờ xác nhận, đúng khách, ngày giờ và số người.
+RES_12|N|F|Nhân viên kho thực hiện tạo đặt bàn khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+RES_13|N|F|Chọn ngày giờ đặt bàn trong quá khứ.|Yêu cầu chọn ngày giờ trong tương lai.
+RES_14|N|F|Nhập số khách bằng 0.|Báo số khách phải lớn hơn 0.
+RES_15|N|F|Không nhập chi nhánh.|Yêu cầu nhập chi nhánh; không lưu dữ liệu.
+RES_16|N|F|Không nhập khách hàng.|Yêu cầu nhập khách hàng; không lưu dữ liệu.
+## Xác nhận đặt bàn
+RES_17|S|F|Xác nhận lượt đặt bàn đang chờ.|Đặt bàn chuyển đã xác nhận; giữ ngày giờ và số khách.
+RES_18|N|F|Nhân viên kho thực hiện xác nhận đặt bàn khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+RES_19|N|F|Thực hiện xác nhận đặt bàn khi chưa đăng nhập.|Yêu cầu đăng nhập; không trả hoặc thay đổi dữ liệu.
+RES_20|N|F|Xác nhận lần hai một lượt đặt bàn đã xác nhận.|Từ chối; giữ thông tin đặt bàn.
+## Khách đặt bàn trực tuyến
+RES_21|S|F|Khách nhập tên, điện thoại, giờ và số người để đặt bàn.|Tạo đặt bàn chờ xác nhận; khách không cần tài khoản.
+RES_22|S|F|Đặt thêm để khung giờ đạt đúng 40 khách.|Đặt thành công; khung giờ chuyển hết chỗ.
+RES_23|N|F|Chọn ngày giờ đặt bàn trong quá khứ.|Yêu cầu chọn ngày giờ trong tương lai.
+RES_24|N|F|Nhập số khách bằng 0.|Báo số khách phải lớn hơn 0.
+RES_25|N|F|Không nhập chi nhánh.|Yêu cầu nhập chi nhánh; không lưu dữ liệu.
+RES_26|N|F|Không nhập tên khách.|Yêu cầu nhập tên khách; không lưu dữ liệu.
+RES_27|N|F|Khung giờ có 37 khách, đặt thêm 4 khách.|Từ chối vì vượt 40 khách; giữ 37 khách.
+RES_28|N|F|Đặt bàn ngoài các khung giờ đang công bố.|Cần xác nhận quy tắc giờ mở cửa; ghi nhận việc hệ thống nhận đơn.
+## Hủy đặt bàn
+RES_29|S|F|Hủy lượt đặt bàn đang còn hiệu lực.|Đặt bàn chuyển đã hủy; giải phóng sức chứa khung giờ.
+RES_30|N|F|Nhân viên kho thực hiện hủy đặt bàn khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+RES_31|N|F|Hủy lần hai một lượt đặt bàn đã hủy.|Từ chối; không thay dữ liệu lần nữa.
+## Màn hình đặt bàn
+RES_32|S|G|Mở trang đặt bàn bằng đường dẫn riêng của chi nhánh.|Chọn sẵn đúng chi nhánh và tải khung giờ tương ứng.
+RES_33|S|G|Điền đủ thông tin và gửi đặt bàn trên website.|Gửi đúng thông tin; hiện mã đặt bàn nhận từ hệ thống.
+RES_34|S|G|Chọn giờ rồi đổi sang chi nhánh khác.|Xóa giờ đã chọn; tải giờ của chi nhánh mới.
+RES_35|N|F|Gửi đặt bàn khi chưa chọn giờ.|Yêu cầu chọn giờ; chưa gửi yêu cầu đặt bàn.
+
+# 10. Công thức món [Nguyễn Xuân Đạt]
+## Xem công thức món
+RCP_01|S|F|Xem công thức món.|Hiện đúng nguyên liệu, đơn vị và định lượng của món.
+RCP_02|N|F|Đầu bếp thực hiện xem công thức món khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Sửa công thức
+RCP_03|S|F|Sửa công thức món thành 0,25 kg nguyên liệu mỗi phần.|Lưu định lượng mới 0,25 kg; tồn kho không đổi.
+RCP_04|S|F|Lưu công thức với danh sách nguyên liệu rỗng.|Xóa các dòng công thức; không thay tồn kho.
+RCP_05|N|F|Nhân viên kho thực hiện sửa công thức khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+RCP_06|N|F|Thực hiện sửa công thức khi chưa đăng nhập.|Yêu cầu đăng nhập; không trả hoặc thay đổi dữ liệu.
+RCP_07|N|F|Nhập định lượng nguyên liệu bằng 0.|Báo định lượng nguyên liệu phải từ 0.001.
+RCP_08|N|F|Không nhập danh sách nguyên liệu.|Yêu cầu nhập danh sách nguyên liệu; không lưu dữ liệu.
+RCP_09|N|F|Không nhập nguyên liệu.|Yêu cầu nhập nguyên liệu; không lưu dữ liệu.
+RCP_10|N|F|Không nhập định lượng nguyên liệu.|Yêu cầu nhập định lượng nguyên liệu; không lưu dữ liệu.
+RCP_11|N|F|Lưu công thức có cùng nguyên liệu hai lần.|Báo trùng nguyên liệu; giữ công thức cũ.
+RCP_12|N|F|Lưu công thức chứa nguyên liệu không tồn tại.|Báo không tìm thấy; giữ công thức cũ.
+## Kiểm tra dữ liệu
+RCP_13|N|F|Gán công thức vào nguyên liệu không tồn tại trong CSDL.|Từ chối lưu; giữ công thức cũ.
+RCP_14|N|F|Ghi cùng nguyên liệu hai lần trong công thức ở CSDL.|CSDL từ chối dòng trùng; giữ công thức cũ.
+
+# 11. Tải hình ảnh [Nguyễn Xuân Đạt]
+## Tải ảnh món lên
+IMG_01|S|F|Tải ảnh PNG hợp lệ cho món ăn.|Trả đường dẫn HTTPS; ảnh món hiển thị được.
+IMG_02|N|F|Nhân viên kho thực hiện tải ảnh món lên khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+IMG_03|N|F|Tải tệp không phải ảnh nhưng đổi đuôi thành .png.|Báo tệp không hợp lệ; không lưu ảnh.
+## Tải ảnh trang web lên
+IMG_04|S|F|Tải ảnh hợp lệ cho nội dung website.|Trả đường dẫn HTTPS; ảnh website hiển thị được.
+IMG_05|N|F|Nhân viên kho thực hiện tải ảnh trang web lên khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+
+# 12. Bán hàng (POS) [Vũ Hoàng Dương]
+## Xem đơn hàng
+ORD_01|S|F|Xem đơn hàng.|Trả đúng món, số lượng, đơn giá và tổng tiền đơn.
+ORD_02|N|F|Nhân viên kho thực hiện xem đơn hàng khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+ORD_03|N|F|Thực hiện xem đơn hàng khi chưa đăng nhập.|Yêu cầu đăng nhập; không trả hoặc thay đổi dữ liệu.
+## Xem đơn đang mở
+ORD_04|S|F|Xem đơn đang mở.|Chỉ hiện đơn đang mở của chi nhánh đã chọn.
+ORD_05|N|F|Nhân viên kho thực hiện xem đơn đang mở khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Xem đơn cần hoàn tiền
+ORD_06|S|F|Xem đơn cần hoàn tiền.|Chỉ liệt kê đơn chuyển khoản đã hủy còn cần hoàn tiền.
+ORD_07|N|F|Nhân viên kho thực hiện xem đơn cần hoàn tiền khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Xem đơn theo khách
+ORD_08|S|F|Xem đơn theo khách.|Chỉ trả lịch sử đơn của khách hàng đã chọn.
+ORD_09|N|F|Nhân viên kho thực hiện xem đơn theo khách khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Tạo đơn hàng
+ORD_10|S|F|Tạo đơn ăn tại chỗ, chọn bàn và ít nhất một món.|Tạo đơn, chuyển món xuống bếp; bàn chuyển có khách.
+ORD_11|S|F|Tạo đơn ăn tại chỗ khi bếp đạt 100% tải.|Vẫn nhận đơn cho khách tại bàn.
+ORD_12|S|F|Gửi đơn với giá món 1đ trong khi giá niêm yết là 50.000đ.|Hệ thống tính theo giá 50.000đ.
+ORD_13|S|F|Giảm cố định 120.000đ cho đơn 100.000đ.|Chỉ giảm 100.000đ; tổng phải trả bằng 0đ.
+ORD_14|S|F|Đơn 100.000đ, giảm mã 10.000đ, điểm 5.000đ, VAT 8%.|VAT 6.800đ; tổng phải trả 91.800đ.
+ORD_15|N|F|Nhân viên kho thực hiện tạo đơn hàng khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+ORD_16|N|F|Thực hiện tạo đơn hàng khi chưa đăng nhập.|Yêu cầu đăng nhập; không trả hoặc thay đổi dữ liệu.
+ORD_17|N|F|Nhập số điểm sử dụng bằng -1.|Báo số điểm sử dụng phải từ 0.
+ORD_18|N|F|Nhập số lượng món bằng 0.|Báo số lượng món phải lớn hơn 0.
+ORD_19|N|F|Không nhập chi nhánh.|Yêu cầu nhập chi nhánh; không lưu dữ liệu.
+ORD_20|N|F|Không nhập loại đơn hàng.|Yêu cầu nhập loại đơn hàng; không lưu dữ liệu.
+ORD_21|N|F|Tạo đơn có món đã ngừng bán.|Từ chối; không tạo đơn.
+ORD_22|N|F|Gọi món không được bán tại chi nhánh.|Từ chối; không tạo đơn.
+ORD_23|N|F|Tạo đơn ăn tại chỗ nhưng không chọn bàn.|Yêu cầu chọn bàn; không tạo đơn.
+ORD_24|N|F|Tạo đơn tại bàn của chi nhánh khác.|Từ chối; không tạo đơn sai chi nhánh.
+ORD_25|N|F|Tạo đơn ở chi nhánh ngừng hoạt động.|Từ chối nhận đơn.
+ORD_26|N|F|Tạo đơn với khách hàng không tồn tại.|Báo không tìm thấy khách; không tạo đơn.
+ORD_27|N|F|Tạo đơn mang về khi bếp đạt 100% tải.|Báo bếp quá tải; không nhận đơn mang về.
+ORD_28|N|F|Hai đơn cùng dùng lượt cuối của mã khuyến mãi.|Chỉ một đơn dùng được mã; không vượt giới hạn lượt.
+ORD_29|N|F|Dùng điểm nhưng chưa chọn khách hàng.|Yêu cầu chọn khách; không tạo đơn.
+ORD_30|N|F|Dùng 6 điểm khi khách chỉ có 5 điểm.|Báo không đủ điểm; giữ nguyên số dư.
+ORD_31|N|F|Dùng số điểm có giá trị lớn hơn tổng đơn.|Từ chối; không để tổng tiền âm.
+ORD_32|N|F|Đặt 2 phần món làm sẵn trong khi chỉ còn 1 phần.|Báo không đủ món; không tạo đơn.
+## Hoàn tất đơn hàng
+ORD_33|S|F|Hoàn tất đơn đã thanh toán và phục vụ đủ món.|Đơn hoàn tất; bàn trống; cộng điểm cho khách đúng cấu hình.
+ORD_34|N|F|Nhân viên kho thực hiện hoàn tất đơn hàng khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+ORD_35|N|F|Hoàn tất đơn khi vẫn còn món trong bếp.|Từ chối; đơn vẫn mở, bàn vẫn có khách.
+ORD_36|N|F|Hoàn tất đơn đã phục vụ hết nhưng chưa thanh toán.|Yêu cầu thanh toán trước khi hoàn tất.
+## Xác nhận đã hoàn tiền
+ORD_37|S|F|Sau khi hoàn tiền ngoài hệ thống, đánh dấu Đã hoàn tiền.|Ghi nhận đã hoàn tiền; đơn rời danh sách cần hoàn.
+ORD_38|N|F|Nhân viên kho thực hiện xác nhận đã hoàn tiền khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Gọi thêm món
+ORD_39|S|F|Thêm một món vào đơn đang mở, chưa thanh toán.|Thêm món vào đơn hiện tại; tổng tiền cập nhật.
+ORD_40|N|F|Nhân viên kho thực hiện gọi thêm món khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+ORD_41|N|F|Nhập số lượng món bằng 0.|Báo số lượng món phải lớn hơn 0.
+ORD_42|N|F|Không nhập danh sách món.|Yêu cầu nhập danh sách món; không lưu dữ liệu.
+ORD_43|N|F|Gửi danh sách món rỗng.|Yêu cầu có ít nhất một món; không thêm món.
+ORD_44|N|F|Không nhập món cần thêm.|Yêu cầu nhập món cần thêm; không lưu dữ liệu.
+ORD_45|N|F|Gọi thêm món vào đơn đã thanh toán.|Từ chối; giữ nguyên món và tổng tiền.
+ORD_46|N|F|Gọi thêm món vào đơn đã hoàn tất.|Từ chối; không mở lại đơn cũ.
+## Yêu cầu huỷ món đang nấu
+ORD_47|S|F|Phục vụ gửi yêu cầu hủy món đang nấu.|Món chuyển chờ bếp duyệt hủy; tiền chưa giảm.
+ORD_48|N|F|Nhân viên kho thực hiện yêu cầu huỷ món đang nấu khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+ORD_49|N|F|Gửi yêu cầu bếp duyệt hủy món còn chờ nấu.|Từ chối; món chờ nấu dùng thao tác hủy trực tiếp.
+## Bếp xử lý yêu cầu hủy
+ORD_50|S|F|Bếp chấp nhận yêu cầu hủy món đang nấu.|Hủy món; hoàn nguyên liệu và giảm tiền tương ứng.
+ORD_51|S|F|Bếp chọn Làm lại cho món đang chờ duyệt hủy.|Hủy dòng cũ, tạo dòng làm lại; tổng tiền không tăng.
+ORD_52|S|F|Bếp chọn Khách vẫn trả cho yêu cầu hủy món.|Món sẵn sàng phục vụ; giữ nguyên tiền phải trả.
+ORD_53|N|F|Nhân viên kho thực hiện bếp xử lý yêu cầu hủy khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+ORD_54|N|F|Không nhập cách xử lý hủy món.|Yêu cầu nhập cách xử lý hủy món; không lưu dữ liệu.
+## Trạng thái bàn và món
+ORD_55|S|G|Bàn có cả món đang nấu và món đã xong.|Thẻ bàn ưu tiên báo có món cần phục vụ.
+ORD_56|S|G|Xem bàn đã đặt trước và bàn đang dọn.|Hiện hai trạng thái riêng; không hiển thị như bàn trống.
+ORD_57|S|G|Tìm món bằng tiếng Việt khi món đang hết hàng.|Tìm đúng món; vẫn giữ nhãn hết hàng và chặn gọi món.
+ORD_58|N|F|Đơn đã thanh toán còn món sẵn sàng nhưng chưa phục vụ.|Chặn hoàn tất; cho phép sau khi phục vụ hết món.
+## Hủy đơn hàng
+ORD_59|S|F|Hủy đơn chưa thanh toán, các món chưa nấu.|Hủy đơn và món; trả bàn trống; không tạo thanh toán.
+ORD_60|S|F|Hủy đơn đã dùng 5 điểm và một lượt mã.|Hoàn 5 điểm và lượt mã đã sử dụng.
+ORD_61|S|F|Hủy đơn mà khách đã báo chuyển khoản.|Đơn đã hủy xuất hiện trong danh sách cần hoàn tiền.
+ORD_62|N|F|Nhân viên kho thực hiện hủy đơn hàng khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Hủy một món
+ORD_63|S|F|Hủy món đang chờ nấu và nhập lý do.|Món chờ nấu bị hủy; tổng tiền giảm tương ứng.
+ORD_64|N|F|Nhân viên kho thực hiện hủy một món khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+ORD_65|N|F|Nhập lý do hủy dài 256 ký tự.|Báo lý do hủy không được quá 255 ký tự.
+ORD_66|N|F|Phục vụ hủy trực tiếp món đang nấu.|Từ chối; cần gửi yêu cầu hủy cho bếp.
+ORD_67|N|F|Hủy món đã phục vụ.|Từ chối; giữ nguyên món và tổng tiền.
+## Màn hình bán hàng
+ORD_68|S|G|Mở POS rồi nhấn Thêm món.|Ban đầu hiện sơ đồ bàn; sau thao tác mới mở thực đơn.
+ORD_69|S|G|Chọn hai món rồi gửi cùng một lần tại POS.|Gửi chung một đơn, đủ hai dòng món.
+ORD_70|S|G|Món đã xong nhưng chờ phục vụ quá 10 phút.|Hiện cảnh báo chờ phục vụ trên đúng bàn.
+ORD_71|S|F|Tạo mang về bị báo quá tải rồi chọn bàn ăn tại chỗ.|Hiện lỗi mang về; vẫn thao tác bàn tại chỗ được.
+ORD_72|S|G|Nhập lý do rồi gửi yêu cầu hủy một món.|Gửi đúng món và lý do; không hủy toàn bộ đơn.
+## Kiểm tra dữ liệu
+ORD_73|N|F|Gán đơn hàng vào chi nhánh không tồn tại trong CSDL.|Từ chối lưu; giữ liên kết chi nhánh cũ.
+ORD_74|N|F|Gán dòng món vào mã món không tồn tại trong CSDL.|Từ chối lưu; giữ dòng món cũ.
+ORD_75|N|F|Ghi trùng bộ đếm mã đơn cùng chi nhánh, loại và ngày.|CSDL từ chối bản trùng; giữ bộ đếm cũ.
+## Hiệu năng
+ORD_76|S|F|Nhiều chi nhánh đồng thời tạo đơn giờ cao điểm.|Không trùng mã, không mất món; mục tiêu p95 ≤ 1,5 giây.
+ORD_77|S|F|Bếp từ dưới ngưỡng lên 100% tải rồi giảm xuống.|Tạm dừng mang về khi đầy; nhận lại khi tải giảm.
+## Hiển thị trên thiết bị
+ORD_78|S|G|Mở POS trên máy tính bảng 1024 × 768 và xoay màn hình.|Giữ giỏ hàng; thấy tổng tiền và nút xác nhận.
+## Kiểm tra luồng đầy đủ
+ORD_79|S|F|Gọi món, nấu, phục vụ, thu 120.000đ cho đơn 108.000đ, đóng bàn.|Thối 12.000đ; đơn hoàn tất, bàn trống; kho và điểm cập nhật đúng.
+## Xử lý lỗi
+ORD_80|N|F|Gửi dữ liệu đơn sai định dạng hoặc sai loại đơn.|Báo dữ liệu không hợp lệ; không tạo đơn, không lộ lỗi nội bộ.
+
+# 13. Thanh toán [Vũ Hoàng Dương]
+## Xem thanh toán
+PAY_01|S|F|Xem thanh toán.|Trả đúng số tiền, phương thức và trạng thái thanh toán.
+## Xem thanh toán của đơn
+PAY_02|S|F|Xem thanh toán của đơn.|Trả giao dịch thanh toán gắn với đúng đơn hàng.
+## Thanh toán tiền mặt
+PAY_03|S|F|Thanh toán đơn 108.000đ, khách đưa 120.000đ.|Tổng 108.000đ, nhận 120.000đ: thanh toán, thối 12.000đ.
+PAY_04|S|F|Khách đưa đúng 108.000đ cho đơn 108.000đ.|Thanh toán thành công; tiền thối bằng 0đ.
+PAY_05|N|F|Nhân viên kho thực hiện thanh toán tiền mặt khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+PAY_06|N|F|Thực hiện thanh toán tiền mặt khi chưa đăng nhập.|Yêu cầu đăng nhập; không trả hoặc thay đổi dữ liệu.
+PAY_07|N|F|Nhập tiền khách đưa bằng -1.|Báo tiền khách đưa phải từ 0.
+PAY_08|N|F|Không nhập đơn hàng.|Yêu cầu nhập đơn hàng; không lưu dữ liệu.
+PAY_09|N|F|Khách đưa thiếu 1đ so với tổng tiền.|Báo thiếu tiền; chưa ghi nhận thanh toán.
+PAY_10|N|F|Hai nhân viên cùng thanh toán một đơn.|Chỉ ghi nhận một giao dịch; lần còn lại báo đã thanh toán.
+PAY_11|N|F|Chọn chuyển khoản cho đơn POS chỉ hỗ trợ tiền mặt.|Báo phương thức không được hỗ trợ.
+## Hoàn tiền
+PAY_12|S|F|Quản lý hoàn một giao dịch đã thanh toán.|Ghi nhận hoàn tiền; không tự chuyển tiền qua ngân hàng.
+PAY_13|S|F|Hoàn đơn đã cộng 10 điểm, khách chỉ còn 3 điểm.|Thu hồi 3 điểm; số dư về 0, không âm.
+PAY_14|N|F|Nhân viên kho thực hiện hoàn tiền khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+PAY_15|N|F|Thực hiện hoàn tiền khi chưa đăng nhập.|Yêu cầu đăng nhập; không trả hoặc thay đổi dữ liệu.
+PAY_16|N|F|Hoàn tiền lần hai cho giao dịch đã hoàn.|Từ chối; không hoàn tiền hoặc trừ điểm lần nữa.
+## Xác nhận SePay
+PAY_17|S|F|Nhận thông báo SePay hợp lệ, đúng đơn và đủ số tiền.|Ghi nhận đúng một thanh toán; đơn chuyển xuống bếp.
+PAY_18|S|F|SePay gửi lặp thông báo đã thanh toán.|Chỉ có một giao dịch và một lần gửi món xuống bếp.
+PAY_19|N|F|Gửi thông báo SePay với khóa xác thực sai.|Từ chối; trạng thái thanh toán không đổi.
+PAY_20|N|F|SePay gửi giao dịch tiền ra.|Không ghi nhận thu tiền cho đơn hàng.
+PAY_21|N|F|SePay báo tiền về ít hơn tổng đơn.|Đơn tiếp tục chờ thanh toán.
+PAY_22|N|F|SePay báo tiền vào tài khoản của chi nhánh khác.|Không xác nhận thanh toán cho đơn hiện tại.
+## Màn hình bán hàng
+PAY_23|S|G|Nhập 120.000đ cho đơn 108.000đ trên POS.|Hiện tiền thối 12.000đ; chỉ ghi một thanh toán.
+PAY_24|N|G|Mở QR của đơn chuyển khoản chưa được xác nhận.|Đơn vẫn chờ thanh toán; không tự hoàn tất đơn.
+## Kiểm tra dữ liệu
+PAY_25|N|F|Ghi hai thanh toán cho cùng đơn trực tiếp vào CSDL.|CSDL từ chối giao dịch thứ hai.
+## Kiểm tra luồng đầy đủ
+PAY_26|S|F|Đặt mang về chuyển khoản và nhận thông báo thanh toán thử.|Một giao dịch; đơn vào bếp; thông báo lặp không thu trùng.
+
+# 14. Khuyến mãi [Vũ Hoàng Dương]
+## Danh sách mã khuyến mãi
+PRM_01|S|F|Danh sách mã khuyến mãi.|Hiện đúng mã, mức giảm, thời hạn và lượt đã dùng.
+PRM_02|N|F|Nhân viên kho thực hiện danh sách mã khuyến mãi khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Tạo mã khuyến mãi
+PRM_03|S|F|Tạo mã giảm 10%, tối đa 20.000đ, đủ điều kiện và thời hạn.|Tạo mã giảm 10%, tối đa 20.000đ, đúng điều kiện áp dụng.
+PRM_04|N|F|Nhân viên kho thực hiện tạo mã khuyến mãi khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+PRM_05|N|F|Thực hiện tạo mã khuyến mãi khi chưa đăng nhập.|Yêu cầu đăng nhập; không trả hoặc thay đổi dữ liệu.
+PRM_06|N|F|Nhập mã khuyến mãi dài 31 ký tự.|Báo mã khuyến mãi không được quá 30 ký tự.
+PRM_07|N|F|Nhập mã khuyến mãi sai định dạng (QA@10).|Báo mã khuyến mãi không hợp lệ; không lưu dữ liệu.
+PRM_08|N|F|Nhập mức giảm bằng 0.|Báo mức giảm phải từ 1.
+PRM_09|N|F|Nhập mức giảm tối đa bằng 0.|Báo mức giảm tối đa phải từ 1.
+PRM_10|N|F|Thêm mã khuyến mãi trùng mã cũ nhưng khác hoa thường.|Báo trùng mã; không tạo khuyến mãi.
+PRM_11|N|F|Tạo khuyến mãi giảm 101%.|Báo tỷ lệ giảm không được vượt 100%.
+PRM_12|N|F|Đặt thời gian kết thúc khuyến mãi bằng thời gian bắt đầu.|Báo thời gian kết thúc phải sau thời gian bắt đầu.
+## Sửa mã khuyến mãi
+PRM_13|S|F|Sửa mức giảm và thời hạn của khuyến mãi.|Lưu điều kiện mới; giữ mã và số lượt đã sử dụng.
+PRM_14|N|F|Nhân viên kho thực hiện sửa mã khuyến mãi khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+PRM_15|N|F|Sửa mã nhận diện của khuyến mãi đã tạo.|Từ chối; giữ mã cũ.
+## Áp dụng mã
+PRM_16|S|F|Thử mã 10%, tối đa 20.000đ cho đơn 200.000đ hợp lệ.|Đơn 200.000đ giảm 20.000đ; thử mã không trừ lượt.
+PRM_17|N|F|Nhân viên kho thực hiện áp dụng mã khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+PRM_18|N|F|Áp dụng mã khuyến mãi đã hết hạn.|Báo mã hết hạn; không giảm tiền.
+PRM_19|N|F|Áp mã cho đơn thấp hơn mức tối thiểu 1đ.|Không áp dụng mã; không trừ lượt sử dụng.
+## Ngừng mã khuyến mãi
+PRM_20|S|F|Ngừng một mã khuyến mãi đang hoạt động.|Ngừng mã; không cho áp dụng vào đơn mới.
+PRM_21|N|F|Nhân viên kho thực hiện ngừng mã khuyến mãi khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+
+# 15. Báo cáo chuỗi [Vũ Hoàng Dương]
+## Tổng quan toàn chuỗi
+RPT_01|S|F|Tổng quan toàn chuỗi.|Tổng doanh thu và đơn mở bằng tổng các chi nhánh.
+RPT_02|N|F|Nhân viên kho thực hiện tổng quan toàn chuỗi khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Hiệu năng
+RPT_03|S|F|Xem báo cáo tổng hợp với dữ liệu thử của 9 chi nhánh.|Tổng tiền, đơn đúng; mục tiêu p95 ≤ 1,5 giây.
+
+# 16. Quản lý bếp [Phùng Anh Tuấn]
+## Hàng đợi bếp
+KIT_01|S|F|Mở bếp có nhiều món được gửi ở các thời điểm khác nhau.|Món chờ theo thứ tự gọi; loại đơn web chưa thanh toán.
+KIT_02|N|F|Nhân viên kho thực hiện hàng đợi bếp khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+KIT_03|N|F|Đầu bếp xem hàng đợi của chi nhánh khác.|Từ chối; không lộ món của chi nhánh khác.
+## Xem yêu cầu hủy món
+KIT_04|S|F|Xem yêu cầu hủy món.|Hiện đúng món chờ hủy và lý do; không lẫn chi nhánh.
+KIT_05|N|F|Nhân viên kho thực hiện xem yêu cầu hủy món khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Xem dự báo bếp
+KIT_06|S|G|Mở bếp rồi nhấn xem dự báo bằng tài khoản quản lý.|Chỉ tải dự báo sau khi nhấn; hiện kết quả nhận được.
+## Tải bếp
+KIT_07|S|F|Kiểm tra tải bếp có 70 phần trên sức chứa 100 phần.|70/100 phần: bếp bận, vẫn nhận đơn mang về.
+KIT_08|S|F|Kiểm tra bếp ở mức tải 69%.|Bếp bình thường; vẫn nhận đơn mang về.
+KIT_09|S|F|Kiểm tra bếp ở mức tải 100%.|Bếp quá tải; tạm dừng nhận đơn mang về.
+KIT_10|S|F|Ước lượng chờ khi còn 10 phần, tốc độ 5 phần/5 phút.|Thời gian chờ dự kiến là 10 phút.
+KIT_11|N|F|Nhân viên kho thực hiện tải bếp khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Bắt đầu nấu
+KIT_12|S|F|Bắt đầu nấu món đang chờ, đã có công thức và đủ nguyên liệu.|Món chuyển đang nấu; trừ nguyên liệu đúng một lần.
+KIT_13|N|F|Nhân viên kho thực hiện bắt đầu nấu khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+KIT_14|N|F|Thực hiện bắt đầu nấu khi chưa đăng nhập.|Yêu cầu đăng nhập; không trả hoặc thay đổi dữ liệu.
+KIT_15|N|F|Hai đầu bếp cùng nhấn Bắt đầu cho một món.|Chỉ một lần thành công; nguyên liệu chỉ trừ một lần.
+KIT_16|N|F|Bắt đầu nấu đơn web chưa thanh toán.|Từ chối; không trừ nguyên liệu.
+KIT_17|N|F|Bắt đầu nấu cần 0,4 kg khi kho còn 0,1 kg.|Hiện trạng mã nguồn: tồn -0,3 kg; cần xác nhận quy tắc kho âm.
+## Hoàn thành món
+KIT_18|S|F|Nhấn Xong cho món đang nấu.|Món chuyển sẵn sàng phục vụ; không trừ kho lần nữa.
+KIT_19|N|F|Nhân viên kho thực hiện hoàn thành món khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+KIT_20|N|F|Đánh dấu Xong cho món chưa bắt đầu nấu.|Từ chối; món vẫn chờ nấu.
+## Phục vụ món
+KIT_21|S|F|Nhấn Đã phục vụ cho món đã nấu xong.|Món chuyển đã phục vụ và rời hàng đợi bếp.
+KIT_22|N|F|Nhân viên kho thực hiện phục vụ món khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+KIT_23|N|F|Đánh dấu Đã phục vụ cho món đang nấu.|Từ chối; món phải nấu xong trước.
+## Màn hình bếp
+KIT_24|S|G|Xem phiếu bếp có hai món số lượng 2 và 3, ghi chú riêng.|Tổng 5 phần; ghi chú đúng từng món.
+KIT_25|S|G|Nhấn Xong hai lần nhanh cho cùng món trong bếp.|Chỉ gửi một yêu cầu trong lúc chờ xử lý.
+KIT_26|S|F|Ngắt rồi nối lại kết nối cập nhật bếp.|Hiện trạng thái kết nối; tải lại danh sách khi khôi phục.
+KIT_27|S|G|Có đồng thời món chờ nấu và yêu cầu hủy.|Hiển thị đủ hai danh sách; không che mất món chờ nấu.
+KIT_28|S|G|Xem phiếu bếp của đơn mang về.|Hiện mã đơn riêng; không gán nhầm tên bàn.
+## Kiểm tra dữ liệu
+KIT_29|N|F|Lưu trạng thái chờ duyệt hủy món vào CSDL.|Mong đợi lưu được; cần kiểm tra ràng buộc CSDL hỗ trợ trạng thái.
+## Hiệu năng
+KIT_30|S|F|Tải hàng đợi bếp có 1.000 dòng món.|Đủ món, đúng thứ tự; mục tiêu p95 ≤ 1,5 giây.
+## Kết nối giao diện và máy chủ
+KIT_31|N|F|Từ giao diện bếp đánh dấu Xong ngay khi món còn chờ nấu.|Hiện lỗi do chưa bắt đầu nấu; không tự đổi trạng thái.
+
+# 17. Kho nguyên liệu [Phùng Anh Tuấn]
+## Xem tồn nguyên liệu
+INV_01|S|F|Xem tồn nguyên liệu.|Trả đúng tồn của nguyên liệu tại chi nhánh đã chọn.
+INV_02|N|F|Đầu bếp thực hiện xem tồn nguyên liệu khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Danh sách kho theo chi nhánh
+INV_03|S|F|Danh sách kho theo chi nhánh.|Chỉ hiện kho của chi nhánh đã chọn, đủ tên và đơn vị.
+INV_04|N|F|Đầu bếp thực hiện danh sách kho theo chi nhánh khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Xem nguyên liệu sắp hết
+INV_05|S|F|Xem nguyên liệu có tồn bằng hoặc thấp hơn mức tối thiểu.|Liệt kê nguyên liệu có tồn nhỏ hơn hoặc bằng mức tối thiểu.
+INV_06|N|F|Đầu bếp thực hiện xem nguyên liệu sắp hết khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Điều chỉnh tồn kho
+INV_07|S|F|Kiểm kê nguyên liệu từ 10 kg thành 12,5 kg.|Tồn từ 10 lên 12,5 kg; ghi điều chỉnh tăng 2,5 kg.
+INV_08|N|F|Đầu bếp thực hiện điều chỉnh tồn kho khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+INV_09|N|F|Thực hiện điều chỉnh tồn kho khi chưa đăng nhập.|Yêu cầu đăng nhập; không trả hoặc thay đổi dữ liệu.
+INV_10|N|F|Nhập số lượng tồn bằng -1.|Báo số lượng tồn phải từ 0.
+INV_11|N|F|Không nhập số lượng tồn.|Yêu cầu nhập số lượng tồn; không lưu dữ liệu.
+INV_12|N|F|Nhân viên kho sửa tồn của chi nhánh khác.|Từ chối; tồn kho chi nhánh kia không đổi.
+## Nhập số liệu kiểm kê
+INV_13|S|F|Nhập file kiểm kê 12,5 kg cho nguyên liệu đang tồn 10 kg.|Tồn thành 12,5 kg theo số kiểm kê; không cộng thành 22,5 kg.
+INV_14|S|F|Nhập tên nguyên liệu khác hoa thường và thừa khoảng trắng.|Nhận đúng nguyên liệu cũ; không tạo trùng.
+INV_15|S|F|Nhập kiểm kê bằng đúng số tồn hiện tại.|Tồn giữ nguyên; không sinh điều chỉnh thừa.
+INV_16|N|F|Đầu bếp thực hiện nhập số liệu kiểm kê khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+INV_17|N|F|Nhập tên nguyên liệu trong file dài 256 ký tự.|Báo tên nguyên liệu trong file không được quá 255 ký tự.
+INV_18|N|F|Nhập đơn vị nguyên liệu trong file dài 21 ký tự.|Báo đơn vị nguyên liệu trong file không được quá 20 ký tự.
+INV_19|N|F|Nhập số lượng tồn trong file bằng -1.|Báo số lượng tồn trong file phải từ 0.
+INV_20|N|F|Nhập tồn tối thiểu trong file bằng -1.|Báo tồn tối thiểu trong file phải từ 0.
+INV_21|N|F|Nhập tồn cho nguyên liệu mới nhưng thiếu đơn vị.|Báo thiếu đơn vị; không tạo nguyên liệu hoặc tồn.
+INV_22|N|F|Nhập file có dòng đầu hợp lệ, dòng sau thiếu đơn vị mới.|Báo lỗi; không lưu một phần file.
+## Kiểm tra dữ liệu
+INV_23|S|F|Lưu số lượng tồn 12,3456 vào trường có 3 số thập phân.|Lưu 12,346; không làm tròn thành số nguyên.
+INV_24|N|F|Ghi trùng tồn của cùng nguyên liệu tại cùng chi nhánh.|CSDL từ chối; chỉ có một dòng tồn cho mỗi cặp.
+## Hiệu năng
+INV_25|S|F|Nhập file kiểm kê có 2.000 dòng hợp lệ.|Lưu đủ 2.000 dòng; mục tiêu đề xuất ≤ 10 giây.
+
+# 18. Nhà cung cấp & Nhập hàng [Phùng Anh Tuấn]
+## Danh sách nhà cung cấp đang hợp tác
+PUR_01|S|F|Danh sách nhà cung cấp đang hợp tác.|Chỉ hiện nhà cung cấp đang hợp tác.
+PUR_02|N|F|Đầu bếp thực hiện danh sách nhà cung cấp đang hợp tác khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Danh sách nguyên liệu
+PUR_03|S|F|Danh sách nguyên liệu.|Hiện đúng danh sách nguyên liệu, đơn vị và mức tồn tối thiểu.
+PUR_04|N|F|Đầu bếp thực hiện danh sách nguyên liệu khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Xem phiếu nhập
+PUR_05|S|F|Xem phiếu nhập.|Trả đúng hàng, số lượng, đơn giá và tổng phiếu.
+PUR_06|N|F|Đầu bếp thực hiện xem phiếu nhập khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Thêm nhà cung cấp
+PUR_07|S|F|Thêm nhà cung cấp với đủ thông tin hợp lệ.|Thêm nhà cung cấp đang hoạt động với đủ thông tin.
+PUR_08|N|F|Nhân viên kho thực hiện thêm nhà cung cấp khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+PUR_09|N|F|Nhập số điện thoại sai định dạng (09abc123).|Báo số điện thoại không hợp lệ; không lưu dữ liệu.
+PUR_10|N|F|Nhập email sai định dạng (khong-co-at).|Báo email không hợp lệ; không lưu dữ liệu.
+PUR_11|N|F|Nhập địa chỉ dài 501 ký tự.|Báo địa chỉ không được quá 500 ký tự.
+PUR_12|N|F|Nhập mã số thuế dài 21 ký tự.|Báo mã số thuế không được quá 20 ký tự.
+## Thêm nguyên liệu
+PUR_13|S|F|Thêm nguyên liệu mới có mã, tên và đơn vị hợp lệ.|Thêm nguyên liệu, đơn vị và mức tồn tối thiểu; chưa tăng kho.
+PUR_14|N|F|Nhân viên kho thực hiện thêm nguyên liệu khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+PUR_15|N|F|Nhập mã nguyên liệu dài 31 ký tự.|Báo mã nguyên liệu không được quá 30 ký tự.
+PUR_16|N|F|Nhập đơn vị tính dài 21 ký tự.|Báo đơn vị tính không được quá 20 ký tự.
+PUR_17|N|F|Nhập tồn tối thiểu bằng -1.|Báo tồn tối thiểu phải từ 0.
+PUR_18|N|F|Không nhập mã nguyên liệu.|Yêu cầu nhập mã nguyên liệu; không lưu dữ liệu.
+## Lập phiếu nhập
+PUR_19|S|F|Lập phiếu nhập 10 kg, đơn giá 20.000đ/kg.|Tạo phiếu nháp; tính đúng tổng tiền; kho chưa tăng.
+PUR_20|N|F|Đầu bếp thực hiện lập phiếu nhập khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+PUR_21|N|F|Nhập số lượng nhập bằng 0.|Báo số lượng nhập phải từ 0.001.
+PUR_22|N|F|Nhập đơn giá nhập bằng -1.|Báo đơn giá nhập phải từ 0.
+PUR_23|N|F|Không nhập chi nhánh.|Yêu cầu nhập chi nhánh; không lưu dữ liệu.
+PUR_24|N|F|Không nhập nhà cung cấp.|Yêu cầu nhập nhà cung cấp; không lưu dữ liệu.
+PUR_25|N|F|Lập phiếu nhập từ nhà cung cấp đã ngừng hoạt động.|Từ chối; không tạo phiếu nhập.
+PUR_26|N|F|Lập phiếu nhập có cùng nguyên liệu hai lần.|Báo trùng nguyên liệu; không tạo phiếu.
+## Sửa nhà cung cấp
+PUR_27|S|F|Sửa thông tin nhà cung cấp đã có phiếu nhập.|Lưu thông tin mới; giữ liên kết với phiếu nhập cũ.
+PUR_28|N|F|Nhân viên kho thực hiện sửa nhà cung cấp khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Phiếu nhập của chi nhánh
+PUR_29|S|F|Phiếu nhập của chi nhánh.|Chỉ hiện phiếu nhập của chi nhánh đã chọn.
+PUR_30|N|F|Đầu bếp thực hiện phiếu nhập của chi nhánh khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Duyệt phiếu nhập
+PUR_31|S|F|Duyệt phiếu nhập đang ở trạng thái nháp.|Phiếu chuyển đã đặt hàng; kho chưa tăng.
+PUR_32|N|F|Nhân viên kho thực hiện duyệt phiếu nhập khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Nhận hàng
+PUR_33|S|F|Nhận thực tế 8/10 kg đã đặt, giá 20.000đ/kg.|Nhận 8 kg: kho từ 10 lên 18 kg; tiền phiếu 160.000đ.
+PUR_34|S|F|Nhận toàn bộ 10 kg đã đặt, giá 20.000đ/kg.|Tồn từ 10 lên 20 kg; phiếu nhận đủ, tổng 200.000đ.
+PUR_35|S|F|Xác nhận số lượng thực nhận bằng 0.|Phiếu đã nhận, tổng 0đ; tồn kho không tăng.
+PUR_36|N|F|Đầu bếp thực hiện nhận hàng khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+PUR_37|N|F|Thực hiện nhận hàng khi chưa đăng nhập.|Yêu cầu đăng nhập; không trả hoặc thay đổi dữ liệu.
+PUR_38|N|F|Nhập số lượng thực nhận bằng -1.|Báo số lượng thực nhận phải từ 0.
+PUR_39|N|F|Không nhập dòng hàng cần nhận.|Yêu cầu nhập dòng hàng cần nhận; không lưu dữ liệu.
+PUR_40|N|F|Không nhập số lượng thực nhận.|Yêu cầu nhập số lượng thực nhận; không lưu dữ liệu.
+PUR_41|N|F|Nhận hàng khi phiếu vẫn còn ở trạng thái nháp.|Từ chối; kho chưa tăng.
+PUR_42|N|F|Nhận hàng với dòng nguyên liệu thuộc phiếu khác.|Từ chối; phiếu và tồn kho không đổi.
+PUR_43|N|F|Nhận hàng lần hai cho phiếu đã nhận.|Từ chối; không cộng kho lần nữa.
+## Ngừng hợp tác nhà cung cấp
+PUR_44|S|F|Ngừng hợp tác với một nhà cung cấp.|Ngừng nhà cung cấp; không cho lập phiếu nhập mới.
+PUR_45|N|F|Nhân viên kho thực hiện ngừng hợp tác nhà cung cấp khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Hủy phiếu nhập
+PUR_46|S|F|Hủy phiếu nhập chưa nhận hàng.|Phiếu chuyển đã hủy; tồn kho không đổi.
+PUR_47|N|F|Nhân viên kho thực hiện hủy phiếu nhập khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+PUR_48|N|F|Hủy phiếu nhập đã nhận hàng.|Từ chối; giữ phiếu và tồn kho.
+## Kiểm tra luồng đầy đủ
+PUR_49|S|F|Kho có 10 kg; nhận thêm 10 kg rồi nấu hết 0,4 kg.|Tồn cuối 19,6 kg; lịch sử nhập và xuất khớp.
+
+# 19. Khách hàng & Điểm [Phùng Anh Tuấn]
+## Xem khách hàng
+CUS_01|S|F|Xem khách hàng.|Trả đúng hồ sơ và số dư điểm của khách đã chọn.
+CUS_02|N|F|Nhân viên kho thực hiện xem khách hàng khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Tìm kiếm khách hàng
+CUS_03|S|F|Tìm kiếm khách hàng.|Chỉ trả khách có tên khớp từ khóa.
+CUS_04|N|F|Nhân viên kho thực hiện tìm kiếm khách hàng khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Tìm khách theo số điện thoại
+CUS_05|S|F|Tìm khách theo số điện thoại.|Trả khách có đúng số điện thoại đã nhập.
+CUS_06|N|F|Nhân viên kho thực hiện tìm khách theo số điện thoại khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Lịch sử điểm
+CUS_07|S|F|Xem lịch sử của khách có nhiều giao dịch điểm.|Chỉ hiện lịch sử điểm của khách; giao dịch mới đứng trước.
+CUS_08|N|F|Nhân viên kho thực hiện lịch sử điểm khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Thêm khách hàng
+CUS_09|S|F|Thêm khách với họ tên, điện thoại và email hợp lệ.|Thêm khách hàng thành công; điểm ban đầu bằng 0.
+CUS_10|N|F|Nhân viên kho thực hiện thêm khách hàng khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+CUS_11|N|F|Nhập số điện thoại sai định dạng (09abc123).|Báo số điện thoại không hợp lệ; không lưu dữ liệu.
+CUS_12|N|F|Nhập email sai định dạng (khong-co-at).|Báo email không hợp lệ; không lưu dữ liệu.
+CUS_13|N|F|Không nhập họ tên.|Yêu cầu nhập họ tên; không lưu dữ liệu.
+CUS_14|N|F|Nhập họ tên chỉ gồm khoảng trắng.|Báo họ tên không được để trống.
+## Sửa khách hàng
+CUS_15|S|F|Sửa tên, điện thoại và email của khách.|Lưu tên, điện thoại, email mới; giữ nguyên điểm.
+CUS_16|N|F|Nhân viên kho thực hiện sửa khách hàng khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Xóa khách hàng
+CUS_17|S|F|Xóa khách chưa có đơn hoặc điểm liên quan.|Xóa khách không có dữ liệu liên quan; không ảnh hưởng khách khác.
+CUS_18|N|F|Nhân viên kho thực hiện xóa khách hàng khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Kiểm tra dữ liệu
+CUS_19|N|F|Ghi hai khách hàng trùng số điện thoại vào CSDL.|CSDL từ chối bản trùng; giữ dữ liệu cũ.
+
+# 20. Cấu hình VAT [Phùng Anh Tuấn]
+## Xem VAT
+VAT_01|S|F|Xem VAT.|Trả đúng mức VAT đang cấu hình trong hệ thống.
+## Đổi VAT
+VAT_02|S|F|Đổi mức VAT của ứng dụng thành 8%.|VAT 8%: đơn mới 100.000đ tính 8.000đ thuế.
+VAT_03|N|F|Nhân viên kho thực hiện đổi VAT khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+VAT_04|N|F|Nhập tỷ lệ VAT bằng -1.|Báo tỷ lệ VAT phải từ 0.
+VAT_05|N|F|Nhập tỷ lệ VAT bằng 101.|Báo tỷ lệ VAT phải không vượt 100.
+VAT_06|N|F|Không nhập tỷ lệ VAT.|Yêu cầu nhập tỷ lệ VAT; không lưu dữ liệu.
+
+# 21. Gọi món qua QR [Phạm Quốc Cường]
+## Xem bàn và thực đơn
+QR_01|S|F|Xem bàn và thực đơn.|Hiện đúng bàn, khu vực, chi nhánh và giá thực đơn.
+QR_02|N|F|Mở đường dẫn gọi món bằng QR không tồn tại.|Báo không tìm thấy bàn; không lộ bàn khác.
+## Xem hóa đơn tại bàn
+QR_03|S|F|Xem hóa đơn QR của bàn chưa có đơn mở.|Bàn chưa có đơn thì không tự tạo hóa đơn khi xem.
+## Khách gọi món
+QR_04|S|F|Quét QR bàn, chọn món rồi gửi gọi món.|Tạo đơn tại bàn; món vào hàng đợi bếp; bàn có khách.
+QR_05|S|F|Khách quét QR gọi thêm khi bàn còn hóa đơn mở.|Thêm vào hóa đơn hiện tại; cập nhật tổng tiền.
+QR_06|S|F|Khách gọi món bằng QR sau khi hóa đơn cũ đã trả tiền.|Tạo hóa đơn mới; giữ hóa đơn và thanh toán cũ.
+QR_07|S|F|Hai khách cùng bàn gửi món đồng thời.|Ghi đủ món vào một hóa đơn mở; không mất món.
+## Màn hình gọi món QR
+QR_08|S|G|Nhấn gửi gọi món QR nhiều lần khi đang chờ.|Chỉ gửi một yêu cầu; nút bị khóa trong lúc chờ.
+QR_09|N|G|Nhấn gửi gọi món QR khi giỏ chưa có món.|Không cho gửi; không tạo đơn rỗng.
+## Kiểm tra dữ liệu
+QR_10|N|F|Gán cùng mã QR cho hai bàn trong CSDL.|CSDL từ chối; mỗi bàn giữ mã QR riêng.
+## Tương thích trình duyệt
+QR_11|S|F|Gọi một món bằng QR trên Chrome rồi tải lại trang.|Đơn được tạo; vẫn thấy món và đúng tổng tiền.
+QR_12|S|F|Gọi một món bằng QR trên Edge rồi tải lại trang.|Đơn được tạo; vẫn thấy món và đúng tổng tiền.
+QR_13|S|F|Gọi một món bằng QR trên Firefox rồi tải lại trang.|Đơn được tạo; vẫn thấy món và đúng tổng tiền.
+## Kiểm tra luồng đầy đủ
+QR_14|S|F|Khách quét QR gọi món hai lần rồi thanh toán và đóng bàn.|Một hóa đơn đủ hai lượt món; bàn trống sau hoàn tất.
+
+# 22. Mang về & Thông báo [Phạm Quốc Cường]
+## Ảnh mã QR chuyển khoản
+TAK_01|S|F|Ảnh mã QR chuyển khoản.|Mở được ảnh QR chuyển khoản đã cấu hình.
+## Chi nhánh nhận đơn mang về
+TAK_02|S|F|Chi nhánh nhận đơn mang về.|Chỉ liệt kê chi nhánh đang hoạt động và trạng thái nhận đơn.
+## Menu mang về của chi nhánh
+TAK_03|S|F|Menu mang về của chi nhánh.|Hiện đúng món, giá và tình trạng hết món của chi nhánh.
+## Đặt món mang về
+TAK_04|S|F|Chọn chi nhánh, món, người nhận và tạo đơn mang về.|Tạo đơn chờ thanh toán; chưa chuyển món xuống bếp.
+TAK_05|N|F|Nhập tên khách dài 101 ký tự.|Báo tên khách không được quá 100 ký tự.
+TAK_06|N|F|Nhập điện thoại khách sai định dạng (+84901234567).|Báo điện thoại khách không hợp lệ; không lưu dữ liệu.
+TAK_07|N|F|Nhập ghi chú dài 501 ký tự.|Báo ghi chú không được quá 500 ký tự.
+TAK_08|N|F|Nhập số lượng món bằng 0.|Báo số lượng món phải lớn hơn 0.
+TAK_09|N|F|Chọn chuyển khoản khi chưa cấu hình ngân hàng hoặc QR.|Báo không hỗ trợ; không tạo đơn chờ thanh toán.
+## Khách báo đã chuyển khoản
+TAK_10|S|F|Với đơn chuyển khoản, nhấn Đã chuyển khoản.|Ghi nhận khách báo chuyển tiền; đơn vẫn chờ xác nhận.
+TAK_11|S|F|Khách nhấn Đã chuyển khoản lần thứ hai.|Giữ thời điểm báo đầu tiên; không tự xác nhận đã trả tiền.
+TAK_12|N|F|Báo đã chuyển khoản cho đơn chọn tiền mặt.|Từ chối; đơn chưa được xác nhận thanh toán.
+## Cấu hình thông báo
+TAK_13|S|F|Cấu hình thông báo.|Trả khóa thông báo công khai; không trả khóa bí mật.
+## Đăng ký thông báo
+TAK_14|S|F|Cho phép nhận thông báo khi món mang về hoàn thành.|Đăng ký thông báo thành công cho đúng đơn hàng.
+TAK_15|S|F|Đăng ký lại thông báo cho cùng đơn và địa chỉ.|Cập nhật đăng ký cũ; không tạo bản trùng.
+TAK_16|N|F|Nhập địa chỉ nhận thông báo dài 1001 ký tự.|Báo địa chỉ nhận thông báo không được quá 1000 ký tự.
+TAK_17|N|F|Không nhập địa chỉ nhận thông báo.|Yêu cầu nhập địa chỉ nhận thông báo; không lưu dữ liệu.
+TAK_18|N|F|Nhập địa chỉ nhận thông báo chỉ gồm khoảng trắng.|Báo địa chỉ nhận thông báo không được để trống.
+TAK_19|N|F|Không nhập khóa đăng ký thông báo.|Yêu cầu nhập khóa đăng ký thông báo; không lưu dữ liệu.
+TAK_20|N|F|Đăng ký thông báo bằng địa chỉ nội bộ 127.0.0.1.|Từ chối địa chỉ; không gửi yêu cầu tới mạng nội bộ.
+TAK_21|N|F|Đăng ký thông báo bằng tên miền giả nhà cung cấp push.|Từ chối; không lưu địa chỉ thông báo.
+## Theo dõi đơn mang về
+TAK_22|S|F|Theo dõi đơn mang về.|Hiện đúng mã đơn, món, tổng tiền và trạng thái thanh toán.
+TAK_23|N|F|Mở đường dẫn theo dõi đơn không tồn tại.|Báo không tìm thấy; không lộ thông tin đơn khác.
+## Màn hình mang về
+TAK_24|S|G|Mở đặt mang về bằng đường dẫn riêng của chi nhánh.|Hiện ngay thực đơn đúng chi nhánh.
+## Kiểm tra dữ liệu
+TAK_25|S|F|Xóa đơn thử không có món, chỉ có đăng ký thông báo.|Đăng ký thông báo đi kèm được xóa theo đơn.
+## Kiểm tra luồng đầy đủ
+TAK_26|S|F|Đặt mang về tiền mặt, thu tiền rồi nấu và theo dõi món.|Chỉ vào bếp sau trả tiền; trang theo dõi cập nhật món xong.
+
+# 23. Cài đặt thanh toán [Phạm Quốc Cường]
+## Xem tài khoản mặc định
+SET_01|S|F|Xem tài khoản mặc định.|Trả đúng tài khoản nhận tiền mặc định CN01.
+## Xem tài khoản chi nhánh
+SET_02|S|F|Xem tài khoản chi nhánh.|Trả đúng tài khoản nhận tiền của chi nhánh đã chọn.
+SET_03|N|F|Nhân viên kho thực hiện xem tài khoản chi nhánh khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Xem QR mặc định
+SET_04|S|F|Xem QR mặc định.|Trả đúng đường dẫn ảnh QR mặc định CN01.
+SET_05|N|F|Nhân viên kho thực hiện xem QR mặc định khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Xem QR chi nhánh
+SET_06|S|F|Xem QR chi nhánh.|Trả đúng đường dẫn QR của chi nhánh đã chọn.
+SET_07|N|F|Nhân viên kho thực hiện xem QR chi nhánh khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Sửa tài khoản mặc định
+SET_08|S|F|Sửa tài khoản mặc định với thông tin hợp lệ.|Lưu tài khoản nhận tiền mặc định CN01.
+SET_09|N|F|Nhân viên kho thực hiện sửa tài khoản mặc định khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Sửa tài khoản chi nhánh
+SET_10|S|F|Sửa tài khoản chi nhánh với thông tin hợp lệ.|Lưu tài khoản mới; QR của đơn mới dùng tài khoản này.
+SET_11|N|F|Nhân viên kho thực hiện sửa tài khoản chi nhánh khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+SET_12|N|F|Thực hiện sửa tài khoản chi nhánh khi chưa đăng nhập.|Yêu cầu đăng nhập; không trả hoặc thay đổi dữ liệu.
+SET_13|N|F|Nhập mã ngân hàng sai định dạng (MB Bank!).|Báo mã ngân hàng không hợp lệ; không lưu dữ liệu.
+SET_14|N|F|Nhập số tài khoản sai định dạng (ABC123).|Báo số tài khoản không hợp lệ; không lưu dữ liệu.
+SET_15|N|F|Nhập tên chủ tài khoản dài 101 ký tự.|Báo tên chủ tài khoản không được quá 100 ký tự.
+SET_16|N|F|Lưu ngân hàng nhưng bỏ trống số tài khoản.|Báo thiếu số tài khoản; giữ cấu hình cũ.
+## Sửa link QR mặc định
+SET_17|S|F|Sửa link QR mặc định với thông tin hợp lệ.|Lưu đường dẫn QR mới cho CN01.
+SET_18|N|F|Nhân viên kho thực hiện sửa link QR mặc định khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Sửa link QR chi nhánh
+SET_19|S|F|Sửa link QR chi nhánh với thông tin hợp lệ.|Cập nhật QR chi nhánh đã chọn; chi nhánh khác giữ nguyên.
+SET_20|S|F|Xóa đường dẫn ảnh QR chuyển khoản.|Gỡ QR; không cho chọn chuyển khoản khi thiếu QR cần thiết.
+SET_21|N|F|Nhân viên kho thực hiện sửa link QR chi nhánh khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+SET_22|N|F|Nhập đường dẫn ảnh QR sai định dạng (javascript:...).|Báo đường dẫn ảnh QR không hợp lệ; không lưu dữ liệu.
+SET_23|N|F|Nhập đường dẫn ảnh QR dài 1001 ký tự.|Báo đường dẫn ảnh QR không được quá 1000 ký tự.
+## Tải ảnh QR mặc định
+SET_24|S|F|Tải ảnh QR mặc định với thông tin hợp lệ.|Lưu ảnh QR mới; mở được ảnh công khai của CN01.
+SET_25|N|F|Nhân viên kho thực hiện tải ảnh QR mặc định khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Tải ảnh QR chi nhánh
+SET_26|S|F|Tải ảnh QR chi nhánh với thông tin hợp lệ.|Lưu ảnh QR mới cho đúng chi nhánh; ảnh mở được.
+SET_27|N|F|Nhân viên kho thực hiện tải ảnh QR chi nhánh khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+
+# 24. Website & Nội dung [Phạm Quốc Cường]
+## Xem thực đơn công khai
+WEB_01|S|F|Xem thực đơn công khai.|Hiện danh mục, món đang bán và giá chung của chuỗi.
+## Xem cấu hình website
+WEB_02|S|F|Xem cấu hình website.|Trả đầy đủ các phần nội dung website đã lưu.
+## Xem ảnh bìa
+WEB_03|S|F|Xem ảnh bìa đã lưu.|Trả đúng phần ảnh bìa; không đổi phần khác.
+## Xem nội dung giới thiệu
+WEB_04|S|F|Xem nội dung giới thiệu đã lưu.|Trả đúng phần nội dung giới thiệu; không đổi phần khác.
+## Xem các mốc phát triển
+WEB_05|S|F|Xem các mốc phát triển đã lưu.|Trả đúng phần các mốc phát triển; không đổi phần khác.
+## Xem thư viện ảnh
+WEB_06|S|F|Xem thư viện ảnh đã lưu.|Trả đúng phần thư viện ảnh; không đổi phần khác.
+## Xem người sáng lập
+WEB_07|S|F|Xem người sáng lập đã lưu.|Trả đúng phần người sáng lập; không đổi phần khác.
+## Xem cấu hình đặt món
+WEB_08|S|F|Xem cấu hình đặt món đã lưu.|Trả đúng phần cấu hình đặt món; không đổi phần khác.
+## Xem chân trang
+WEB_09|S|F|Xem chân trang đã lưu.|Trả đúng phần chân trang; không đổi phần khác.
+## Xem thanh điều hướng
+WEB_10|S|F|Xem thanh điều hướng đã lưu.|Trả đúng phần thanh điều hướng; không đổi phần khác.
+## Xem thông điệp
+WEB_11|S|F|Xem thông điệp đã lưu.|Trả đúng phần thông điệp; không đổi phần khác.
+## Sửa ảnh bìa
+WEB_12|S|F|Sửa ảnh bìa với nội dung hợp lệ.|Lưu đúng phần ảnh bìa; không đổi phần khác.
+WEB_13|N|F|Nhân viên kho thực hiện sửa ảnh bìa khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+WEB_14|N|F|Thực hiện sửa ảnh bìa khi chưa đăng nhập.|Yêu cầu đăng nhập; không trả hoặc thay đổi dữ liệu.
+## Sửa nội dung giới thiệu
+WEB_15|S|F|Sửa nội dung giới thiệu với nội dung hợp lệ.|Lưu đúng phần nội dung giới thiệu; không đổi phần khác.
+WEB_16|N|F|Nhân viên kho thực hiện sửa nội dung giới thiệu khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Sửa các mốc phát triển
+WEB_17|S|F|Sửa các mốc phát triển với nội dung hợp lệ.|Lưu đúng phần các mốc phát triển; không đổi phần khác.
+WEB_18|N|F|Nhân viên kho thực hiện sửa các mốc phát triển khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Sửa thư viện ảnh
+WEB_19|S|F|Sửa thư viện ảnh với nội dung hợp lệ.|Lưu đúng phần thư viện ảnh; không đổi phần khác.
+WEB_20|N|F|Nhân viên kho thực hiện sửa thư viện ảnh khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Sửa người sáng lập
+WEB_21|S|F|Sửa người sáng lập với nội dung hợp lệ.|Lưu đúng phần người sáng lập; không đổi phần khác.
+WEB_22|N|F|Nhân viên kho thực hiện sửa người sáng lập khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Sửa cấu hình đặt món
+WEB_23|S|F|Sửa cấu hình đặt món với nội dung hợp lệ.|Lưu đúng phần cấu hình đặt món; không đổi phần khác.
+WEB_24|N|F|Nhân viên kho thực hiện sửa cấu hình đặt món khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Sửa chân trang
+WEB_25|S|F|Sửa chân trang với nội dung hợp lệ.|Lưu đúng phần chân trang; không đổi phần khác.
+WEB_26|N|F|Nhân viên kho thực hiện sửa chân trang khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Sửa thanh điều hướng
+WEB_27|S|F|Sửa thanh điều hướng với nội dung hợp lệ.|Lưu đúng phần thanh điều hướng; không đổi phần khác.
+WEB_28|N|F|Nhân viên kho thực hiện sửa thanh điều hướng khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Sửa thông điệp
+WEB_29|S|F|Sửa thông điệp với nội dung hợp lệ.|Lưu đúng phần thông điệp; không đổi phần khác.
+WEB_30|N|F|Nhân viên kho thực hiện sửa thông điệp khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.
+## Trang không tìm thấy
+WEB_31|S|G|Mở đường dẫn không tồn tại trên website.|Hiện trang không tìm thấy và đường dẫn đã mở.
+## Thanh điều hướng
+WEB_32|S|G|Dùng bàn phím mở rồi đóng bộ chọn chi nhánh.|Mở, đóng được; không mất vị trí điều khiển bằng bàn phím.
+## Thư viện ảnh
+WEB_33|S|G|Hiển thị thư viện có ảnh trùng URL và thứ tự khác nhau.|Mỗi URL chỉ hiện một lần; ảnh xếp đúng thứ tự.
+WEB_34|S|G|Mở website khi thư viện ảnh chưa có dữ liệu.|Không tự thêm ảnh; không tạo khoảng trống thừa.
+## Nội dung giới thiệu
+WEB_35|S|G|Ẩn một phần nội dung trong cấu hình website.|Phần đã ẩn không xuất hiện trên trang công khai.
+## Trang chi nhánh
+WEB_36|S|G|Mở trang chi nhánh thiếu danh sách ảnh hoặc giờ tùy chọn.|Vẫn hiện tên, địa chỉ; trang không bị lỗi.
+## Ảnh và địa chỉ website
+WEB_37|S|F|Kiểm tra URL ảnh Cloudinary thật và tên miền giả.|Chỉ chấp nhận đúng tên miền Cloudinary qua HTTPS.
+WEB_38|S|G|Hiển thị địa chỉ đã có tên thành phố Hà Nội.|Tên Hà Nội chỉ xuất hiện một lần.
+## Màn hình quản trị
+WEB_39|S|G|Đang sửa chi nhánh A rồi chọn chi nhánh B.|Biểu mẫu hiển thị dữ liệu B; không giữ nhầm dữ liệu A.
+## Màn hình sửa website
+WEB_40|S|G|Quản lý chi nhánh mở trang sửa nội dung website.|Chỉ hiện nội dung được phép sửa của chi nhánh.
+WEB_41|S|G|Lưu lịch mở cửa đủ 7 ngày trong tuần.|Lưu cả tuần một lần; dữ liệu đúng từng ngày.
+WEB_42|N|F|Đặt một ngày mở cửa nhưng thiếu giờ mở hoặc giờ đóng.|Báo thiếu giờ; không lưu lịch chưa đủ.
+## Màn hình quản lý món
+WEB_43|S|G|Thêm món mới rồi chọn chi nhánh phân phối.|Lưu món trước; phân phối đúng món vừa tạo.
+## Kiểm tra dữ liệu
+WEB_44|S|F|Lưu nội dung ảnh bìa website có chữ tiếng Việt và ký tự đặc biệt.|Đọc lại đủ nội dung, không sai ký tự hoặc mất trường.
+## Hiệu năng
+WEB_45|S|F|100 người dùng đồng thời xem thực đơn công khai.|Mục tiêu đề xuất: p95 ≤ 1 giây, lỗi < 1%; đủ dữ liệu món.
+## Hiển thị trên thiết bị
+WEB_46|S|G|Mở trang công khai trên màn hình 390 × 844.|Không tràn ngang; chữ, nút và hộp thoại không chồng nhau.
+## Kết nối giao diện và máy chủ
+WEB_47|N|F|Mở website khi API nội dung công khai chưa có ở backend.|Báo lỗi hoặc dùng nội dung dự phòng; không trắng trang.
+WEB_48|N|F|Mở CMS khi backend chưa có API tương ứng.|Hiện lỗi tải nội dung; không báo lưu thành công giả.
+
+# 25. Hỗ trợ & Trợ lý [Phạm Quốc Cường]
+## Khách gửi hỗ trợ
+SUP_01|S|G|Từ trợ lý chuyển sang hỗ trợ và gửi thông tin khách.|Giữ nội dung hỏi; tạo yêu cầu và hiện mã hỗ trợ.
+SUP_02|S|G|Tải lại trang hỗ trợ trong cùng phiên trình duyệt.|Mở lại đúng hội thoại; không tạo yêu cầu mới.
+SUP_03|N|F|Gửi tin nhắn hỗ trợ chỉ có khoảng trắng.|Không gửi; nút gửi bị vô hiệu hóa.
+SUP_04|N|F|Gửi tin hỗ trợ gặp lỗi kết nối.|Báo lỗi; giữ nội dung để gửi lại.
+## Hộp thư hỗ trợ
+SUP_05|S|G|Lọc hộp thư hỗ trợ theo trạng thái và từ khóa.|Chỉ hiện yêu cầu khớp cả hai điều kiện.
+SUP_06|S|G|Nhân viên trả lời một yêu cầu trong hộp thư hỗ trợ.|Tin nhắn vào đúng hội thoại; xóa ô nhập sau khi gửi.
+SUP_07|N|G|Mở yêu cầu hỗ trợ đã đóng.|Không cho trả lời; có thao tác mở lại.
+## Trợ lý trên website
+SUP_08|S|G|Gửi lời chào cho trợ lý trên website.|Hiện lời chào; không cần gọi dịch vụ AI.
+SUP_09|S|G|Chuyển câu hỏi chưa giải quyết từ trợ lý sang hỗ trợ.|Giữ câu hỏi và câu trả lời; mở trang hỗ trợ.
+SUP_10|N|G|Gửi lại câu hỏi khi trợ lý đang trả lời.|Chỉ gửi một lần; hiển thị trạng thái đang chờ.
+SUP_11|N|F|Nhấn Enter khi đang hoàn tất bộ gõ tiếng Việt.|Không gửi câu hỏi hoặc xóa nội dung đang gõ.
+SUP_12|N|F|Trợ lý gặp lỗi dịch vụ 503.|Báo trợ lý tạm nghỉ; gợi ý liên hệ hỗ trợ.
+## Kết nối giao diện và máy chủ
+SUP_13|N|F|Gửi trợ lý hoặc yêu cầu hỗ trợ khi API chưa có ở backend.|Hiện lỗi; không tạo câu trả lời hoặc mã hỗ trợ giả.
+
+# 26. Nhật ký hoạt động [Phạm Quốc Cường]
+## Xem nhật ký
+AUD_01|S|F|Lọc nhật ký theo chi nhánh, hoạt động và đối tượng.|Chỉ trả nhật ký của chi nhánh và loại hoạt động đã chọn.
+AUD_02|N|F|Nhân viên kho thực hiện xem nhật ký khi không có quyền.|Từ chối truy cập; dữ liệu không thay đổi.

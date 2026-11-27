@@ -1,0 +1,1488 @@
+package com.savoris.service.impl;
+
+import com.savoris.constant.ApprovalStatus;
+import com.savoris.constant.ApprovalType;
+import com.savoris.constant.BranchStatus;
+import com.savoris.constant.KitchenStation;
+import com.savoris.constant.OrderItemStatus;
+import com.savoris.constant.OrderStatus;
+import com.savoris.constant.OrderType;
+import com.savoris.constant.PaymentMethod;
+import com.savoris.constant.PaymentStatus;
+import com.savoris.constant.TableStatus;
+import com.savoris.constant.TakeawayStage;
+import com.savoris.dto.request.AddOrderItemsRequest;
+import com.savoris.dto.request.CreateOrderRequest;
+import com.savoris.dto.request.WebTakeawayRequest;
+import com.savoris.dto.response.BranchLoadResponse;
+import com.savoris.dto.response.OrderItemResponse;
+import com.savoris.dto.response.OrderManagementResponse;
+import com.savoris.dto.response.OrderResponse;
+import com.savoris.entity.ApprovalRequestEntity;
+import com.savoris.entity.BranchEntity;
+import com.savoris.entity.BranchMenuItemEntity;
+import com.savoris.entity.DiningTableEntity;
+import com.savoris.entity.MenuItemEntity;
+import com.savoris.entity.OrderEntity;
+import com.savoris.entity.OrderItemEntity;
+import com.savoris.entity.PromotionEntity;
+import com.savoris.entity.StaffEntity;
+import com.savoris.exception.AppException;
+import com.savoris.exception.ErrorCode;
+import com.savoris.repository.ApprovalRequestRepository;
+import com.savoris.repository.BranchMenuItemRepository;
+import com.savoris.repository.BranchRepository;
+import com.savoris.repository.CustomerRepository;
+import com.savoris.repository.DiningTableRepository;
+import com.savoris.repository.MenuItemRepository;
+import com.savoris.repository.OrderItemRepository;
+import com.savoris.repository.OrderRepository;
+import com.savoris.repository.PaymentRepository;
+import com.savoris.security.BranchAccessGuard;
+import com.savoris.security.Permission;
+import com.savoris.service.ApprovalPolicy;
+import com.savoris.service.AuditLogger;
+import com.savoris.service.InventoryService;
+import com.savoris.service.KitchenService;
+import com.savoris.service.LoyaltyService;
+import com.savoris.service.OrderCodeGenerator;
+import com.savoris.service.OrderService;
+import com.savoris.service.PromotionService;
+import com.savoris.service.SettingService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class OrderServiceImpl implements OrderService {
+
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+
+    // Items the kitchen has not handed over yet
+    private static final List<OrderItemStatus> UNFINISHED_ITEM_STATUSES =
+        List.of(OrderItemStatus.PENDING, OrderItemStatus.COOKING, OrderItemStatus.VOID_REQUESTED, OrderItemStatus.READY);
+
+    private final OrderRepository orderRepository;
+    private final OrderItemRepository orderItemRepository;
+    private final BranchRepository branchRepository;
+    private final MenuItemRepository menuItemRepository;
+    private final com.savoris.repository.MenuCategoryRepository menuCategoryRepository;
+    private final BranchMenuItemRepository branchMenuItemRepository;
+    private final BranchAccessGuard branchAccessGuard;
+    private final OrderCodeGenerator orderCodeGenerator;
+    private final KitchenService kitchenService;
+    private final PaymentRepository paymentRepository;
+    private final DiningTableRepository diningTableRepository;
+    private final CustomerRepository customerRepository;
+    private final PromotionService promotionService;
+    private final LoyaltyService loyaltyService;
+    private final SettingService settingService;
+    private final InventoryService inventoryService;
+    private final ApprovalRequestRepository approvalRequestRepository;
+    private final ApprovalPolicy approvalPolicy;
+    private final AuditLogger auditLogger;
+    private final com.savoris.service.DiningSessionService diningSessionService;
+    private final com.savoris.service.BranchScheduleService branchScheduleService;
+    private final com.savoris.notification.TakeawayNotifier takeawayNotifier;
+
+    @Override
+    @Transactional
+    public OrderResponse createOrder(Integer staffId, CreateOrderRequest request) {
+        Integer branchId = request.getBranchId();
+        boolean dineIn = request.getOrderType() == OrderType.DINE_IN;
+        // Dine-in orders stay strictly waiter-only (ORDER_TAKE); counter takeaway/delivery may also be opened by the cashier (PAYMENT_TAKE)
+        StaffEntity staff = dineIn
+            ? branchAccessGuard.check(staffId, branchId, Permission.ORDER_TAKE)
+            : branchAccessGuard.checkAny(staffId, branchId, Permission.ORDER_TAKE, Permission.PAYMENT_TAKE);
+        // Takeaway & delivery lock the branch row so concurrent orders cannot all pass the "kitchen full?" check at once
+        BranchEntity branch = (dineIn ? branchRepository.findById(branchId) : branchRepository.findByIdForUpdate(branchId))
+            .orElseThrow(() -> new AppException(ErrorCode.BRANCH_NOT_FOUND));
+        if (branch.getStatus() != BranchStatus.ACTIVE) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Branch " + branch.getCode() + " is not active");
+        }
+        if (dineIn && request.getTableId() == null) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Dine-in order requires a table");
+        }
+        if (dineIn) {
+            DiningTableEntity table = diningTableRepository.findInBranch(request.getTableId(), branchId)
+                .orElseThrow(() -> new AppException(ErrorCode.INVALID_REQUEST,
+                    "Table " + request.getTableId() + " does not belong to this branch"));
+            requireOwnTable(staffId, table, branchId);
+        }
+        if (request.getCustomerId() != null && !customerRepository.existsById(request.getCustomerId())) {
+            throw new AppException(ErrorCode.NOT_FOUND, "Customer not found: " + request.getCustomerId());
+        }
+
+        // Peak hours: guests already seated are always served, takeaway & delivery wait until the kitchen catches up
+        if (!dineIn) {
+            checkKitchenAcceptsTakeaway(branch);
+        }
+
+        List<OrderItemEntity> items = buildItems(branchId, request.getItems(), request.getOrderType());
+        BigDecimal subtotal = items.stream().map(OrderItemEntity::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        OrderEntity order = new OrderEntity();
+        order.setCode(orderCodeGenerator.next(branchId));
+        order.setBranchId(branchId);
+        order.setType(request.getOrderType());
+        order.setTableId(request.getTableId());
+        order.setCustomerId(request.getCustomerId());
+        order.setStatus(OrderStatus.OPEN);
+        order.setOrderSource("POS");
+        if (request.getOrderType() == OrderType.TAKEAWAY) {
+            LocalDateTime now = LocalDateTime.now();
+            order.setTakeawayStage(TakeawayStage.CONFIRMED);
+            order.setConfirmedBy(staffId);
+            order.setConfirmedAt(now);
+            order.setPickupAt(now.plusMinutes(15).withSecond(0).withNano(0));
+        }
+        order.setOpenedBy(staffId);
+        order.setNote(request.getNotes());
+        applyPricing(order, subtotal, request);
+        OrderEntity savedOrder = orderRepository.save(order);
+        if (savedOrder.getPointsUsed() > 0) {
+            loyaltyService.spend(savedOrder.getCustomerId(), savedOrder.getPointsUsed(), savedOrder);
+        }
+
+        items.forEach(item -> item.setOrderId(savedOrder.getId()));
+        List<OrderItemEntity> savedItems = orderItemRepository.saveAll(items);
+        handOutReadyMade(branchId, savedItems, staffId);
+        if (dineIn) {
+            // The bill joins the party at the table (a walk-in party gets its session now)
+            diningSessionService.attach(savedOrder, staffId);
+            diningTableRepository.updateStatus(savedOrder.getTableId(), TableStatus.OCCUPIED);
+        }
+
+        log.info("Created order {} for branch {}", savedOrder.getCode(), branchId);
+        return toResponse(savedOrder, savedItems);
+    }
+
+    private void applyPricing(OrderEntity order, BigDecimal subtotal, CreateOrderRequest request) {
+        if (request.getPromotionCode() != null && !request.getPromotionCode().isBlank()) {
+            PromotionEntity promotion = promotionService.redeem(request.getPromotionCode().trim(), order.getBranchId(), subtotal);
+            order.setPromotionId(promotion.getId());
+        }
+        int points = request.getPointsToUse() != null ? request.getPointsToUse() : 0;
+        if (points > 0) {
+            if (order.getCustomerId() == null) {
+                throw new AppException(ErrorCode.INVALID_REQUEST, "Spending points needs a customer");
+            }
+            BigDecimal discount = order.getPromotionId() != null
+                ? promotionService.discountFor(promotionService.get(order.getPromotionId()), subtotal)
+                : BigDecimal.ZERO;
+            int maxPoints = maxPoints(subtotal.subtract(discount));
+            if (points > maxPoints) {
+                throw new AppException(ErrorCode.INVALID_REQUEST, "At most " + maxPoints + " points can be spent on this order");
+            }
+        }
+        order.setPointsUsed(points);
+        price(order, subtotal);
+    }
+
+    // subtotal - promotion - points - manual discount = net, + service charge (DINE_IN) + VAT = what the customer pays
+    private void price(OrderEntity order, BigDecimal subtotal) {
+        BigDecimal discount = order.getPromotionId() != null
+            ? promotionService.discountFor(promotionService.get(order.getPromotionId()), subtotal)
+            : BigDecimal.ZERO;
+        BigDecimal pointsDiscount = loyaltyService.pointValue().multiply(BigDecimal.valueOf(order.getPointsUsed()));
+        BigDecimal afterCodes = subtotal.subtract(discount).subtract(pointsDiscount).max(BigDecimal.ZERO);
+        BigDecimal percent = order.getManualDiscountPercent() != null ? order.getManualDiscountPercent() : BigDecimal.ZERO;
+        BigDecimal manual = afterCodes.multiply(percent).divide(HUNDRED, 0, RoundingMode.HALF_UP);
+        BigDecimal net = afterCodes.subtract(manual);
+        BigDecimal scPercent = order.getType() == OrderType.DINE_IN
+            ? settingService.getServiceChargePercent() : BigDecimal.ZERO;
+        BigDecimal serviceCharge = net.multiply(scPercent).divide(HUNDRED, 0, RoundingMode.HALF_UP);
+        BigDecimal taxable = net.add(serviceCharge);
+        BigDecimal vat = taxable.multiply(settingService.getVatPercent()).divide(HUNDRED, 0, RoundingMode.HALF_UP);
+        order.setSubtotal(subtotal);
+        order.setDiscountAmount(discount);
+        order.setManualDiscountAmount(manual);
+        order.setServiceChargePercent(scPercent);
+        order.setServiceChargeAmount(serviceCharge);
+        order.setVatAmount(vat);
+        order.setTotalAmount(taxable.add(vat));
+    }
+
+    private int maxPoints(BigDecimal payable) {
+        return payable.max(BigDecimal.ZERO).divide(loyaltyService.pointValue(), 0, RoundingMode.FLOOR).intValue();
+    }
+
+    // After dishes were added or removed: the promotion and the points must still fit the new bill
+    private void recalculate(OrderEntity order) {
+        BigDecimal subtotal = orderItemRepository.findByOrderId(order.getId()).stream()
+            .filter(i -> i.getStatus() != OrderItemStatus.CANCELLED)
+            .map(OrderItemEntity::getAmount)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        if (order.getPromotionId() != null
+            && subtotal.compareTo(promotionService.get(order.getPromotionId()).getMinOrderAmount()) < 0) {
+            promotionService.release(order.getPromotionId());
+            order.setPromotionId(null);
+        }
+        BigDecimal discount = order.getPromotionId() != null
+            ? promotionService.discountFor(promotionService.get(order.getPromotionId()), subtotal)
+            : BigDecimal.ZERO;
+        int fits = maxPoints(subtotal.subtract(discount));
+        if (order.getPointsUsed() > fits) {
+            loyaltyService.giveBack(order, order.getPointsUsed() - fits);
+            order.setPointsUsed(fits);
+        }
+        price(order, subtotal);
+        orderRepository.save(order);
+    }
+
+    private void checkKitchenAcceptsTakeaway(BranchEntity branch) {
+        BranchLoadResponse load = kitchenService.computeLoad(branch);
+        if (!load.isAcceptingTakeaway()) {
+            String wait = load.getEstimatedWaitMinutes() != null
+                ? " Estimated wait: " + load.getEstimatedWaitMinutes() + " minutes."
+                : "";
+            throw new AppException(ErrorCode.BRANCH_BUSY, ErrorCode.BRANCH_BUSY.getMessage() + "." + wait);
+        }
+    }
+
+    // Guests order another round on the same bill
+    @Override
+    @Transactional
+    public OrderResponse addItems(Integer staffId, Integer orderId, AddOrderItemsRequest request) {
+        OrderEntity order = findOpenOrder(staffId, orderId, Permission.ORDER_TAKE);
+        requireOwnOrder(staffId, order);
+        if (paymentRepository.existsByOrderIdAndStatus(orderId, PaymentStatus.PAID)) {
+            throw new AppException(ErrorCode.ALREADY_PAID, "Order " + order.getCode() + " is already paid: open a new order for more dishes");
+        }
+        if (order.getType() != OrderType.DINE_IN) {
+            checkKitchenAcceptsTakeaway(branchRepository.findByIdForUpdate(order.getBranchId())
+                .orElseThrow(() -> new AppException(ErrorCode.BRANCH_NOT_FOUND)));
+        }
+        List<OrderItemEntity> items = buildItems(order.getBranchId(), request.getItems(), order.getType());
+        items.forEach(item -> item.setOrderId(orderId));
+        List<OrderItemEntity> savedItems = orderItemRepository.saveAll(items);
+        handOutReadyMade(order.getBranchId(), savedItems, staffId);
+        // More dishes after asking for the bill: the bill is not final any more
+        if (order.getBillRequestedAt() != null) {
+            order.setBillRequestedAt(null);
+            order.setBillRequestedBy(null);
+            if (order.getTableId() != null) {
+                diningTableRepository.updateStatus(order.getTableId(), TableStatus.OCCUPIED);
+            }
+            diningSessionService.refreshForOrder(order);
+        }
+        recalculate(order);
+
+        log.info("Added {} dishes to order {}", items.size(), order.getCode());
+        return toResponse(order, orderItemRepository.findByOrderId(orderId));
+    }
+
+    @Override
+    @Transactional
+    public String placeWebTakeaway(WebTakeawayRequest request) {
+        return placeWebTakeaway(request, null, request.idempotencyKey());
+    }
+
+    // Takeaway ordered on the website: priced 100% server-side, idempotent, linked to customer account if authenticated
+    @Override
+    @Transactional
+    public String placeWebTakeaway(WebTakeawayRequest request, Integer authenticatedCustomerId, String idempotencyKey) {
+        BranchEntity branch = branchRepository.findByIdForUpdate(request.branchId())
+            .orElseThrow(() -> new AppException(ErrorCode.BRANCH_NOT_FOUND));
+        String cleanKey = (idempotencyKey != null && !idempotencyKey.isBlank()) ? idempotencyKey.trim() : null;
+        if (cleanKey != null) {
+            OrderEntity existing = orderRepository.findByBranchIdAndIdempotencyKey(branch.getId(), cleanKey).orElse(null);
+            if (existing != null) {
+                log.info("Idempotent replay for web takeaway {} (key={})", existing.getCode(), cleanKey);
+                return existing.getPublicToken();
+            }
+        }
+        if (branch.getStatus() != BranchStatus.ACTIVE) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Chi nhánh " + branch.getCode() + " hiện không hoạt động");
+        }
+        if (!Boolean.TRUE.equals(branch.getTakeawayEnabled())) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Chi nhánh " + branch.getCode() + " tạm không nhận đơn mang về trực tuyến");
+        }
+        if (request.payMethod() != PaymentMethod.CASH && request.payMethod() != PaymentMethod.BANK_TRANSFER) {
+            throw new AppException(ErrorCode.PAYMENT_METHOD_NOT_SUPPORTED);
+        }
+        if (request.payMethod() == PaymentMethod.BANK_TRANSFER && !settingService.transferAvailable(branch.getId())) {
+            throw new AppException(ErrorCode.PAYMENT_METHOD_NOT_SUPPORTED, "Chi nhánh chưa cấu hình chuyển khoản: vui lòng chọn thanh toán tại quầy");
+        }
+        checkKitchenAcceptsTakeaway(branch);
+
+        // Validate pickup time (or calculate earliest pickup time)
+        LocalDateTime now = LocalDateTime.now().withSecond(0).withNano(0);
+        BranchLoadResponse load = kitchenService.computeLoad(branch);
+        int totalQty = request.items().stream().mapToInt(i -> i.getQuantity() != null ? i.getQuantity() : 0).sum();
+        int queueWait = load.getEstimatedWaitMinutes() != null ? load.getEstimatedWaitMinutes() : 0;
+        int minPrep = Math.min(90, Math.max(10, 10 + queueWait + Math.min(30, totalQty * 2)));
+        LocalDateTime pickupAt;
+        if (request.pickupAt() != null) {
+            pickupAt = request.pickupAt().withSecond(0).withNano(0);
+            if (pickupAt.isBefore(now.plusMinutes(5))) {
+                throw new AppException(ErrorCode.INVALID_REQUEST, "Thời gian nhận món phải sau thời điểm hiện tại ít nhất 5 phút");
+            }
+            if (pickupAt.isAfter(now.plusDays(7))) {
+                throw new AppException(ErrorCode.INVALID_REQUEST, "Chỉ hỗ trợ đặt giờ nhận món trong vòng 7 ngày tới");
+            }
+            List<com.savoris.service.BranchScheduleService.Window> windows = branchScheduleService.windowsOn(branch.getId(), pickupAt.toLocalDate());
+            if (windows.isEmpty()) {
+                throw new AppException(ErrorCode.INVALID_REQUEST, "Chi nhánh không mở cửa vào ngày " + pickupAt.toLocalDate());
+            }
+            LocalTime t = pickupAt.toLocalTime();
+            boolean inside = windows.stream().anyMatch(w -> !t.isBefore(w.open()) && !t.isAfter(w.close()));
+            if (!inside) {
+                throw new AppException(ErrorCode.INVALID_REQUEST,
+                    "Giờ nhận món nằm ngoài giờ mở cửa của chi nhánh (" + com.savoris.service.BranchScheduleService.describe(windows) + ")");
+            }
+        } else {
+            pickupAt = now.plusMinutes(minPrep);
+        }
+
+        List<OrderItemEntity> items = buildItems(branch.getId(), request.items(), OrderType.TAKEAWAY);
+        BigDecimal subtotal = items.stream().map(OrderItemEntity::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        OrderEntity order = new OrderEntity();
+        order.setCode(orderCodeGenerator.next(branch.getId()));
+        order.setBranchId(branch.getId());
+        order.setType(OrderType.TAKEAWAY);
+        order.setStatus(OrderStatus.AWAITING_PAYMENT);
+        order.setTakeawayStage(TakeawayStage.PENDING);
+        order.setOrderSource("WEB_TAKEAWAY");
+        order.setPickupAt(pickupAt);
+        order.setIdempotencyKey(cleanKey);
+        order.setGuestName(request.guestName().trim());
+        String phone = request.guestPhone().trim();
+        order.setGuestPhone(phone);
+        Integer linkedCustomerId = authenticatedCustomerId != null
+            ? authenticatedCustomerId
+            : customerRepository.findByPhone(phone).map(com.savoris.entity.CustomerEntity::getId).orElse(null);
+        order.setCustomerId(linkedCustomerId);
+        order.setPayMethod(request.payMethod());
+        order.setPublicToken(UUID.randomUUID().toString().replace("-", ""));
+        order.setNote(request.notes() != null && !request.notes().isBlank() ? request.notes().trim() : null);
+        order.setDeliveryFee(BigDecimal.ZERO);
+
+        if (request.promotionCode() != null && !request.promotionCode().isBlank()) {
+            PromotionEntity promotion = promotionService.redeem(request.promotionCode().trim(), branch.getId(), subtotal);
+            order.setPromotionId(promotion.getId());
+        }
+        int pointsToUse = request.pointsToUse() != null ? request.pointsToUse() : 0;
+        if (pointsToUse > 0) {
+            if (authenticatedCustomerId == null) {
+                throw new AppException(ErrorCode.UNAUTHORIZED, "Cần đăng nhập tài khoản hội viên để sử dụng điểm thưởng");
+            }
+            BigDecimal promoDiscount = order.getPromotionId() != null
+                ? promotionService.discountFor(promotionService.get(order.getPromotionId()), subtotal)
+                : BigDecimal.ZERO;
+            int maxPts = maxPoints(subtotal.subtract(promoDiscount));
+            if (pointsToUse > maxPts) {
+                throw new AppException(ErrorCode.INVALID_REQUEST, "Chỉ có thể dùng tối đa " + maxPts + " điểm cho đơn này");
+            }
+        }
+        order.setPointsUsed(pointsToUse);
+        price(order, subtotal);
+
+        OrderEntity saved = orderRepository.save(order);
+        if (saved.getPointsUsed() > 0) {
+            loyaltyService.spend(saved.getCustomerId(), saved.getPointsUsed(), saved);
+        }
+        items.forEach(item -> item.setOrderId(saved.getId()));
+        List<OrderItemEntity> savedItems = orderItemRepository.saveAll(items);
+        handOutReadyMade(branch.getId(), savedItems, null);
+
+        auditLogger.log(null, branch.getId(), "WEB_TAKEAWAY_CREATED", "ORDER", saved.getId(), null,
+            auditLogger.json(Map.of("code", saved.getCode(), "payMethod", saved.getPayMethod().name(),
+                "total", saved.getTotalAmount(), "items", savedItems.size())));
+        log.info("Web takeaway {} at branch {} created (pickup {}, pay {})", saved.getCode(), branch.getCode(), pickupAt, request.payMethod());
+        return saved.getPublicToken();
+    }
+
+    @Override
+    @Transactional
+    public void cancelWebTakeawayByToken(String token, String reason) {
+        OrderEntity ref = orderRepository.findByPublicToken(token)
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Không tìm thấy đơn mang về"));
+        OrderEntity order = orderRepository.findByIdForUpdate(ref.getId()).orElseThrow();
+        cancelCustomerOwnedTakeaway(order, reason, "Khách tự hủy đơn mang về");
+    }
+
+    @Override
+    @Transactional
+    public void cancelCustomerTakeaway(Integer customerId, String customerPhone, Integer orderId, String reason) {
+        OrderEntity order = orderRepository.findByIdForUpdate(orderId)
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Không tìm thấy đơn hàng"));
+        boolean owns = Objects.equals(customerId, order.getCustomerId())
+            || (customerPhone != null && !customerPhone.isBlank() && customerPhone.equals(order.getGuestPhone()));
+        if (!owns) {
+            throw new AppException(ErrorCode.FORBIDDEN, "Bạn không có quyền thao tác đơn hàng này");
+        }
+        cancelCustomerOwnedTakeaway(order, reason, "Hội viên tự hủy đơn mang về");
+    }
+
+    private void cancelCustomerOwnedTakeaway(OrderEntity order, String reason, String defaultReason) {
+        if (order.getType() != OrderType.TAKEAWAY) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Chỉ hỗ trợ hủy trực tuyến đối với đơn mang về");
+        }
+        if (paymentRepository.existsByOrderIdAndStatus(order.getId(), PaymentStatus.PAID)) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Đơn đã thanh toán, vui lòng liên hệ chi nhánh để được hỗ trợ hoàn tiền");
+        }
+        if (order.getStatus() != OrderStatus.AWAITING_PAYMENT
+            || (order.getTakeawayStage() != null && order.getTakeawayStage() != TakeawayStage.PENDING)) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Đơn đã được tiếp nhận hoặc đang chế biến, không thể tự hủy");
+        }
+        if (order.getTransferClaimedAt() != null) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Bạn đã báo chuyển khoản cho đơn này, vui lòng liên hệ quầy để kiểm tra");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        restockIfUnpaid(order);
+        orderItemRepository.cancelByOrderId(order.getId(), UNFINISHED_ITEM_STATUSES, now);
+        order.setStatus(OrderStatus.CANCELLED);
+        order.setTakeawayStage(TakeawayStage.CANCELLED);
+        order.setCancelReason(reason != null && !reason.isBlank() ? reason.trim() : defaultReason);
+        order.setClosedAt(now);
+        orderRepository.save(order);
+        loyaltyService.giveBackSpent(order);
+        if (order.getPromotionId() != null) {
+            promotionService.release(order.getPromotionId());
+        }
+        auditLogger.log(null, order.getBranchId(), "TAKEAWAY_CANCELLED_BY_CUSTOMER", "ORDER", order.getId(), null,
+            auditLogger.json(Map.of("code", order.getCode(), "reason", order.getCancelReason())));
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse confirmTakeaway(Integer staffId, Integer orderId) {
+        OrderEntity order = findOrderForUpdateAny(staffId, orderId,
+            new Permission[]{Permission.TAKEAWAY_MANAGE, Permission.ORDER_TAKE, Permission.PAYMENT_TAKE},
+            OrderStatus.AWAITING_PAYMENT, OrderStatus.OPEN);
+        if (order.getType() != OrderType.TAKEAWAY) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Chỉ áp dụng cho đơn mang về");
+        }
+        if (order.getStatus() == OrderStatus.OPEN && order.getTakeawayStage() != null && order.getTakeawayStage() != TakeawayStage.PENDING) {
+            return enrichResponse(order, orderItemRepository.findByOrderId(orderId));
+        }
+        LocalDateTime now = LocalDateTime.now();
+        String prevStatus = order.getStatus().name();
+        order.setStatus(OrderStatus.OPEN);
+        order.setTakeawayStage(TakeawayStage.CONFIRMED);
+        order.setConfirmedBy(staffId);
+        order.setConfirmedAt(now);
+        orderRepository.save(order);
+        orderItemRepository.requeue(order.getId(), now);
+        takeawayNotifier.notifyIfReady(order);
+        auditLogger.log(staffId, order.getBranchId(), "TAKEAWAY_CONFIRMED", "ORDER", orderId,
+            auditLogger.json(Map.of("status", prevStatus)),
+            auditLogger.json(Map.of("code", order.getCode(), "stage", TakeawayStage.CONFIRMED.name())));
+        return enrichResponse(order, orderItemRepository.findByOrderId(orderId));
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse rejectTakeaway(Integer staffId, Integer orderId, String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Vui lòng nhập lý do từ chối đơn");
+        }
+        OrderEntity order = findOrderForUpdate(staffId, orderId, Permission.TAKEAWAY_MANAGE, OrderStatus.AWAITING_PAYMENT);
+        if (order.getType() != OrderType.TAKEAWAY) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Chỉ áp dụng từ chối cho đơn mang về đang chờ xác nhận");
+        }
+        if (paymentRepository.existsByOrderIdAndStatus(orderId, PaymentStatus.PAID)) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Đơn đã thanh toán: cần hoàn tiền trước khi hủy");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if (order.getPayMethod() == PaymentMethod.BANK_TRANSFER && order.getTransferClaimedAt() != null) {
+            order.setRefundDueAt(now);
+        }
+        restockIfUnpaid(order);
+        orderItemRepository.cancelByOrderId(orderId, UNFINISHED_ITEM_STATUSES, now);
+        order.setStatus(OrderStatus.CANCELLED);
+        order.setTakeawayStage(TakeawayStage.REJECTED);
+        order.setCancelReason("Từ chối: " + reason.trim());
+        order.setClosedBy(staffId);
+        order.setClosedAt(now);
+        orderRepository.save(order);
+        loyaltyService.giveBackSpent(order);
+        if (order.getPromotionId() != null) {
+            promotionService.release(order.getPromotionId());
+        }
+        auditLogger.log(staffId, order.getBranchId(), "TAKEAWAY_REJECTED", "ORDER", orderId, null,
+            auditLogger.json(Map.of("code", order.getCode(), "reason", reason.trim())));
+        return enrichResponse(order, orderItemRepository.findByOrderId(orderId));
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse packTakeaway(Integer staffId, Integer orderId) {
+        OrderEntity order = findOrderForUpdateAny(staffId, orderId,
+            new Permission[]{Permission.TAKEAWAY_MANAGE, Permission.SERVE, Permission.PAYMENT_TAKE},
+            OrderStatus.OPEN);
+        if (order.getType() != OrderType.TAKEAWAY) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Chỉ áp dụng đóng gói cho đơn mang về");
+        }
+        List<OrderItemEntity> items = orderItemRepository.findByOrderId(orderId);
+        requireAllDishesPrepared(order, items);
+        LocalDateTime now = LocalDateTime.now();
+        String prev = order.getTakeawayStage() != null ? order.getTakeawayStage().name() : "";
+        order.setTakeawayStage(TakeawayStage.PACKING);
+        order.setPackedBy(staffId);
+        order.setPackedAt(now);
+        orderRepository.save(order);
+        auditLogger.log(staffId, order.getBranchId(), "TAKEAWAY_PACKING", "ORDER", orderId,
+            auditLogger.json(Map.of("stage", prev)),
+            auditLogger.json(Map.of("code", order.getCode(), "stage", TakeawayStage.PACKING.name())));
+        return enrichResponse(order, items);
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse markTakeawayReadyForPickup(Integer staffId, Integer orderId) {
+        OrderEntity order = findOrderForUpdateAny(staffId, orderId,
+            new Permission[]{Permission.TAKEAWAY_MANAGE, Permission.SERVE, Permission.PAYMENT_TAKE},
+            OrderStatus.OPEN);
+        if (order.getType() != OrderType.TAKEAWAY) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Chỉ áp dụng cho đơn mang về");
+        }
+        List<OrderItemEntity> items = orderItemRepository.findByOrderId(orderId);
+        requireAllDishesPrepared(order, items);
+        LocalDateTime now = LocalDateTime.now();
+        String prev = order.getTakeawayStage() != null ? order.getTakeawayStage().name() : "";
+        if (order.getPackedAt() == null) {
+            order.setPackedBy(staffId);
+            order.setPackedAt(now);
+        }
+        order.setTakeawayStage(TakeawayStage.READY_FOR_PICKUP);
+        order.setReadyForPickupAt(now);
+        orderRepository.save(order);
+        takeawayNotifier.notifyIfReady(order);
+        auditLogger.log(staffId, order.getBranchId(), "TAKEAWAY_READY_FOR_PICKUP", "ORDER", orderId,
+            auditLogger.json(Map.of("stage", prev)),
+            auditLogger.json(Map.of("code", order.getCode(), "stage", TakeawayStage.READY_FOR_PICKUP.name())));
+        return enrichResponse(order, items);
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse handoverTakeaway(Integer staffId, Integer orderId) {
+        OrderEntity order = findOrderForUpdateAny(staffId, orderId,
+            new Permission[]{Permission.TAKEAWAY_MANAGE, Permission.SERVE, Permission.PAYMENT_TAKE},
+            OrderStatus.OPEN);
+        if (order.getType() != OrderType.TAKEAWAY) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Chỉ áp dụng bàn giao cho đơn mang về");
+        }
+        List<OrderItemEntity> items = orderItemRepository.findByOrderId(orderId);
+        requireAllDishesPrepared(order, items);
+        if (!paymentRepository.existsByOrderIdAndStatus(orderId, PaymentStatus.PAID)) {
+            throw new AppException(ErrorCode.ORDER_NOT_PAID, "Đơn chưa thanh toán: thu ngân cần thu tiền trước khi bàn giao hoàn tất");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        for (OrderItemEntity item : items) {
+            if (item.getStatus() == OrderItemStatus.READY) {
+                item.setStatus(OrderItemStatus.SERVED);
+                item.setServedBy(staffId);
+                item.setUpdatedAt(now);
+            }
+        }
+        orderItemRepository.saveAll(items);
+        if (order.getPackedAt() == null) {
+            order.setPackedBy(staffId);
+            order.setPackedAt(now);
+        }
+        if (order.getReadyForPickupAt() == null) {
+            order.setReadyForPickupAt(now);
+        }
+        order.setStatus(OrderStatus.COMPLETED);
+        order.setTakeawayStage(TakeawayStage.COMPLETED);
+        order.setClosedBy(staffId);
+        order.setClosedAt(now);
+        orderRepository.save(order);
+        loyaltyService.earn(order);
+        auditLogger.log(staffId, order.getBranchId(), "TAKEAWAY_HANDOVER_COMPLETED", "ORDER", orderId, null,
+            auditLogger.json(Map.of("code", order.getCode(), "total", order.getTotalAmount())));
+        return enrichResponse(order, items);
+    }
+
+    private void requireAllDishesPrepared(OrderEntity order, List<OrderItemEntity> items) {
+        List<OrderItemEntity> active = items.stream().filter(i -> i.getStatus() != OrderItemStatus.CANCELLED).toList();
+        if (active.isEmpty()) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Đơn " + order.getCode() + " không còn món hợp lệ");
+        }
+        boolean hasUnfinished = active.stream().anyMatch(i ->
+            i.getStatus() == OrderItemStatus.PENDING
+                || i.getStatus() == OrderItemStatus.COOKING
+                || i.getStatus() == OrderItemStatus.VOID_REQUESTED);
+        if (hasUnfinished) {
+            throw new AppException(ErrorCode.INVALID_STATE,
+                "Đơn " + order.getCode() + " vẫn còn món đang chờ hoặc đang chế biến trong bếp/bar");
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public OrderManagementResponse getManagedOrders(Integer staffId, Integer branchId, OrderType orderType, OrderStatus status,
+                                                    TakeawayStage takeawayStage, Boolean paid, String search, LocalDate from, LocalDate to) {
+        Integer scope = branchAccessGuard.scopeAny(staffId, branchId,
+            Permission.ORDER_VIEW, Permission.TAKEAWAY_VIEW, Permission.ORDER_VIEW_OWN);
+        boolean canSeeAllOrders = scope != null
+            ? branchAccessGuard.hasAtBranch(staffId, scope, Permission.ORDER_VIEW)
+            : branchAccessGuard.hasGlobal(staffId, Permission.ORDER_VIEW);
+        boolean canSeePrice = scope != null
+            ? branchAccessGuard.hasAtBranch(staffId, scope, Permission.PRICE_VIEW)
+            : branchAccessGuard.hasGlobal(staffId, Permission.PRICE_VIEW);
+        boolean canSeeCustomerPii = scope != null
+            ? branchAccessGuard.hasAtBranch(staffId, scope, Permission.CUSTOMER_MANAGE)
+                || branchAccessGuard.hasAtBranch(staffId, scope, Permission.ORDER_VIEW)
+                || branchAccessGuard.hasAtBranch(staffId, scope, Permission.TAKEAWAY_MANAGE)
+            : branchAccessGuard.hasGlobal(staffId, Permission.ORDER_VIEW);
+
+        // Roles without full ORDER_VIEW (HOST, ACCOUNTANT, WAITER) are limited to TAKEAWAY in unified order management
+        OrderType effectiveType = canSeeAllOrders ? orderType : OrderType.TAKEAWAY;
+        LocalDate startDate = from != null ? from : LocalDate.now().minusDays(6);
+        LocalDate endDate = to != null ? to : LocalDate.now();
+        List<OrderEntity> raw = orderRepository.findManagedOrders(
+            scope, effectiveType, status, startDate.atStartOfDay(), endDate.plusDays(1).atStartOfDay());
+
+        // Waiter (ORDER_VIEW_OWN without TAKEAWAY_MANAGE or ORDER_VIEW) sees branch takeaways (including pending for confirm/pack/handover)
+        if (!canSeeAllOrders && scope != null && !branchAccessGuard.hasAtBranch(staffId, scope, Permission.TAKEAWAY_MANAGE)) {
+            raw = raw.stream()
+                .filter(o -> o.getType() == OrderType.TAKEAWAY || Objects.equals(o.getOpenedBy(), staffId))
+                .toList();
+        }
+
+        List<OrderResponse> enriched = toResponses(raw);
+        if (!canSeeCustomerPii) {
+            enriched.forEach(r -> r.setGuestPhone(maskPhone(r.getGuestPhone())));
+        }
+
+        // Compute KPI summary over the date/scope window (before optional search/stage/paid filter)
+        List<OrderResponse> takeawayPool = enriched.stream().filter(o -> o.getOrderType() == OrderType.TAKEAWAY).toList();
+        long twPending = takeawayPool.stream().filter(o -> o.getStatus() == OrderStatus.AWAITING_PAYMENT || o.getTakeawayStage() == TakeawayStage.PENDING).count();
+        long twInProgress = takeawayPool.stream().filter(o -> o.getStatus() == OrderStatus.OPEN
+            && o.getTakeawayStage() != TakeawayStage.READY_FOR_PICKUP).count();
+        long twReady = takeawayPool.stream().filter(o -> o.getStatus() == OrderStatus.OPEN
+            && o.getTakeawayStage() == TakeawayStage.READY_FOR_PICKUP).count();
+        long twCompleted = takeawayPool.stream().filter(o -> o.getStatus() == OrderStatus.COMPLETED).count();
+        long twCancelled = takeawayPool.stream().filter(o -> o.getStatus() == OrderStatus.CANCELLED).count();
+        BigDecimal twRevenue = canSeePrice
+            ? takeawayPool.stream().filter(OrderResponse::isPaid).map(o -> o.getTotalAmount() != null ? o.getTotalAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+            : null;
+
+        String q = search != null && !search.isBlank() ? search.trim().toLowerCase() : null;
+        List<OrderResponse> filtered = enriched.stream()
+            .filter(o -> takeawayStage == null || o.getTakeawayStage() == takeawayStage)
+            .filter(o -> paid == null || o.isPaid() == paid)
+            .filter(o -> q == null
+                || (o.getCode() != null && o.getCode().toLowerCase().contains(q))
+                || (o.getGuestName() != null && o.getGuestName().toLowerCase().contains(q))
+                || (o.getGuestPhone() != null && o.getGuestPhone().toLowerCase().contains(q)))
+            .toList();
+
+        OrderManagementResponse.Summary summary = new OrderManagementResponse.Summary(
+            enriched.size(), takeawayPool.size(), twPending, twInProgress, twReady, twCompleted, twCancelled, twRevenue);
+        return new OrderManagementResponse(summary, filtered);
+    }
+
+    private static String maskPhone(String phone) {
+        if (phone == null || phone.length() < 6) {
+            return phone;
+        }
+        return phone.substring(0, 3) + "****" + phone.substring(phone.length() - 3);
+    }
+
+    // Only a ready-made dish not handed out yet can be dropped on the spot: the kitchen never got it.
+    // Every dish sent to the kitchen or bar needs the manager (requestVoid).
+    @Override
+    @Transactional
+    public OrderResponse cancelItem(Integer staffId, Integer orderId, Integer itemId, String reason) {
+        OrderEntity order = findOpenOrder(staffId, orderId, Permission.ORDER_TAKE);
+        requireOwnOrder(staffId, order);
+        if (paymentRepository.existsByOrderIdAndStatus(orderId, PaymentStatus.PAID)) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Order " + order.getCode() + " has been paid: refund it before changing it");
+        }
+        OrderItemEntity item = findItem(order, itemId);
+
+        OrderItemStatus from = item.getStatus();
+        if (from == OrderItemStatus.SERVED || from == OrderItemStatus.CANCELLED) {
+            throw new AppException(ErrorCode.INVALID_STATE, item.getItemName() + " is already " + from);
+        }
+        if (!Boolean.FALSE.equals(item.getNeedsKitchen())) {
+            throw new AppException(ErrorCode.APPROVAL_REQUIRED,
+                item.getItemName() + " đã gửi bếp: gửi yêu cầu hủy để quản lý duyệt");
+        }
+        // Compare-and-set: whoever changes the dish at this very moment, one of the two loses cleanly
+        if (orderItemRepository.transition(itemId, from, OrderItemStatus.CANCELLED, LocalDateTime.now()) == 0) {
+            throw new AppException(ErrorCode.INVALID_STATE, item.getItemName() + " changed in the meantime, try again");
+        }
+        OrderItemEntity cancelled = orderItemRepository.findById(itemId).orElseThrow();
+        cancelled.setCancelReason(reason);
+        orderItemRepository.save(cancelled);
+        inventoryService.restockForDish(order.getBranchId(), cancelled, staffId);
+        recalculate(order);
+
+        // Not yet sent to the kitchen, so no approval; still a change to what the guest pays
+        auditLogger.log(staffId, order.getBranchId(), "ORDER_ITEM_CANCELLED", "ORDER", orderId,
+            auditLogger.json(Map.of("item", itemId, "dish", item.getItemName(), "status", from.name())),
+            auditLogger.json(Map.of("item", itemId, "status", OrderItemStatus.CANCELLED.name(), "reason", reason == null ? "" : reason)));
+        log.info("Cancelled {} on order {} ({})", item.getItemName(), order.getCode(), reason);
+        return toResponse(order, orderItemRepository.findByOrderId(orderId));
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse requestVoid(Integer staffId, Integer orderId, Integer itemId, String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Hãy ghi lý do hủy món");
+        }
+        OrderEntity order = findOpenOrder(staffId, orderId, Permission.VOID_REQUEST);
+        requireOwnOrder(staffId, order);
+        OrderItemEntity item = findItem(order, itemId);
+
+        OrderItemStatus from = item.getStatus();
+        if (Boolean.FALSE.equals(item.getNeedsKitchen()) && from == OrderItemStatus.READY) {
+            throw new AppException(ErrorCode.INVALID_STATE, item.getItemName() + " chưa gửi bếp: hủy trực tiếp");
+        }
+        if (from == OrderItemStatus.SERVED || from == OrderItemStatus.CANCELLED) {
+            throw new AppException(ErrorCode.INVALID_STATE, item.getItemName() + " đã " + from + ", không thể yêu cầu hủy");
+        }
+        if (from == OrderItemStatus.VOID_REQUESTED) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Yêu cầu hủy đã được gửi, đang chờ quản lý duyệt");
+        }
+        if (orderItemRepository.transition(itemId, from, OrderItemStatus.VOID_REQUESTED, LocalDateTime.now()) == 0) {
+            throw new AppException(ErrorCode.INVALID_STATE, item.getItemName() + " đã thay đổi, thử lại");
+        }
+        OrderItemEntity updated = orderItemRepository.findById(itemId).orElseThrow();
+        updated.setVoidReason(reason.trim());
+        updated.setVoidRequestedBy(staffId);
+        orderItemRepository.save(updated);
+
+        ApprovalRequestEntity request = approvalRequestRepository.save(ApprovalRequestEntity.builder()
+            .branchId(order.getBranchId())
+            .type(ApprovalType.VOID_ITEM)
+            .orderId(orderId)
+            .orderItemId(itemId)
+            .amount(item.getAmount())
+            .reason(reason.trim())
+            .itemPreviousStatus(from.name())
+            .requestedBy(staffId)
+            .requestedAt(LocalDateTime.now())
+            .build());
+        auditLogger.log(staffId, order.getBranchId(), "APPROVAL_REQUESTED", "APPROVAL", request.getId(), null,
+            auditLogger.json(Map.of("type", "VOID_ITEM", "order", order.getCode(), "dish", item.getItemName(),
+                "quantity", item.getQuantity())), reason.trim());
+
+        log.info("Void requested for item {} on order {} by staff {}: {}", itemId, order.getCode(), staffId, reason);
+        return toResponse(order, orderItemRepository.findByOrderId(orderId));
+    }
+
+    @Override
+    @Transactional
+    public void decideVoid(Integer deciderId, ApprovalRequestEntity request, boolean approved) {
+        OrderEntity order = orderRepository.findByIdForUpdate(request.getOrderId())
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Order not found: " + request.getOrderId()));
+        OrderItemEntity item = findItem(order, request.getOrderItemId());
+        if (item.getStatus() != OrderItemStatus.VOID_REQUESTED) {
+            throw new AppException(ErrorCode.INVALID_STATE, item.getItemName() + " is not waiting for a void decision");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if (approved) {
+            if (orderItemRepository.transition(item.getId(), OrderItemStatus.VOID_REQUESTED, OrderItemStatus.CANCELLED, now) == 0) {
+                throw new AppException(ErrorCode.INVALID_STATE, "Concurrent update");
+            }
+            OrderItemEntity cancelled = orderItemRepository.findById(item.getId()).orElseThrow();
+            cancelled.setCancelReason("Quản lý duyệt hủy: " + request.getReason());
+            orderItemRepository.save(cancelled);
+            // Ingredients were only taken once cooking started
+            String before = request.getItemPreviousStatus();
+            if (!OrderItemStatus.PENDING.name().equals(before)) {
+                inventoryService.restockForDish(order.getBranchId(), cancelled, deciderId);
+            }
+            recalculate(order);
+        } else {
+            OrderItemStatus back = request.getItemPreviousStatus() != null
+                ? OrderItemStatus.valueOf(request.getItemPreviousStatus())
+                : OrderItemStatus.PENDING;
+            if (orderItemRepository.transition(item.getId(), OrderItemStatus.VOID_REQUESTED, back, now) == 0) {
+                throw new AppException(ErrorCode.INVALID_STATE, "Concurrent update");
+            }
+        }
+        log.info("Void of item {} on order {} {} by staff {}", item.getId(), order.getCode(),
+            approved ? "approved" : "rejected", deciderId);
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse requestBill(Integer staffId, Integer orderId) {
+        OrderEntity order = findOpenOrder(staffId, orderId, Permission.BILL_REQUEST);
+        requireOwnOrder(staffId, order);
+        if (paymentRepository.existsByOrderIdAndStatus(orderId, PaymentStatus.PAID)) {
+            throw new AppException(ErrorCode.ALREADY_PAID, "Order " + order.getCode() + " is already paid");
+        }
+        order.setBillRequestedAt(LocalDateTime.now());
+        order.setBillRequestedBy(staffId);
+        orderRepository.save(order);
+        if (order.getTableId() != null) {
+            diningTableRepository.updateStatus(order.getTableId(), TableStatus.AWAITING_PAYMENT);
+        }
+        diningSessionService.refreshForOrder(order);
+        log.info("Bill requested for order {} by staff {}", order.getCode(), staffId);
+        return toResponse(order, orderItemRepository.findByOrderId(orderId));
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse applyManualDiscount(Integer staffId, Integer orderId, BigDecimal percent, String reason) {
+        OrderEntity order = findOrderForUpdate(staffId, orderId, Permission.DISCOUNT_APPLY,
+            OrderStatus.OPEN, OrderStatus.AWAITING_PAYMENT);
+        if (paymentRepository.findByOrderId(orderId).isPresent()) {
+            throw new AppException(ErrorCode.ALREADY_PAID, "Order " + order.getCode() + " has already been paid");
+        }
+        BigDecimal value = percent.setScale(2, RoundingMode.HALF_UP);
+        BranchEntity branch = branchRepository.findById(order.getBranchId()).orElseThrow();
+        BigDecimal threshold = approvalPolicy.discountThreshold(branch);
+
+        if (value.compareTo(threshold) > 0) {
+            if (approvalRequestRepository.existsByOrderIdAndTypeAndStatus(orderId, ApprovalType.DISCOUNT, ApprovalStatus.PENDING)) {
+                throw new AppException(ErrorCode.INVALID_STATE, "Đơn đã có yêu cầu giảm giá đang chờ duyệt");
+            }
+            ApprovalRequestEntity request = approvalRequestRepository.save(ApprovalRequestEntity.builder()
+                .branchId(order.getBranchId())
+                .type(ApprovalType.DISCOUNT)
+                .orderId(orderId)
+                .discountPercent(value)
+                .amount(order.getTotalAmount())
+                .reason(reason.trim())
+                .requestedBy(staffId)
+                .requestedAt(LocalDateTime.now())
+                .build());
+            auditLogger.log(staffId, order.getBranchId(), "APPROVAL_REQUESTED", "APPROVAL", request.getId(), null,
+                auditLogger.json(Map.of("type", "DISCOUNT", "order", order.getCode(), "percent", value,
+                    "threshold", threshold)), reason.trim());
+            return toResponse(order, orderItemRepository.findByOrderId(orderId));
+        }
+
+        BigDecimal before = order.getManualDiscountPercent();
+        setManualDiscount(order, value, staffId, reason.trim());
+        auditLogger.log(staffId, order.getBranchId(), "DISCOUNT", "ORDER", orderId,
+            auditLogger.json(Map.of("percent", before)), auditLogger.json(Map.of("percent", value,
+                "amount", order.getManualDiscountAmount())), reason.trim());
+        return toResponse(order, orderItemRepository.findByOrderId(orderId));
+    }
+
+    @Override
+    @Transactional
+    public void applyApprovedDiscount(ApprovalRequestEntity request) {
+        OrderEntity order = orderRepository.findByIdForUpdate(request.getOrderId())
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Order not found: " + request.getOrderId()));
+        if (order.getStatus() != OrderStatus.OPEN && order.getStatus() != OrderStatus.AWAITING_PAYMENT
+            || paymentRepository.findByOrderId(order.getId()).isPresent()) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Order " + order.getCode() + " is already settled");
+        }
+        setManualDiscount(order, request.getDiscountPercent(), request.getRequestedBy(), request.getReason());
+    }
+
+    private void setManualDiscount(OrderEntity order, BigDecimal percent, Integer staffId, String reason) {
+        order.setManualDiscountPercent(percent);
+        order.setManualDiscountBy(staffId);
+        order.setManualDiscountReason(reason);
+        recalculate(order);
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse applyPromotionCode(Integer staffId, Integer orderId, String code) {
+        OrderEntity order = findOrderForUpdateAny(staffId, orderId,
+            new Permission[]{Permission.DISCOUNT_APPLY, Permission.MENU_MANAGE},
+            OrderStatus.OPEN, OrderStatus.AWAITING_PAYMENT);
+        if (paymentRepository.findByOrderId(orderId).isPresent()) {
+            throw new AppException(ErrorCode.ALREADY_PAID, "Order " + order.getCode() + " has already been paid");
+        }
+        BigDecimal subtotal = orderItemRepository.findByOrderId(orderId).stream()
+            .filter(i -> i.getStatus() != OrderItemStatus.CANCELLED)
+            .map(OrderItemEntity::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        PromotionEntity promotion = promotionService.redeem(code.trim(), order.getBranchId(), subtotal);
+        if (order.getPromotionId() != null) {
+            promotionService.release(order.getPromotionId());
+        }
+        order.setPromotionId(promotion.getId());
+        recalculate(order);
+        auditLogger.log(staffId, order.getBranchId(), "DISCOUNT_CODE", "ORDER", orderId, null,
+            auditLogger.json(Map.of("code", code.trim(), "discount", order.getDiscountAmount())));
+        return toResponse(order, orderItemRepository.findByOrderId(orderId));
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse moveTable(Integer staffId, Integer orderId, Integer tableId) {
+        OrderEntity order = findOpenOrderAny(staffId, orderId, Permission.FLOOR_MANAGE, Permission.ORDER_TAKE);
+        requireOwnOrder(staffId, order);
+        if (order.getType() != OrderType.DINE_IN) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Only a dine-in order sits at a table");
+        }
+        DiningTableEntity target = diningTableRepository.findInBranch(tableId, order.getBranchId())
+            .orElseThrow(() -> new AppException(ErrorCode.INVALID_REQUEST, "Table " + tableId + " does not belong to this branch"));
+        requireOwnTable(staffId, target, order.getBranchId());
+        if (target.getStatus() == TableStatus.MAINTENANCE) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Bàn " + target.getName() + " đang bảo trì");
+        }
+        Integer from = order.getTableId();
+        if (Objects.equals(from, tableId)) {
+            return toResponse(order, orderItemRepository.findByOrderId(orderId));
+        }
+        order.setTableId(tableId);
+        orderRepository.save(order);
+        diningTableRepository.updateStatus(tableId, order.getBillRequestedAt() != null ? TableStatus.AWAITING_PAYMENT : TableStatus.OCCUPIED);
+        diningSessionService.moveOrder(order, from, staffId);
+        if (from != null && !orderRepository.existsByTableIdAndStatus(from, OrderStatus.OPEN)) {
+            diningTableRepository.updateStatus(from, TableStatus.AVAILABLE);
+            diningSessionService.releaseIfDone(from, staffId, "MOVED");
+        }
+        Map<String, Object> fromTable = new java.util.HashMap<>();
+        fromTable.put("tableId", from);
+        auditLogger.log(staffId, order.getBranchId(), "ORDER_TABLE_MOVED", "ORDER", orderId,
+            auditLogger.json(fromTable), auditLogger.json(Map.of("tableId", tableId)));
+        log.info("Order {} moved from table {} to {}", order.getCode(), from, tableId);
+        return toResponse(order, orderItemRepository.findByOrderId(orderId));
+    }
+
+    // Two tables pushed together: the dishes of this bill join the other one, this bill is closed
+    @Override
+    @Transactional
+    public OrderResponse mergeInto(Integer staffId, Integer orderId, Integer targetOrderId) {
+        if (Objects.equals(orderId, targetOrderId)) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Cannot merge an order into itself");
+        }
+        OrderEntity source = findOpenOrderAny(staffId, orderId, Permission.FLOOR_MANAGE, Permission.ORDER_TAKE);
+        OrderEntity target = findOpenOrderAny(staffId, targetOrderId, Permission.FLOOR_MANAGE, Permission.ORDER_TAKE);
+        requireOwnOrder(staffId, source);
+        requireOwnOrder(staffId, target);
+        if (!Objects.equals(source.getBranchId(), target.getBranchId())) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Orders belong to different branches");
+        }
+        if (paymentRepository.findByOrderId(orderId).isPresent() || paymentRepository.findByOrderId(targetOrderId).isPresent()) {
+            throw new AppException(ErrorCode.ALREADY_PAID, "A paid order cannot be merged");
+        }
+        List<OrderItemEntity> moving = orderItemRepository.findByOrderId(orderId);
+        moving.forEach(item -> item.setOrderId(targetOrderId));
+        orderItemRepository.saveAll(moving);
+
+        LocalDateTime now = LocalDateTime.now();
+        source.setStatus(OrderStatus.CANCELLED);
+        source.setCancelReason("Gộp vào đơn " + target.getCode());
+        source.setClosedBy(staffId);
+        source.setClosedAt(now);
+        if (source.getPromotionId() != null) {
+            promotionService.release(source.getPromotionId());
+            source.setPromotionId(null);
+        }
+        loyaltyService.giveBackSpent(source);
+        price(source, BigDecimal.ZERO);
+        orderRepository.save(source);
+        recalculate(target);
+        Integer freed = source.getTableId();
+        if (freed != null && !orderRepository.existsByTableIdAndStatus(freed, OrderStatus.OPEN)) {
+            diningTableRepository.updateStatus(freed, TableStatus.AVAILABLE);
+            diningSessionService.releaseIfDone(freed, staffId, "MERGED");
+        }
+        diningSessionService.refreshForOrder(target);
+        log.info("Order {} merged into {}", source.getCode(), target.getCode());
+        return toResponse(target, orderItemRepository.findByOrderId(targetOrderId));
+    }
+
+    /**
+     * Guests pay separately: the chosen dishes leave this bill for a new one on the same table and dining session.
+     * Refused once anything was paid, while an approval is pending, or when the bill carries a promotion code,
+     * points or a manual discount (they belong to the whole bill: remove them, split, then apply them per bill).
+     * Dishes keep their name and price as ordered; both bills are priced again from their dishes.
+     */
+    @Override
+    @Transactional
+    public OrderResponse splitOrder(Integer staffId, Integer orderId, List<Integer> itemIds) {
+        OrderEntity source = findOpenOrderAny(staffId, orderId, Permission.FLOOR_MANAGE, Permission.ORDER_TAKE, Permission.PAYMENT_TAKE);
+        requireOwnOrder(staffId, source);
+        if (itemIds == null || itemIds.isEmpty()) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Chọn món cần tách sang hóa đơn mới");
+        }
+        if (paymentRepository.findByOrderId(orderId).isPresent()) {
+            throw new AppException(ErrorCode.ALREADY_PAID, "Hóa đơn đã thanh toán không tách được");
+        }
+        if (!approvalRequestRepository.findByOrderIdInAndStatus(List.of(orderId), ApprovalStatus.PENDING).isEmpty()) {
+            throw new AppException(ErrorCode.APPROVAL_REQUIRED, "Hóa đơn đang có yêu cầu chờ quản lý duyệt");
+        }
+        if (source.getPromotionId() != null || source.getPointsUsed() > 0
+            || (source.getManualDiscountPercent() != null && source.getManualDiscountPercent().signum() > 0)) {
+            throw new AppException(ErrorCode.INVALID_STATE,
+                "Bỏ mã khuyến mãi / điểm / giảm giá trước khi tách hóa đơn, rồi áp dụng lại cho từng hóa đơn");
+        }
+        List<OrderItemEntity> all = orderItemRepository.findByOrderId(orderId);
+        java.util.Set<Integer> chosen = new java.util.HashSet<>(itemIds);
+        List<OrderItemEntity> moving = all.stream().filter(i -> chosen.contains(i.getId())).toList();
+        if (moving.size() != chosen.size()) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Có món không thuộc hóa đơn " + source.getCode());
+        }
+        if (moving.stream().anyMatch(i -> i.getStatus() == OrderItemStatus.CANCELLED || i.getStatus() == OrderItemStatus.VOID_REQUESTED)) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Không tách món đã hủy hoặc đang chờ duyệt hủy");
+        }
+        long staying = all.stream().filter(i -> !chosen.contains(i.getId()) && i.getStatus() != OrderItemStatus.CANCELLED).count();
+        if (staying == 0) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Phải để lại ít nhất một món ở hóa đơn cũ");
+        }
+
+        OrderEntity split = new OrderEntity();
+        split.setCode(orderCodeGenerator.next(source.getBranchId()));
+        split.setBranchId(source.getBranchId());
+        split.setType(source.getType());
+        split.setTableId(source.getTableId());
+        split.setCustomerId(null);
+        split.setStatus(OrderStatus.OPEN);
+        split.setOpenedBy(source.getOpenedBy());
+        split.setDiningSessionId(source.getDiningSessionId());
+        split.setReservationId(source.getReservationId());
+        split.setNote("Tách từ hóa đơn " + source.getCode());
+        price(split, BigDecimal.ZERO);
+        OrderEntity saved = orderRepository.save(split);
+        moving.forEach(item -> item.setOrderId(saved.getId()));
+        orderItemRepository.saveAll(moving);
+
+        // The bill is not final any more once dishes left it
+        source.setBillRequestedAt(null);
+        source.setBillRequestedBy(null);
+        recalculate(source);
+        recalculate(saved);
+        if (source.getTableId() != null) {
+            diningTableRepository.updateStatus(source.getTableId(), TableStatus.OCCUPIED);
+        }
+        diningSessionService.refreshForOrder(source);
+        auditLogger.log(staffId, source.getBranchId(), "ORDER_SPLIT", "ORDER", orderId, null,
+            auditLogger.json(Map.of("newOrder", saved.getCode(), "items", moving.stream().map(OrderItemEntity::getId).toList())));
+        log.info("Order {} split: {} dish line(s) moved to {}", source.getCode(), moving.size(), saved.getCode());
+        return toResponse(saved, orderItemRepository.findByOrderId(saved.getId()));
+    }
+
+    // Name, price and station always come from the menu, never from the client
+    private List<OrderItemEntity> buildItems(Integer branchId, List<CreateOrderRequest.OrderItemRequest> requests, OrderType orderType) {
+        List<Integer> menuItemIds = requests.stream().map(CreateOrderRequest.OrderItemRequest::getMenuItemId).distinct().toList();
+        Map<Integer, MenuItemEntity> menuItems = menuItemRepository.findAllById(menuItemIds).stream()
+            .collect(Collectors.toMap(MenuItemEntity::getId, Function.identity()));
+        Set<Integer> categoryIds = menuItems.values().stream().map(MenuItemEntity::getCategoryId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Integer, com.savoris.entity.MenuCategoryEntity> categories = categoryIds.isEmpty() ? Map.of()
+            : menuCategoryRepository.findAllById(categoryIds).stream()
+                .collect(Collectors.toMap(com.savoris.entity.MenuCategoryEntity::getId, Function.identity()));
+        Map<Integer, BranchMenuItemEntity> branchOverrides = branchMenuItemRepository
+            .findByBranchIdAndMenuItemIdIn(branchId, menuItemIds).stream()
+            .collect(Collectors.toMap(BranchMenuItemEntity::getMenuItemId, Function.identity()));
+
+        List<OrderItemEntity> items = new ArrayList<>();
+        for (CreateOrderRequest.OrderItemRequest itemReq : requests) {
+            MenuItemEntity menuItem = menuItems.get(itemReq.getMenuItemId());
+            if (menuItem == null || !Boolean.TRUE.equals(menuItem.getIsActive()) || menuItem.getDeletedAt() != null) {
+                throw new AppException(ErrorCode.MENU_ITEM_UNAVAILABLE, "Menu item not available: " + itemReq.getMenuItemId());
+            }
+            com.savoris.entity.MenuCategoryEntity category = categories.get(menuItem.getCategoryId());
+            if (category == null || !Boolean.TRUE.equals(category.getIsActive())) {
+                throw new AppException(ErrorCode.MENU_ITEM_UNAVAILABLE, menuItem.getName() + " belongs to an inactive category");
+            }
+            if (orderType != OrderType.DINE_IN && Boolean.FALSE.equals(menuItem.getTakeawayAvailable())) {
+                throw new AppException(ErrorCode.MENU_ITEM_UNAVAILABLE, menuItem.getName() + " chỉ phục vụ tại bàn, không bán mang về");
+            }
+            // A dish from the chain menu is sold at every branch unless the branch turned it off
+            BranchMenuItemEntity override = branchOverrides.get(menuItem.getId());
+            if (override != null && !Boolean.TRUE.equals(override.getOffered())) {
+                throw new AppException(ErrorCode.MENU_ITEM_UNAVAILABLE, menuItem.getName() + " is not sold at this branch");
+            }
+            if (override != null && !Boolean.TRUE.equals(override.getIsAvailable())) {
+                throw new AppException(ErrorCode.MENU_ITEM_UNAVAILABLE, menuItem.getName() + " is sold out at this branch");
+            }
+            BigDecimal unitPrice = override != null && override.getPrice() != null ? override.getPrice() : menuItem.getBasePrice();
+
+            OrderItemEntity item = new OrderItemEntity();
+            item.setMenuItemId(menuItem.getId());
+            item.setItemName(menuItem.getName());
+            item.setUnitPrice(unitPrice);
+            item.setQuantity(itemReq.getQuantity());
+            item.setAmount(unitPrice.multiply(BigDecimal.valueOf(itemReq.getQuantity())));
+            item.setNote(itemReq.getNotes());
+            item.setAllergyNote(itemReq.getAllergyNote() == null || itemReq.getAllergyNote().isBlank() ? null : itemReq.getAllergyNote().trim());
+            item.setStation(menuItem.getStation() != null ? menuItem.getStation() : KitchenStation.KITCHEN);
+            // Ready-made dishes skip the kitchen and bar: ready to hand out the moment they are ordered
+            boolean kitchen = !Boolean.FALSE.equals(menuItem.getNeedsKitchen());
+            item.setNeedsKitchen(kitchen);
+            item.setStatus(kitchen ? OrderItemStatus.PENDING : OrderItemStatus.READY);
+            if (!kitchen) {
+                item.setReadyAt(LocalDateTime.now());
+            }
+            items.add(item);
+        }
+        // A ready-made dish linked to stock can only be sold while the stock lasts
+        Map<Integer, Integer> readyMade = items.stream().filter(i -> !i.getNeedsKitchen())
+            .collect(Collectors.groupingBy(OrderItemEntity::getMenuItemId, Collectors.summingInt(OrderItemEntity::getQuantity)));
+        readyMade.forEach((menuItemId, portions) -> {
+            if (!inventoryService.enoughFor(branchId, menuItemId, portions)) {
+                throw new AppException(ErrorCode.MENU_ITEM_UNAVAILABLE, menuItems.get(menuItemId).getName() + " is out of stock at this branch");
+            }
+        });
+        return items;
+    }
+
+    @Override
+    @Transactional
+    public int cancelExpiredWebTakeaways(int minutes) {
+        LocalDateTime cutoff = LocalDateTime.now().minusMinutes(minutes);
+        int cancelled = 0;
+        for (OrderEntity stale : orderRepository.findExpiredWebTakeaways(cutoff)) {
+            OrderEntity order = orderRepository.findByIdForUpdate(stale.getId()).orElse(null);
+            // Re-checked under the lock: the cashier may have just taken the money or the guest just said they paid
+            if (order == null || order.getStatus() != OrderStatus.AWAITING_PAYMENT || order.getTransferClaimedAt() != null
+                || paymentRepository.existsByOrderIdAndStatus(order.getId(), PaymentStatus.PAID)) {
+                continue;
+            }
+            LocalDateTime now = LocalDateTime.now();
+            restockIfUnpaid(order);
+            orderItemRepository.cancelByOrderId(order.getId(), UNFINISHED_ITEM_STATUSES, now);
+            order.setStatus(OrderStatus.CANCELLED);
+            if (order.getType() == OrderType.TAKEAWAY) {
+                order.setTakeawayStage(TakeawayStage.CANCELLED);
+            }
+            order.setClosedAt(now);
+            order.setCancelReason("Quá " + minutes + " phút chưa thanh toán");
+            orderRepository.save(order);
+            cancelled++;
+            log.info("Web takeaway {} cancelled: not paid within {} minutes", order.getCode(), minutes);
+        }
+        return cancelled;
+    }
+
+    // Ready-made dishes of an order nobody paid for go back on the shelf
+    private void restockIfUnpaid(OrderEntity order) {
+        if (order.getStatus() != OrderStatus.AWAITING_PAYMENT) {
+            return;
+        }
+        orderItemRepository.findByOrderId(order.getId()).stream()
+            .filter(i -> !i.getNeedsKitchen() && i.getStatus() != OrderItemStatus.CANCELLED)
+            .forEach(i -> inventoryService.restockForDish(order.getBranchId(), i, null));
+    }
+
+    // Ready-made lines leave the stock when ordered, since no cook starts them
+    private void handOutReadyMade(Integer branchId, List<OrderItemEntity> saved, Integer staffId) {
+        saved.stream().filter(i -> !i.getNeedsKitchen()).forEach(i -> inventoryService.deductForDish(branchId, i, staffId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public OrderResponse getOrder(Integer staffId, Integer orderId) {
+        OrderEntity order = findOrder(orderId);
+        if (order.getType() == OrderType.TAKEAWAY) {
+            branchAccessGuard.checkAny(staffId, order.getBranchId(), Permission.ORDER_VIEW, Permission.TAKEAWAY_VIEW, Permission.ORDER_VIEW_OWN);
+        } else {
+            branchAccessGuard.checkAny(staffId, order.getBranchId(), Permission.ORDER_VIEW, Permission.ORDER_VIEW_OWN);
+            requireOwnOrder(staffId, order);
+        }
+        OrderResponse resp = enrichResponse(order, orderItemRepository.findByOrderId(orderId));
+        boolean canSeePii = branchAccessGuard.hasAtBranch(staffId, order.getBranchId(), Permission.CUSTOMER_MANAGE)
+            || branchAccessGuard.hasAtBranch(staffId, order.getBranchId(), Permission.ORDER_VIEW)
+            || branchAccessGuard.hasAtBranch(staffId, order.getBranchId(), Permission.TAKEAWAY_MANAGE);
+        if (!canSeePii) {
+            resp.setGuestPhone(maskPhone(resp.getGuestPhone()));
+        }
+        return resp;
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse completeOrder(Integer staffId, Integer orderId) {
+        OrderEntity order = findOpenOrder(staffId, orderId, Permission.PAYMENT_TAKE);
+        if (orderItemRepository.countByOrderIdAndStatusIn(orderId, UNFINISHED_ITEM_STATUSES) > 0) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Order " + order.getCode() + " still has dishes in the kitchen");
+        }
+        if (!paymentRepository.existsByOrderIdAndStatus(orderId, PaymentStatus.PAID)) {
+            throw new AppException(ErrorCode.ORDER_NOT_PAID, "Order " + order.getCode() + " has not been paid yet");
+        }
+
+        order.setStatus(OrderStatus.COMPLETED);
+        if (order.getType() == OrderType.TAKEAWAY) {
+            order.setTakeawayStage(TakeawayStage.COMPLETED);
+        }
+        order.setClosedBy(staffId);
+        order.setClosedAt(LocalDateTime.now());
+        orderRepository.save(order);
+        releaseTable(order, TableStatus.CLEANING, staffId, "PAID");
+        loyaltyService.earn(order);
+
+        log.info("Completed order {}", order.getCode());
+        return enrichResponse(order, orderItemRepository.findByOrderId(orderId));
+    }
+
+    // Closing a whole bill: a waiter only while the kitchen got nothing yet (otherwise void dish by dish through
+    // the manager); the cashier for unpaid web takeaway
+    @Override
+    @Transactional
+    public OrderResponse cancelOrder(Integer staffId, Integer orderId) {
+        OrderEntity order = findOrderForUpdateAny(staffId, orderId,
+            new Permission[]{Permission.ORDER_TAKE, Permission.PAYMENT_TAKE},
+            OrderStatus.OPEN, OrderStatus.AWAITING_PAYMENT);
+        StaffEntity staff = branchAccessGuard.staff(staffId);
+        boolean cashier = branchAccessGuard.hasAtBranch(staffId, order.getBranchId(), Permission.PAYMENT_TAKE);
+        if (!cashier || order.getType() == OrderType.DINE_IN) {
+            requireOwnOrder(staffId, order);
+            boolean kitchenHasSomething = orderItemRepository.findByOrderId(orderId).stream()
+                .anyMatch(i -> !Boolean.FALSE.equals(i.getNeedsKitchen()) && i.getStatus() != OrderItemStatus.CANCELLED);
+            if (kitchenHasSomething) {
+                throw new AppException(ErrorCode.APPROVAL_REQUIRED, "Đơn đã có món gửi bếp: gửi yêu cầu hủy từng món để quản lý duyệt");
+            }
+        }
+        if (paymentRepository.existsByOrderIdAndStatus(orderId, PaymentStatus.PAID)) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Order " + order.getCode() + " has been paid: refund it before cancelling");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        // The guest said the money left their account: whoever cancels owes them a refund unless it never arrives
+        if (order.getStatus() == OrderStatus.AWAITING_PAYMENT && order.getPayMethod() == PaymentMethod.BANK_TRANSFER
+            && order.getTransferClaimedAt() != null) {
+            order.setRefundDueAt(now);
+        }
+        restockIfUnpaid(order);
+        // Take the dishes off the kitchen queue too
+        orderItemRepository.cancelByOrderId(orderId, UNFINISHED_ITEM_STATUSES, now);
+
+        order.setStatus(OrderStatus.CANCELLED);
+        if (order.getType() == OrderType.TAKEAWAY && order.getTakeawayStage() != TakeawayStage.REJECTED) {
+            order.setTakeawayStage(TakeawayStage.CANCELLED);
+        }
+        order.setClosedBy(staffId);
+        order.setClosedAt(now);
+        orderRepository.save(order);
+        releaseTable(order, TableStatus.AVAILABLE, staffId, "CANCELLED");
+        loyaltyService.giveBackSpent(order);
+        if (order.getPromotionId() != null) {
+            promotionService.release(order.getPromotionId());
+        }
+
+        log.info("Cancelled order {}", order.getCode());
+        return enrichResponse(order, orderItemRepository.findByOrderId(orderId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<OrderResponse> getOrdersByBranch(Integer staffId, Integer branchId) {
+        StaffEntity staff = branchAccessGuard.checkAny(staffId, branchId, Permission.ORDER_VIEW, Permission.ORDER_VIEW_OWN);
+        List<OrderEntity> orders = orderRepository.findByBranchIdAndStatusInOrderByIdAsc(branchId,
+            List.of(OrderStatus.AWAITING_PAYMENT, OrderStatus.OPEN));
+        if (!branchAccessGuard.hasAtBranch(staffId, branchId, Permission.ORDER_VIEW)) {
+            // A waiter sees the bills of their own tables + branch takeaway orders (pending confirm, cooking, packing, handover)
+            Set<Integer> mine = ownTables(staff, branchId);
+            orders = orders.stream()
+                .filter(o -> o.getTableId() != null
+                    ? mine.contains(o.getTableId())
+                    : (Objects.equals(o.getOpenedBy(), staffId)
+                        || o.getType() == OrderType.TAKEAWAY))
+                .toList();
+        }
+        return toResponses(orders);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<OrderResponse> getRefundsDue(Integer staffId, Integer branchId) {
+        branchAccessGuard.check(staffId, branchId, Permission.PAYMENT_VIEW);
+        return toResponses(orderRepository.findByBranchIdAndRefundDueAtIsNotNullAndRefundSettledAtIsNullOrderByIdAsc(branchId));
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse settleRefund(Integer staffId, Integer orderId) {
+        OrderEntity order = findOrderForUpdate(staffId, orderId, Permission.PAYMENT_TAKE, OrderStatus.CANCELLED);
+        if (order.getRefundDueAt() == null || order.getRefundSettledAt() != null) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Order " + order.getCode() + " has no refund waiting");
+        }
+        order.setRefundSettledAt(LocalDateTime.now());
+        order.setRefundSettledBy(staffId);
+        orderRepository.save(order);
+        auditLogger.log(staffId, order.getBranchId(), "REFUND_SETTLED", "ORDER", orderId, null,
+            auditLogger.json(Map.of("order", order.getCode())));
+        log.info("Refund for cancelled order {} settled by staff {}", order.getCode(), staffId);
+        return toResponse(order, orderItemRepository.findByOrderId(orderId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<OrderResponse> getOrdersByCustomer(Integer staffId, Integer customerId) {
+        // Customers are shared across the chain, but branch staff only see the orders placed at their own branch
+        StaffEntity staff = branchAccessGuard.staff(staffId);
+        List<OrderEntity> orders;
+        if (branchAccessGuard.hasGlobal(staffId, Permission.ORDER_VIEW)) {
+            orders = orderRepository.findByCustomerId(customerId);
+        } else {
+            if (staff.getBranchId() == null) {
+                throw new AppException(ErrorCode.FORBIDDEN, "Choose a branch to view customer orders");
+            }
+            // This endpoint has no branch selector. Multi-branch accounts fail closed instead of mixing scopes.
+            branchAccessGuard.check(staffId, staff.getBranchId());
+            branchAccessGuard.checkAny(staffId, staff.getBranchId(), Permission.ORDER_VIEW, Permission.ORDER_VIEW_OWN);
+            orders = orderRepository.findByCustomerIdAndBranchId(customerId, staff.getBranchId());
+        }
+        if (!branchAccessGuard.hasAtBranch(staffId, staff.getBranchId(), Permission.ORDER_VIEW)) {
+            Set<Integer> mine = ownTables(staff, staff.getBranchId());
+            orders = orders.stream()
+                .filter(o -> o.getTableId() != null ? mine.contains(o.getTableId()) : Objects.equals(o.getOpenedBy(), staffId))
+                .toList();
+        }
+        return toResponses(orders);
+    }
+
+    // ── Waiters work on their own tables only ──────────────────────────────────────────────────────────────
+
+    private Set<Integer> ownTables(StaffEntity staff, Integer branchId) {
+        return diningTableRepository.findByBranchId(branchId).stream()
+            .filter(t -> Objects.equals(t.getAssignedWaiterId(), staff.getId()))
+            .map(DiningTableEntity::getId)
+            .collect(Collectors.toSet());
+    }
+
+    // Who sees every table of the branch may work on any of them; a waiter only on the tables assigned to them
+    private void requireOwnTable(Integer staffId, DiningTableEntity table, Integer branchId) {
+        if (branchAccessGuard.hasAtBranch(staffId, branchId, Permission.FLOOR_VIEW)) {
+            return;
+        }
+        if (!Objects.equals(table.getAssignedWaiterId(), staffId)) {
+            throw new AppException(ErrorCode.FORBIDDEN, "Bàn " + table.getName() + " không được phân công cho bạn");
+        }
+    }
+
+    private void requireOwnOrder(Integer staffId, OrderEntity order) {
+        if (branchAccessGuard.hasAtBranch(staffId, order.getBranchId(), Permission.ORDER_VIEW)) {
+            return;
+        }
+        if (order.getTableId() == null) {
+            // A takeaway the waiter took at the counter is theirs to work on
+            if (Objects.equals(order.getOpenedBy(), staffId)) {
+                return;
+            }
+            throw new AppException(ErrorCode.FORBIDDEN, "Order " + order.getCode() + " is not on one of your tables");
+        }
+        requireOwnTable(staffId, diningTableRepository.findById(order.getTableId()).orElseThrow(), order.getBranchId());
+    }
+
+    private OrderEntity findOrder(Integer orderId) {
+        return orderRepository.findById(orderId)
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Order not found: " + orderId));
+    }
+
+    private OrderItemEntity findItem(OrderEntity order, Integer itemId) {
+        return orderItemRepository.findById(itemId)
+            .filter(i -> i.getOrderId().equals(order.getId()))
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Dish " + itemId + " is not on order " + order.getCode()));
+    }
+
+    // Row lock: complete, cancel and payment of the same order cannot interleave
+    private OrderEntity findOpenOrder(Integer staffId, Integer orderId, Permission permission) {
+        return findOrderForUpdate(staffId, orderId, permission, OrderStatus.OPEN);
+    }
+
+    private OrderEntity findOpenOrderAny(Integer staffId, Integer orderId, Permission... permissions) {
+        return findOrderForUpdateAny(staffId, orderId, permissions, OrderStatus.OPEN);
+    }
+
+    private OrderEntity findOrderForUpdate(
+        Integer staffId,
+        Integer orderId,
+        Permission permission,
+        OrderStatus... allowed
+    ) {
+        OrderEntity order = orderRepository.findByIdForUpdate(orderId)
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Order not found: " + orderId));
+        branchAccessGuard.check(staffId, order.getBranchId(), permission);
+        if (!List.of(allowed).contains(order.getStatus())) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Order " + order.getCode() + " is already " + order.getStatus());
+        }
+        return order;
+    }
+
+    private OrderEntity findOrderForUpdateAny(
+        Integer staffId,
+        Integer orderId,
+        Permission[] permissions,
+        OrderStatus... allowed
+    ) {
+        OrderEntity order = orderRepository.findByIdForUpdate(orderId)
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Order not found: " + orderId));
+        branchAccessGuard.checkAny(staffId, order.getBranchId(), permissions);
+        if (!List.of(allowed).contains(order.getStatus())) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Order " + order.getCode() + " is already " + order.getStatus());
+        }
+        return order;
+    }
+
+    // Once the table's last open bill is closed: "needs clearing" after guests ate, free right away after a cancel
+    // The last open bill of the table is closed: the table is released and the party's session ends
+    private void releaseTable(OrderEntity order, TableStatus next, Integer staffId, String reason) {
+        if (order.getTableId() != null && !orderRepository.existsByTableIdAndStatus(order.getTableId(), OrderStatus.OPEN)) {
+            diningTableRepository.updateStatus(order.getTableId(), next);
+            diningSessionService.releaseIfDone(order.getTableId(), staffId, reason);
+        } else {
+            diningSessionService.refreshForOrder(order);
+        }
+    }
+
+    // Loads items of all orders in one query instead of one query per order
+    private List<OrderResponse> toResponses(List<OrderEntity> orders) {
+        List<Integer> ids = orders.stream().map(OrderEntity::getId).toList();
+        List<OrderItemEntity> allItems = ids.isEmpty() ? List.of() : orderItemRepository.findByOrderIdIn(ids);
+        Map<Integer, List<OrderItemEntity>> itemsByOrder = allItems.stream()
+            .collect(Collectors.groupingBy(OrderItemEntity::getOrderId));
+        Map<Integer, List<String>> pending = ids.isEmpty() ? Map.of() : approvalRequestRepository
+            .findByOrderIdInAndStatus(ids, ApprovalStatus.PENDING).stream()
+            .collect(Collectors.groupingBy(ApprovalRequestEntity::getOrderId,
+                Collectors.mapping(a -> a.getType().name(), Collectors.toList())));
+        Set<Integer> paidIds = ids.isEmpty() ? Set.of() : Set.copyOf(paymentRepository.findPaidOrderIds(ids));
+        Map<Integer, BranchEntity> branchesById = orders.isEmpty() ? Map.of()
+            : branchRepository.findAllById(orders.stream().map(OrderEntity::getBranchId).distinct().toList()).stream()
+                .collect(Collectors.toMap(BranchEntity::getId, Function.identity()));
+        return orders.stream()
+            .map(order -> withMeta(OrderResponse.from(order,
+                itemsByOrder.getOrDefault(order.getId(), List.of()).stream().map(OrderItemResponse::from).toList(),
+                loyaltyService.pointValue()), pending.get(order.getId()), paidIds.contains(order.getId()),
+                branchesById.get(order.getBranchId())))
+            .toList();
+    }
+
+    private OrderResponse toResponse(OrderEntity order, List<OrderItemEntity> items) {
+        return enrichResponse(order, items);
+    }
+
+    private OrderResponse enrichResponse(OrderEntity order, List<OrderItemEntity> items) {
+        List<String> pending = approvalRequestRepository.findByOrderIdInAndStatus(List.of(order.getId()), ApprovalStatus.PENDING)
+            .stream().map(a -> a.getType().name()).toList();
+        boolean paid = paymentRepository.existsByOrderIdAndStatus(order.getId(), PaymentStatus.PAID);
+        BranchEntity branch = branchRepository.findById(order.getBranchId()).orElse(null);
+        return withMeta(OrderResponse.from(order,
+            items.stream().map(OrderItemResponse::from).toList(),
+            loyaltyService.pointValue()), pending, paid, branch);
+    }
+
+    private static OrderResponse withMeta(OrderResponse response, List<String> pending, boolean paid, BranchEntity branch) {
+        response.setPendingApprovals(pending != null ? pending : List.of());
+        response.setPaid(paid);
+        BigDecimal total = response.getTotalAmount() != null ? response.getTotalAmount() : BigDecimal.ZERO;
+        response.setPaymentStatus(paid ? "PAID" : (response.getStatus() == OrderStatus.CANCELLED ? "CANCELLED" : "UNPAID"));
+        response.setPaidAmount(paid ? total : BigDecimal.ZERO);
+        response.setRemainingAmount(paid || response.getStatus() == OrderStatus.CANCELLED ? BigDecimal.ZERO : total);
+        if (branch != null) {
+            response.setBranchCode(branch.getCode());
+            response.setBranchName(branch.getName());
+        }
+        return response;
+    }
+}

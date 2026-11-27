@@ -1,0 +1,103 @@
+package com.savoris;
+
+import com.savoris.constant.StaffRole;
+import com.savoris.entity.BranchEntity;
+import com.savoris.entity.MenuItemEntity;
+import com.savoris.entity.StaffEntity;
+import com.savoris.live.LiveEvents;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+
+import java.time.LocalDate;
+
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+class LiveEventsTest extends IntegrationTestSupport {
+
+    @MockitoSpyBean LiveEvents liveEvents;
+
+    private BranchEntity branch;
+    private StaffEntity waiter;
+    private MenuItemEntity pho;
+
+    @BeforeEach
+    void setUp() {
+        branch = createBranch(null);
+        waiter = createStaff(StaffRole.WAITER, branch);
+        pho = createMenuItem("Pho bo", 55000);
+    }
+
+    @Test
+    void aGuestBookingIsPushedToTheBranchAndToTheChainScreens() throws Exception {
+        String day = LocalDate.now().plusDays(3).toString();
+        mockMvc.perform(post("/reservations/guest").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"branchId\":" + branch.getId() + ",\"guestName\":\"Le Van C\",\"guestPhone\":\"0907654321\","
+                    + "\"reservationDate\":\"" + day + "T12:00:00\",\"numberOfGuests\":3}"))
+            .andExpect(status().isCreated());
+
+        verify(liveEvents, timeout(3000)).publish(LiveEvents.reservations(branch.getId()), LiveEvents.RESERVATIONS_UPDATED);
+        verify(liveEvents, timeout(3000)).publish(LiveEvents.RESERVATIONS_CHAIN, LiveEvents.RESERVATIONS_UPDATED);
+    }
+
+    @Test
+    void aNewOrderIsPushedToThatBranchKitchen() throws Exception {
+        mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+                .content(orderJson(branch, "DINE_IN", table(branch, 1), dish(pho, 1))))
+            .andExpect(status().isCreated());
+
+        verify(liveEvents, timeout(3000)).publish(LiveEvents.kitchen(branch.getId()), LiveEvents.QUEUE_UPDATED);
+    }
+
+    @Test
+    void streamsOpenOnlyForStaffWhoMaySeeThem() throws Exception {
+        mockMvc.perform(get("/reservations/branch/" + branch.getId() + "/events").with(as(waiter)))
+            .andExpect(request().asyncStarted());
+        mockMvc.perform(get("/live/branches/" + branch.getId() + "/events").with(as(waiter)))
+            .andExpect(request().asyncStarted());
+
+        StaffEntity outsider = createStaff(StaffRole.WAITER, createBranch(null));
+        mockMvc.perform(get("/reservations/branch/" + branch.getId() + "/events").with(as(outsider)))
+            .andExpect(status().isForbidden());
+        // The whole chain is for the owner only
+        mockMvc.perform(get("/reservations/events").with(as(waiter)))
+            .andExpect(status().isForbidden());
+        mockMvc.perform(get("/reservations/events").with(as(createStaff(StaffRole.OWNER, null))))
+            .andExpect(request().asyncStarted());
+    }
+
+    @Test
+    void approvalAndBranchStreamsAllowAuthorizedRolesAndReturnClean403OnSse() throws Exception {
+        BranchEntity otherBranch = createBranch(null);
+        StaffEntity cashier = createStaff(StaffRole.CASHIER, branch);
+        StaffEntity kitchen = createStaff(StaffRole.KITCHEN, branch);
+        StaffEntity accountant = createStaff(StaffRole.ACCOUNTANT, null);
+
+        // CASHIER and WAITER need approval decisions for their own branch
+        mockMvc.perform(get("/approvals/events").param("branchId", String.valueOf(branch.getId()))
+                .accept(MediaType.TEXT_EVENT_STREAM).with(as(cashier)))
+            .andExpect(request().asyncStarted());
+        mockMvc.perform(get("/approvals/events").param("branchId", String.valueOf(branch.getId()))
+                .accept(MediaType.TEXT_EVENT_STREAM).with(as(waiter)))
+            .andExpect(request().asyncStarted());
+
+        // ACCOUNTANT viewing a branch billing screen can subscribe to branch live updates
+        mockMvc.perform(get("/live/branches/" + branch.getId() + "/events")
+                .accept(MediaType.TEXT_EVENT_STREAM).with(as(accountant)))
+            .andExpect(request().asyncStarted());
+
+        // Denied SSE subscriptions must stay 403 Forbidden (never 406 Not Acceptable -> /error -> 401)
+        mockMvc.perform(get("/approvals/events").param("branchId", String.valueOf(otherBranch.getId()))
+                .accept(MediaType.TEXT_EVENT_STREAM).with(as(cashier)))
+            .andExpect(status().isForbidden());
+        mockMvc.perform(get("/approvals/events").param("branchId", String.valueOf(branch.getId()))
+                .accept(MediaType.TEXT_EVENT_STREAM).with(as(kitchen)))
+            .andExpect(status().isForbidden());
+    }
+}

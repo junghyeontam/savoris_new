@@ -1,0 +1,31 @@
+Ảnh món ăn lấy từ Wikimedia Commons (giấy phép tự do, xem trang nguồn để biết tác giả/giấy phép)
+KV01	File:Goi cuon Phuongnhu.JPG	https://commons.wikimedia.org/wiki/File%3AGoi_cuon_Phuongnhu.JPG
+KV02	File:Cha gio.jpg	https://commons.wikimedia.org/wiki/File%3ACha_gio.jpg
+KV03	File:Banana blossom salad.jpg	https://commons.wikimedia.org/wiki/File%3ABanana_blossom_salad.jpg
+KV04	File:Súp cua Việt Nam.jpg	https://commons.wikimedia.org/wiki/File%3AS%C3%BAp_cua_Vi%E1%BB%87t_Nam.jpg
+KV05	File:Fried tofu, rice noodle with shrimp paste.jpg	https://commons.wikimedia.org/wiki/File%3AFried_tofu%2C_rice_noodle_with_shrimp_paste.jpg
+KV06	File:Bánh xèo 1.jpg	https://commons.wikimedia.org/wiki/File%3AB%C3%A1nh_x%C3%A8o_1.jpg
+MC01	File:Beef noodle soup (Phở bò) - Pho Hanoi Authentic 2024-12-01.jpg	https://commons.wikimedia.org/wiki/File%3ABeef_noodle_soup_(Ph%E1%BB%9F_b%C3%B2)_-_Pho_Hanoi_Authentic_2024-12-01.jpg
+MC02	File:Bún chả Hàng Mành.jpg	https://commons.wikimedia.org/wiki/File%3AB%C3%BAn_ch%E1%BA%A3_H%C3%A0ng_M%C3%A0nh.jpg
+MC03	File:Chicken, Rice & Peanut Sauce at Nong's Khao Man Gai, Portland, Oregon, 2025.jpg	https://commons.wikimedia.org/wiki/File%3AChicken%2C_Rice_%26_Peanut_Sauce_at_Nong's_Khao_Man_Gai%2C_Portland%2C_Oregon%2C_2025.jpg
+MC04	File:Cá kho tộ.JPG	https://commons.wikimedia.org/wiki/File%3AC%C3%A1_kho_t%E1%BB%99.JPG
+MC05	File:Product Shots of Food-Bo Luc Lac.jpg	https://commons.wikimedia.org/wiki/File%3AProduct_Shots_of_Food-Bo_Luc_Lac.jpg
+MC06	File:Freshippo honey-grilled pork ribs.jpg	https://commons.wikimedia.org/wiki/File%3AFreshippo_honey-grilled_pork_ribs.jpg
+MC08	File:Stir Fried Squid (Taiwan).jpg	https://commons.wikimedia.org/wiki/File%3AStir_Fried_Squid_(Taiwan).jpg
+MC09	File:Seafood fried rice in Singapore - 20140323.jpg	https://commons.wikimedia.org/wiki/File%3ASeafood_fried_rice_in_Singapore_-_20140323.jpg
+MC10	File:Rau muống xào tỏi, tháng 4 năm 2018.jpg	https://commons.wikimedia.org/wiki/File%3ARau_mu%E1%BB%91ng_x%C3%A0o_t%E1%BB%8Fi%2C_th%C3%A1ng_4_n%C4%83m_2018.jpg
+LN01	File:Thai suki, Thai hot pot preparation, Dining in Bangkok, Thailand.jpg	https://commons.wikimedia.org/wiki/File%3AThai_suki%2C_Thai_hot_pot_preparation%2C_Dining_in_Bangkok%2C_Thailand.jpg
+LN02	File:Newone - lẩu gà, sườn và rượu đinh lăng.jpg	https://commons.wikimedia.org/wiki/File%3ANewone_-_l%E1%BA%A9u_g%C3%A0%2C_s%C6%B0%E1%BB%9Dn_v%C3%A0_r%C6%B0%E1%BB%A3u_%C4%91inh_l%C4%83ng.jpg
+LN04	File:Assorted Raw Beef Slices for Yakiniku.jpg	https://commons.wikimedia.org/wiki/File%3AAssorted_Raw_Beef_Slices_for_Yakiniku.jpg
+LN05	File:Grilled octopus at Other Mama.jpg	https://commons.wikimedia.org/wiki/File%3AGrilled_octopus_at_Other_Mama.jpg
+TM01	File:Chè khúc bạch ở quán Thảo Vy 2020 09 06.jpg	https://commons.wikimedia.org/wiki/File%3ACh%C3%A8_kh%C3%BAc_b%E1%BA%A1ch_%E1%BB%9F_qu%C3%A1n_Th%E1%BA%A3o_Vy_2020_09_06.jpg
+TM02	File:Crème caramel 2.jpg	https://commons.wikimedia.org/wiki/File%3ACr%C3%A8me_caramel_2.jpg
+TM03	File:Coconut Ice Cream, Bangkok.jpg	https://commons.wikimedia.org/wiki/File%3ACoconut_Ice_Cream%2C_Bangkok.jpg
+DU01	File:Iced lemon tea - Rawlab Juice & Tea.jpg	https://commons.wikimedia.org/wiki/File%3AIced_lemon_tea_-_Rawlab_Juice_%26_Tea.jpg
+DU03	File:Orange juice 1 edit1.jpg	https://commons.wikimedia.org/wiki/File%3AOrange_juice_1_edit1.jpg
+DU04	File:Avocado, milk, condensed milk and ice smoothies - Amazing Chef food processor.jpg	https://commons.wikimedia.org/wiki/File%3AAvocado%2C_milk%2C_condensed_milk_and_ice_smoothies_-_Amazing_Chef_food_processor.jpg
+DU05	File:Peach iced tea with orange slices.jpg	https://commons.wikimedia.org/wiki/File%3APeach_iced_tea_with_orange_slices.jpg
+DU06	File:Bia HaNoi tai Sam Son 030720103241.jpg	https://commons.wikimedia.org/wiki/File%3ABia_HaNoi_tai_Sam_Son_030720103241.jpg
+LN03	File:Bun Rieu - Dakao Hoang.jpg	https://commons.wikimedia.org/wiki/File:Bun_Rieu_-_Dakao_Hoang.jpg
+MC07	File:Freshippo salt & pepper mantis shrimps.jpg	https://commons.wikimedia.org/wiki/File:Freshippo_salt_%26_pepper_mantis_shrimps.jpg
+DU02	File:Ca Phe Sua Da.jpg	https://commons.wikimedia.org/wiki/File:Ca_Phe_Sua_Da.jpg

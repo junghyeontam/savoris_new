@@ -1,0 +1,217 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AlertTriangle, Ban, Bell, BellOff, Check, Flame, Martini, UtensilsCrossed } from 'lucide-react'
+import { ApiError, get, put, subscribeEvents } from '../api/client'
+import type { BranchLoadResponse, BranchMenuItemResponse, KitchenTicketResponse } from '../api/types'
+import { useAuth } from '../auth'
+import { useToast } from '../components/Toast'
+import { ViewOnlyBadge, clock } from './shared'
+import { promptDialog } from '../components/ui/Dialog'
+
+type Station = 'KITCHEN' | 'BAR'
+type IssueType = 'OUT_OF_STOCK' | 'DELAYED' | 'CANNOT_PREPARE' | 'OTHER'
+interface Ticket extends KitchenTicketResponse {
+  station?: Station; tableName?: string
+  allergyNote?: string; issueType?: IssueType; issueNote?: string
+  /** NORMAL, LATE (waiting past the branch limit) or ISSUE (a problem is reported) */
+  priority?: 'NORMAL' | 'LATE' | 'ISSUE'
+}
+
+export const ISSUE_LABEL: Record<IssueType, string> = {
+  OUT_OF_STOCK: 'Thiếu nguyên liệu', DELAYED: 'Sẽ chậm', CANNOT_PREPARE: 'Không làm được', OTHER: 'Vấn đề khác',
+}
+
+/**
+ * Kitchen display. Kitchen and bar accounts see their own station and work the tickets with one tap each
+ * ("Nhận" then "Xong"); a new ticket rings. The manager and the owner watch either station in view mode.
+ */
+export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { branchId?: number; viewOnly?: boolean }) {
+  const { branchId: own, branches, can, role } = useAuth()
+  const toast = useToast()
+  const branchId = forBranch ?? own
+  const fixedStation: Station | null = role === 'BAR' ? 'BAR' : role === 'KITCHEN' ? 'KITCHEN' : null
+  const [station, setStation] = useState<Station>(fixedStation ?? 'KITCHEN')
+  const works = !forcedView && can('KITCHEN_WORK')
+  const soldOut = !forcedView && can('MENU_AVAILABILITY')
+  const [tickets, setTickets] = useState<Ticket[]>([])
+  const [load, setLoad] = useState<BranchLoadResponse | null>(null)
+  const [connected, setConnected] = useState(false)
+  const [sound, setSound] = useState(true)
+  const [busy, setBusy] = useState<number | null>(null)
+  const [issueFor, setIssueFor] = useState<number | null>(null)
+  const [showMenu, setShowMenu] = useState(false)
+  const [menu, setMenu] = useState<BranchMenuItemResponse[]>([])
+  const [now, setNow] = useState(() => Date.now())
+  const known = useRef<Set<number> | null>(null)
+  const soundRef = useRef(sound)
+  useEffect(() => { soundRef.current = sound }, [sound])
+
+  const refresh = useCallback(async () => {
+    if (!branchId) return
+    try {
+      const [queue, l] = await Promise.all([
+        get<Ticket[]>(`/kitchen/branches/${branchId}/queue?station=${station}`),
+        get<BranchLoadResponse>(`/kitchen/branches/${branchId}/load`),
+      ])
+      const ids = new Set(queue.map((t) => t.itemId!))
+      if (known.current && queue.some((t) => !known.current!.has(t.itemId!) && t.status === 'PENDING') && soundRef.current) ring()
+      known.current = ids
+      setTickets(queue); setLoad(l)
+    } catch (e) { toast(e instanceof ApiError ? e.message : 'Không tải được hàng đợi bếp', true) }
+  }, [branchId, station, toast])
+
+  useEffect(() => { known.current = null; void refresh() }, [refresh])
+  useEffect(() => {
+    if (!branchId) return
+    return subscribeEvents(`/kitchen/branches/${branchId}/events`, () => { void refresh() }, setConnected)
+  }, [branchId, refresh])
+  useEffect(() => {
+    if (connected) return
+    const t = setInterval(() => { void refresh() }, 15000)
+    return () => clearInterval(t)
+  }, [connected, refresh])
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t) }, [])
+
+  const loadMenu = useCallback(async () => {
+    if (!branchId) return
+    try { setMenu(await get<BranchMenuItemResponse[]>(`/branches/${branchId}/menu`)) } catch { setMenu([]) }
+  }, [branchId])
+  useEffect(() => { if (showMenu) void loadMenu() }, [showMenu, loadMenu])
+
+  async function step(t: Ticket) {
+    if (!t.itemId || busy) return
+    const next = t.status === 'PENDING' ? 'start' : 'ready'
+    setBusy(t.itemId)
+    try { await put(`/kitchen/items/${t.itemId}/${next}`); await refresh() }
+    catch (e) { toast(e instanceof ApiError ? e.message : 'Không cập nhật được món', true); await refresh() }
+    finally { setBusy(null) }
+  }
+
+  // The waiter sees the problem at once; out of stock also stops the dish being ordered again
+  async function report(t: Ticket, type: IssueType) {
+    let note: string | null = null
+    if (type === 'CANNOT_PREPARE' || type === 'OTHER') {
+      note = await promptDialog({ title: `${ISSUE_LABEL[type]}: ${t.itemName}`, label: 'Ghi rõ để phục vụ báo khách', minLength: 3, confirmLabel: 'Báo phục vụ' })
+      if (!note) return
+    }
+    setIssueFor(null)
+    try { await put(`/kitchen/items/${t.itemId}/issue`, { type, note }); toast(`Đã báo: ${ISSUE_LABEL[type]}`); await refresh() }
+    catch (e) { toast(e instanceof ApiError ? e.message : 'Không báo được sự cố', true) }
+  }
+
+  async function resolve(t: Ticket) {
+    try { await put(`/kitchen/items/${t.itemId}/issue/resolve`); await refresh() }
+    catch (e) { toast(e instanceof ApiError ? e.message : 'Không cập nhật được', true) }
+  }
+
+  async function toggle(item: BranchMenuItemResponse) {
+    try {
+      await put(`/branches/${branchId}/menu/${item.menuItemId}/availability`, { available: !item.available })
+      toast(item.available ? `Đã báo hết ${item.name}` : `${item.name} bán lại`)
+      await loadMenu()
+    } catch (e) { toast(e instanceof ApiError ? e.message : 'Không cập nhật được món', true) }
+  }
+
+  const groups = useMemo(() => {
+    const map = new Map<number, Ticket[]>()
+    tickets.filter((t) => t.status === 'PENDING' || t.status === 'COOKING' || t.status === 'VOID_REQUESTED')
+      .forEach((t) => map.set(t.orderId!, [...(map.get(t.orderId!) ?? []), t]))
+    return [...map.values()]
+  }, [tickets])
+  const ready = tickets.filter((t) => t.status === 'READY')
+  const problems = tickets.filter((t) => t.priority === 'ISSUE')
+  const where = (t: Ticket) => t.orderType === 'DINE_IN' ? `Bàn ${t.tableName ?? t.tableId}` : t.orderType === 'DELIVERY' ? `Giao · ${t.orderCode}` : `Mang về · ${t.orderCode}`
+  const minutes = (iso?: string) => iso ? Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000)) : 0
+  const branchName = branches.find((b) => b.id === branchId)?.name ?? ''
+
+  if (!branchId) return <div className="ap-page"><div className="ap-empty">Chọn chi nhánh để xem màn hình bếp.</div></div>
+
+  return <div className="ad-kds">
+    <header className="ad-kds-head">
+      <div>
+        <h1>{station === 'BAR' ? <><Martini size={22} /> Bar</> : <><UtensilsCrossed size={22} /> Bếp</>} <span>{branchName}</span>{!works && <ViewOnlyBadge />}</h1>
+        <p>{connected ? 'Đang đồng bộ trực tiếp' : 'Đang kết nối lại · tự làm mới'} · tải bếp {load?.loadPercent ?? 0}%</p>
+      </div>
+      <div className="ad-kds-tools">
+        {!fixedStation && <div className="ad-seg" role="radiogroup" aria-label="Trạm">{(['KITCHEN', 'BAR'] as Station[]).map((s) =>
+          <button key={s} role="radio" aria-checked={station === s} className={station === s ? 'is-on' : ''} onClick={() => setStation(s)}>{s === 'BAR' ? 'Bar' : 'Bếp'}</button>)}</div>}
+        {works && <button className="ap-secondary" onClick={() => setSound((v) => !v)} aria-pressed={sound}>{sound ? <Bell size={15} /> : <BellOff size={15} />} Âm báo</button>}
+        {soldOut && <button className="ap-secondary" onClick={() => setShowMenu((v) => !v)}><Ban size={15} /> Báo hết món</button>}
+      </div>
+    </header>
+
+    {load?.status === 'OVERLOADED' && <div className="ad-kds-rush"><Flame size={16} /> Bếp quá tải: món mang về đang tạm dừng</div>}
+
+    {showMenu && <section className="ad-kds-menu" aria-label="Báo hết món">
+      {menu.map((m) => <button key={m.menuItemId} className={m.available ? '' : 'is-out'} onClick={() => void toggle(m)}>
+        {m.name}<small>{m.available ? 'Đang bán · chạm để báo hết' : 'Hết món · chạm để bán lại'}</small>
+      </button>)}
+    </section>}
+
+    {problems.length > 0 && <section className="ad-kds-rush" aria-label="Có vấn đề">
+      <AlertTriangle size={16} /> Có vấn đề ({problems.length}): {problems.map((t) => <span key={t.itemId}> {t.quantity} × {t.itemName} · {where(t)} · {ISSUE_LABEL[t.issueType!]}{t.issueNote ? ` (${t.issueNote})` : ''}
+        {works && <button className="ap-text-button" onClick={() => void resolve(t)}>Đã xử lý</button>}</span>)}
+    </section>}
+
+    <div className="ad-kds-board">
+      {groups.length === 0 && <p className="ad-kds-empty">Không có phiếu chờ làm</p>}
+      {groups.map((items) => {
+        const first = items[0]
+        const isTakeaway = first.orderType === 'TAKEAWAY'
+        return <article key={first.orderId} className={`ad-ticket${isTakeaway ? ' is-takeaway' : ''}`}>
+          <header>
+            <strong>
+              {isTakeaway && <span className="ap-status pending" style={{ marginRight: 6 }}>MANG VỀ</span>}
+              {where(first)}
+            </strong>
+            <time>
+              {first.pickupAt ? `Hẹn lấy ${clock(first.pickupAt)} · ` : ''}
+              {clock(first.orderedAt)} · {minutes(first.orderedAt)} phút
+            </time>
+          </header>
+          <ul>{items.map((t) => <li key={t.itemId} className={`is-${t.status?.toLowerCase()}${t.priority === 'LATE' ? ' is-late' : ''}${t.priority === 'ISSUE' ? ' is-issue' : ''}`}>
+            <div className="ad-ticket-dish"><b>{t.quantity} ×</b> {t.itemName}
+              {t.priority === 'LATE' && <em className="ad-void">Trễ</em>}
+              {t.allergyNote && <em className="ad-void" role="note">⚠ Dị ứng: {t.allergyNote}</em>}
+              {t.note && <em>{t.note}</em>}
+              {t.issueType && <em className="ad-void">{ISSUE_LABEL[t.issueType]}{t.issueNote ? `: ${t.issueNote}` : ''}</em>}
+              {works && t.status !== 'VOID_REQUESTED' && !t.issueType && (issueFor === t.itemId
+                ? <span className="ad-row">{(Object.keys(ISSUE_LABEL) as IssueType[]).map((k) => <button key={k} className="ap-text-button" onClick={() => void report(t, k)}>{ISSUE_LABEL[k]}</button>)}<button className="ap-text-button" onClick={() => setIssueFor(null)}>Đóng</button></span>
+                : <button className="ap-text-button" aria-label={`Báo sự cố ${t.itemName}`} onClick={() => setIssueFor(t.itemId!)}><AlertTriangle size={14} /> Báo sự cố</button>)}
+              {t.status === 'VOID_REQUESTED' && <em className="ad-void">Chờ quản lý duyệt hủy: {t.voidReason}</em>}
+            </div>
+            {works && t.status !== 'VOID_REQUESTED'
+              ? <button className={t.status === 'PENDING' ? 'ad-take' : 'ad-done'} disabled={busy === t.itemId} onClick={() => void step(t)}>
+                {t.status === 'PENDING' ? 'Nhận' : <><Check size={16} /> Xong</>}
+              </button>
+              : <span className="ad-ticket-state">{t.status === 'PENDING' ? 'Chờ nhận' : t.status === 'COOKING' ? 'Đang làm' : ''}</span>}
+          </li>)}</ul>
+        </article>
+      })}
+    </div>
+
+    {ready.length > 0 && <section className="ad-kds-ready" aria-label="Đã xong, chờ mang ra">
+      <h2>Đã xong · chờ phục vụ mang ra ({ready.length})</h2>
+      <div>{ready.map((t) => <span key={t.itemId}>{t.quantity} × {t.itemName} · {where(t)}</span>)}</div>
+    </section>}
+  </div>
+}
+
+// A short two-tone chime, generated so no audio file is needed
+function ring() {
+  try {
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+    const ctx = new Ctx()
+    ;[880, 1320].forEach((freq, i) => {
+      const o = ctx.createOscillator()
+      const g = ctx.createGain()
+      o.frequency.value = freq
+      o.connect(g); g.connect(ctx.destination)
+      const t = ctx.currentTime + i * 0.18
+      g.gain.setValueAtTime(0.0001, t)
+      g.gain.exponentialRampToValueAtTime(0.25, t + 0.02)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3)
+      o.start(t); o.stop(t + 0.32)
+    })
+    setTimeout(() => void ctx.close(), 1000)
+  } catch { /* no audio on this device */ }
+}

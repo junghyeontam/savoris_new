@@ -1,0 +1,22 @@
+# PostgreSQL for local SAVORIS development.  Usage:  docker compose up -d db
+# Reads DB_USERNAME / DB_PASSWORD / DB_NAME / DB_PORT from the root .env (copy .env.example first).
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: ${DB_CONTAINER:-savoris-postgres}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USERNAME:-savoris}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env (copy .env.example)}
+      POSTGRES_DB: ${DB_NAME:-savoris}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - savoris_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+volumes:
+  savoris_pgdata:

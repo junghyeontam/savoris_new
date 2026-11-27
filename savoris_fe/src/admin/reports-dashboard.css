@@ -1,0 +1,408 @@
+/* SAVORIS Reports & Profit Analytics Dashboard — Clean Material/GosuCore Light Theme */
+
+.rp-page {
+  max-width: 1400px;
+}
+
+.rp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 14px 18px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  margin-bottom: 22px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.rp-toolbar-left,
+.rp-toolbar-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.rp-date-inputs {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rp-date-inputs input {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid #CBD5E1;
+  border-radius: 8px;
+  background: #FFFFFF;
+  color: #0F172A;
+  font: 500 12.5px var(--font-ui, sans-serif);
+}
+
+/* Tier 1: 4-column Material-style KPI cards */
+.rp-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 22px;
+}
+
+.rp-kpi-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  padding: 18px 20px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.rp-kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px -6px rgba(15, 23, 42, 0.09);
+}
+
+.rp-kpi-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rp-kpi-meta {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rp-kpi-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #64748B;
+}
+
+.rp-kpi-value {
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  color: #0F172A;
+  font-variant-numeric: tabular-nums;
+}
+
+.rp-kpi-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: #FFFFFF;
+  box-shadow: 0 6px 14px -3px rgba(15, 23, 42, 0.25);
+}
+
+.rp-kpi-icon.tone-dark { background: linear-gradient(135deg, #1E293B, #0F172A); }
+.rp-kpi-icon.tone-emerald { background: linear-gradient(135deg, #10B981, #059669); box-shadow: 0 6px 14px -3px rgba(16, 185, 129, 0.35); }
+.rp-kpi-icon.tone-blue { background: linear-gradient(135deg, #3B82F6, #2563EB); box-shadow: 0 6px 14px -3px rgba(37, 99, 235, 0.35); }
+.rp-kpi-icon.tone-violet { background: linear-gradient(135deg, #8B5CF6, #6D28D9); box-shadow: 0 6px 14px -3px rgba(124, 58, 237, 0.35); }
+
+.rp-kpi-foot {
+  margin-top: 14px;
+  padding-top: 11px;
+  border-top: 1px solid #F1F5F9;
+  font-size: 12px;
+  color: #64748B;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rp-delta-up { color: #059669; font-weight: 700; }
+.rp-delta-down { color: #DC2626; font-weight: 700; }
+
+/* Tier 2: 3-column Analytics Chart Cards */
+.rp-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 22px;
+}
+
+.rp-chart-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  padding: 20px 20px 14px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.rp-chart-head {
+  margin-bottom: 14px;
+}
+
+.rp-chart-head h2 {
+  margin: 0 0 3px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0F172A;
+  letter-spacing: -0.01em;
+}
+
+.rp-chart-head p {
+  margin: 0;
+  font-size: 12px;
+  color: #64748B;
+}
+
+.rp-chart-body {
+  flex: 1;
+  min-height: 180px;
+  display: flex;
+  align-items: center;
+}
+
+.rp-svg {
+  width: 100%;
+  height: 185px;
+  display: block;
+  overflow: visible;
+}
+
+.rp-grid-line {
+  stroke: #E2E8F0;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.rp-axis-line {
+  stroke: #CBD5E1;
+  stroke-width: 1;
+}
+
+.rp-axis-text {
+  fill: #94A3B8;
+  font-size: 10px;
+  font-family: var(--font-ui, sans-serif);
+}
+
+.rp-chart-foot {
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid #F1F5F9;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #64748B;
+}
+
+/* Tier 3: Bottom 2-column split (Details table + Financial overview) */
+.rp-bottom-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.rp-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  padding: 20px 22px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.rp-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.rp-card-head h2 {
+  margin: 0 0 3px;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.rp-card-head p {
+  margin: 0;
+  font-size: 12px;
+  color: #64748B;
+}
+
+.rp-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.rp-mini-stat {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #E2E8F0;
+  background: #F8FAFC;
+  display: grid;
+  gap: 4px;
+}
+
+.rp-mini-stat span {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #64748B;
+}
+
+.rp-mini-stat strong {
+  font-size: 17px;
+  font-weight: 700;
+  color: #0F172A;
+  font-variant-numeric: tabular-nums;
+}
+
+.rp-mini-stat small {
+  font-size: 11px;
+  color: #059669;
+  font-weight: 500;
+}
+
+/* Right column: Financial & Payment overview timeline */
+.rp-ledger {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.rp-ledger li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.rp-ledger-dot {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.rp-ledger-dot.is-blue { background: #EFF6FF; color: #2563EB; }
+.rp-ledger-dot.is-amber { background: #FFFBEB; color: #D97706; }
+.rp-ledger-dot.is-red { background: #FEF2F2; color: #DC2626; }
+.rp-ledger-dot.is-purple { background: #F5F3FF; color: #7C3AED; }
+.rp-ledger-dot.is-emerald { background: #ECFDF5; color: #059669; }
+
+.rp-ledger-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.rp-ledger-copy strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0F172A;
+}
+
+.rp-ledger-copy small {
+  font-size: 11.5px;
+  color: #64748B;
+}
+
+.rp-ledger-val {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0F172A;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rp-ledger-val.is-neg { color: #DC2626; }
+.rp-ledger-val.is-pos { color: #059669; }
+
+.rp-divider {
+  height: 1px;
+  background: #F1F5F9;
+  margin: 18px 0;
+}
+
+.rp-methods {
+  display: grid;
+  gap: 12px;
+}
+
+.rp-method-row {
+  display: grid;
+  gap: 6px;
+}
+
+.rp-method-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12.5px;
+}
+
+.rp-method-top strong {
+  color: #0F172A;
+  font-weight: 600;
+}
+
+.rp-method-top span {
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+}
+
+.rp-method-track {
+  height: 6px;
+  border-radius: 99px;
+  background: #F1F5F9;
+  overflow: hidden;
+}
+
+.rp-method-track > i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #3B82F6, #2563EB);
+}
+
+.rp-table-scroll {
+  overflow-x: auto;
+}
+
+.rp-table-scroll .ap-table {
+  min-width: 560px;
+}
+
+.rp-table-scroll .ap-table tfoot td {
+  font-weight: 700;
+  background: #F8FAFC;
+  border-top: 1px solid #E2E8F0;
+}
+
+@media (max-width: 1180px) {
+  .rp-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rp-charts-grid { grid-template-columns: 1fr; }
+  .rp-bottom-grid { grid-template-columns: 1fr; }
+  .rp-mini-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 640px) {
+  .rp-kpi-grid { grid-template-columns: 1fr; }
+  .rp-mini-grid { grid-template-columns: 1fr; }
+}

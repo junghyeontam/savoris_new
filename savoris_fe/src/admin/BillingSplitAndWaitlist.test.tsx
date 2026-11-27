@@ -1,0 +1,249 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { get, patch, post, postWithHeaders, put } from '../api/client'
+import { BillingPage } from './BillingPage'
+import { ReservationsPage } from '../pages/ReservationsPage'
+
+vi.mock('../api/client', () => ({
+  ApiError: class ApiError extends Error {},
+  get: vi.fn(),
+  post: vi.fn(),
+  postWithHeaders: vi.fn(),
+  put: vi.fn(),
+  patch: vi.fn(),
+  del: vi.fn(),
+  subscribeEvents: () => () => undefined,
+}))
+vi.mock('../components/Toast', () => ({ useToast: () => vi.fn() }))
+vi.mock('../components/ui/Dialog', () => ({ promptDialog: vi.fn() }))
+vi.mock('../auth', () => ({
+  useAuth: () => ({
+    session: { staff: { branchId: 4 } },
+    branchId: 4,
+    branches: [{ id: 4, code: 'CN01', name: 'Cầu Giấy' }],
+    chainWide: false,
+    can: (p: string) => ['PAYMENT_TAKE', 'RESERVATION_MANAGE', 'TABLE_ASSIGN'].includes(p),
+    role: 'CASHIER',
+  }),
+}))
+
+describe('V32 UI: split tender, service charge & waitlist', () => {
+  afterEach(cleanup)
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(postWithHeaders).mockResolvedValue({} as never)
+    vi.mocked(post).mockResolvedValue({} as never)
+    vi.mocked(put).mockResolvedValue({} as never)
+    vi.mocked(patch).mockResolvedValue({} as never)
+  })
+
+  it('displays service charge and submits split tender with Idempotency-Key', async () => {
+    vi.mocked(get).mockImplementation(async (path: string) => {
+      if (path.startsWith('/orders/branch/4')) {
+        return [{
+          id: 55,
+          code: 'HD55',
+          orderType: 'DINE_IN',
+          tableId: 2,
+          status: 'OPEN',
+          createdAt: '2026-11-25T10:00:00',
+          subtotal: 120000,
+          serviceChargePercent: 5,
+          serviceChargeAmount: 6000,
+          vatAmount: 10080,
+          totalAmount: 136080,
+          items: [{
+            id: 9,
+            itemName: 'Phở bò đặc biệt',
+            quantity: 1,
+            amount: 120000,
+            status: 'SERVED',
+            needsKitchen: true,
+          }],
+        }] as never
+      }
+      if (path === '/payments/cash-session') {
+        return { openedAt: '2026-11-25T08:00:00', invoiceCount: 0, totalCash: 0, totalCard: 0, totalTransfer: 0 } as never
+      }
+      return [] as never
+    })
+
+    render(<BillingPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /HD55/ }))
+
+    expect(await screen.findByText(/Phí dịch vụ \(5%\)/)).toBeInTheDocument()
+
+    // Enable split tender mode: 60,000 CASH + 76,080 CARD
+    fireEvent.click(screen.getByLabelText(/Chia nhiều phương thức/))
+    fireEvent.change(screen.getByLabelText(/Phần 1/), { target: { value: '60000' } })
+    fireEvent.change(screen.getByLabelText(/Khách đưa tiền mặt/), { target: { value: '100000' } })
+    fireEvent.click(screen.getByRole('button', { name: /Thu 136\.080/ }))
+
+    await waitFor(() => expect(postWithHeaders).toHaveBeenCalledTimes(1))
+    const [url, body, headers] = vi.mocked(postWithHeaders).mock.calls[0]
+    expect(url).toBe('/payments')
+    expect(headers['Idempotency-Key']).toMatch(/^pay-55-/)
+    expect(body).toMatchObject({
+      orderId: 55,
+      tenders: [
+        { method: 'CASH', amount: 60000, cashReceived: 100000 },
+        { method: 'CARD', amount: 76080 },
+      ],
+    })
+  })
+
+  it('renders branch waitlist and calls status update endpoint', async () => {
+    vi.mocked(get).mockImplementation(async (path: string) => {
+      if (path.startsWith('/branches/4/waitlist')) {
+        return [{
+          id: 10,
+          branchId: 4,
+          guestName: 'Nguyễn Minh',
+          guestPhone: '0901234567',
+          guestCount: 4,
+          note: 'Ghế trẻ em',
+          status: 'WAITING',
+          queuePosition: 1,
+          createdAt: '2026-11-25T11:00:00',
+        }] as never
+      }
+      return [] as never
+    })
+
+    render(<ReservationsPage />)
+    expect(await screen.findByText('Nguyễn Minh')).toBeInTheDocument()
+    expect(screen.getByText('#1')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Gọi khách' }))
+    await waitFor(() => expect(patch).toHaveBeenCalledWith('/waitlist/10/status', { status: 'NOTIFIED' }))
+  })
+
+  it('recognizes server-paid takeaway order and lets cashier hand over READY items', async () => {
+    vi.mocked(get).mockImplementation(async (path: string) => {
+      if (path.startsWith('/orders/branch/4')) {
+        return [{
+          id: 77,
+          code: 'HD77',
+          orderType: 'TAKEAWAY',
+          status: 'OPEN',
+          paid: true,
+          createdAt: '2026-11-25T11:30:00',
+          subtotal: 90000,
+          vatAmount: 7200,
+          totalAmount: 97200,
+          items: [{
+            id: 90,
+            itemName: 'Phở mang về',
+            quantity: 1,
+            amount: 90000,
+            status: 'READY',
+            needsKitchen: true,
+          }],
+        }] as never
+      }
+      if (path === '/payments/cash-session') {
+        return { openedAt: '2026-11-25T08:00:00', invoiceCount: 1, totalCash: 97200, totalCard: 0, totalTransfer: 0 } as never
+      }
+      return [] as never
+    })
+
+    render(<BillingPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /HD77/ }))
+    expect(screen.queryByRole('button', { name: /Thu 97\.200/ })).not.toBeInTheDocument()
+    const handoverBtn = await screen.findByRole('button', { name: /Đã giao món cho khách \(1\)/ })
+    fireEvent.click(handoverBtn)
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/kitchen/items/90/served'))
+  })
+
+  it('lets cashier open a counter takeaway order and pay CASH with quick cash buttons', async () => {
+    let createdOrders: unknown[] = []
+    vi.mocked(get).mockImplementation(async (path: string) => {
+      if (path.startsWith('/orders/branch/4/refunds-due')) return [] as never
+      if (path.startsWith('/orders/branch/4')) return createdOrders as never
+      if (path === '/payments/cash-session') return null as never
+      if (path === '/branches/4/menu') {
+        return [{ menuItemId: 12, name: 'Bún chả Hà Nội', price: 75000, available: true, takeawayAvailable: true }] as never
+      }
+      return [] as never
+    })
+    vi.mocked(post).mockImplementation(async (path: string) => {
+      if (path === '/orders') {
+        const ord = {
+          id: 88, code: 'HD88', orderType: 'TAKEAWAY', status: 'OPEN', paid: false,
+          createdAt: '2026-11-26T10:00:00', subtotal: 75000, vatAmount: 6000, totalAmount: 81000,
+          items: [{ id: 101, itemName: 'Bún chả Hà Nội', quantity: 1, amount: 75000, status: 'PENDING', needsKitchen: true }],
+        }
+        createdOrders = [ord]
+        return ord as never
+      }
+      return {} as never
+    })
+
+    render(<BillingPage />)
+    const openBtns = await screen.findAllByRole('button', { name: /Tạo đơn mang về tại quầy/ })
+    fireEvent.click(openBtns[0])
+    fireEvent.click(await screen.findByRole('button', { name: /Bún chả Hà Nội/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Tạo đơn & Chuyển sang thu tiền/ }))
+
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/orders', expect.objectContaining({
+      branchId: 4, orderType: 'TAKEAWAY', items: [{ menuItemId: 12, quantity: 1 }],
+    })))
+
+    // Quick cash "Vừa đủ" then Thu
+    fireEvent.click(await screen.findByRole('button', { name: 'Vừa đủ' }))
+    fireEvent.click(screen.getByRole('button', { name: /Thu 81\.000/ }))
+    await waitFor(() => expect(postWithHeaders).toHaveBeenCalledWith(
+      '/payments',
+      expect.objectContaining({ orderId: 88, paymentMethod: 'CASH', cashReceived: 81000 }),
+      expect.objectContaining({ 'Idempotency-Key': expect.stringMatching(/^pay-88-/) }),
+    ))
+  })
+
+  it('supports upgraded 2-column POS composer with categories, dish notes, delivery toggle, and promo', async () => {
+    vi.mocked(get).mockImplementation(async (path: string) => {
+      if (path.startsWith('/orders/branch/4')) return [] as never
+      if (path === '/payments/cash-session') return null as never
+      if (path === '/branches/4/menu') {
+        return [
+          { menuItemId: 12, categoryId: 1, name: 'Bún chả Hà Nội', unit: 'Suất', price: 75000, available: true, takeawayAvailable: true, imageUrl: '/images/menu/MC01.jpg' },
+          { menuItemId: 13, categoryId: 2, name: 'Trà đào cam sả', unit: 'Ly', price: 45000, available: true, takeawayAvailable: true, imageUrl: '/images/menu/DU01.jpg' },
+        ] as never
+      }
+      if (path === '/menu-categories/search?q=') {
+        return [
+          { id: 1, name: 'Món chính', sortOrder: 1, isActive: true },
+          { id: 2, name: 'Đồ uống', sortOrder: 2, isActive: true },
+        ] as never
+      }
+      return [] as never
+    })
+    vi.mocked(post).mockResolvedValue({
+      id: 91, code: 'HD91', orderType: 'DELIVERY', status: 'OPEN', paid: false, totalAmount: 162000, items: [],
+    } as never)
+
+    render(<BillingPage />)
+    const openBtns = await screen.findAllByRole('button', { name: /Tạo đơn mang về tại quầy/ })
+    fireEvent.click(openBtns[0])
+
+    // Filter by category tab "Đồ uống"
+    fireEvent.click(await screen.findByRole('tab', { name: /Đồ uống/ }))
+    expect(screen.getByRole('button', { name: /Trà đào cam sả/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Bún chả Hà Nội/ })).not.toBeInTheDocument()
+
+    // Add Trà đào twice and add inline note
+    fireEvent.click(screen.getByRole('button', { name: /Trà đào cam sả/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Tăng Trà đào cam sả/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Ghi chú món/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ít đường' }))
+
+    // Switch order type to Giao hàng and submit
+    fireEvent.click(screen.getByRole('radio', { name: /Giao hàng/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Tạo đơn & Chuyển sang thu tiền/ }))
+
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/orders', expect.objectContaining({
+      branchId: 4,
+      orderType: 'DELIVERY',
+      items: [{ menuItemId: 13, quantity: 2, notes: 'Ít đường' }],
+    })))
+  })
+})

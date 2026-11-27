@@ -1,0 +1,902 @@
+/* Customer Support & Concierge Chat — Dark Luxury Fine-Dining Theme */
+
+.cs-page {
+  --cs-bg: #080909;
+  --cs-surface: #111312;
+  --cs-surface-2: #161817;
+  --cs-gold: #c9ab74;
+  --cs-gold-bright: #dfc48f;
+  --cs-line: rgba(201, 171, 116, 0.18);
+  --cs-line-soft: rgba(255, 255, 255, 0.07);
+  --cs-fg: #f4efe4;
+  --cs-muted: #9e998e;
+
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(ellipse 75% 38% at 50% 0%, rgba(193, 161, 109, 0.1), transparent 62%),
+    var(--cs-bg);
+  color: var(--cs-fg);
+  font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+}
+
+/* ── Top Navigation Bar ── */
+.cs-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(8, 9, 9, 0.86);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(201, 171, 116, 0.12);
+}
+
+.cs-topbar__inner {
+  width: min(1020px, 100%);
+  margin: 0 auto;
+  padding: 13px 20px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+}
+
+.cs-back {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--cs-muted);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 0.18s ease;
+}
+
+.cs-back:hover {
+  color: var(--cs-gold-bright);
+}
+
+.cs-brand {
+  justify-self: center;
+  text-align: center;
+  text-decoration: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.cs-brand__name {
+  font-family: 'Noto Serif Display', Georgia, serif;
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: 0.24em;
+  color: #f4efe4;
+  padding-left: 0.24em;
+  line-height: 1.1;
+}
+
+.cs-brand__sub {
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  padding-left: 0.28em;
+  color: var(--cs-gold);
+}
+
+.cs-topbar__links {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.cs-topbar__link {
+  color: var(--cs-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 0.18s ease;
+}
+
+.cs-topbar__link:hover {
+  color: var(--cs-fg);
+}
+
+.cs-topbar__cta {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 6px;
+  border: 1px solid rgba(201, 171, 116, 0.42);
+  color: var(--cs-gold-bright);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.cs-topbar__cta:hover {
+  background: rgba(201, 171, 116, 0.14);
+  border-color: var(--cs-gold-bright);
+  color: #fff;
+}
+
+/* ── Main Container & Hero ── */
+.customer-support {
+  box-sizing: border-box;
+  width: min(1020px, 100%);
+  margin: 0 auto;
+  padding: 26px 20px 44px;
+  flex: 1;
+}
+
+.customer-support__hero {
+  text-align: center;
+  max-width: 620px;
+  margin: 0 auto 24px;
+}
+
+.customer-support__eyebrow {
+  margin: 0;
+  color: var(--cs-gold);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.customer-support__hero h1 {
+  margin: 8px 0 6px;
+  font-family: 'Noto Serif Display', Georgia, serif;
+  font-size: clamp(1.7rem, 3vw, 2.3rem);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: var(--cs-fg);
+}
+
+.customer-support__subtitle {
+  margin: 0;
+  color: var(--cs-muted);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+/* ── Two-Column Workspace Layout ── */
+.cs-layout {
+  display: grid;
+  gap: 18px;
+  align-items: start;
+}
+
+.cs-layout--chat {
+  grid-template-columns: 280px minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.cs-layout--intake {
+  grid-template-columns: 310px minmax(0, 1fr);
+}
+
+/* ── Left Rail & Cards ── */
+.cs-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cs-card {
+  border: 1px solid var(--cs-line);
+  border-radius: 14px;
+  background: linear-gradient(160deg, rgba(22, 24, 23, 0.96), rgba(14, 15, 15, 0.98));
+  padding: 18px;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.32);
+}
+
+.cs-ticket-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cs-ticket-card__top {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.cs-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.cs-status__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.cs-status--open {
+  background: rgba(201, 171, 116, 0.14);
+  color: var(--cs-gold-bright);
+  border: 1px solid rgba(201, 171, 116, 0.3);
+}
+
+.cs-status--open .cs-status__dot {
+  background: var(--cs-gold-bright);
+  box-shadow: 0 0 0 3px rgba(223, 196, 143, 0.2);
+}
+
+.cs-status--progress {
+  background: rgba(34, 197, 94, 0.12);
+  color: #86efac;
+  border: 1px solid rgba(34, 197, 94, 0.28);
+}
+
+.cs-status--progress .cs-status__dot {
+  background: #4ade80;
+  box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.2);
+}
+
+.cs-status--resolved {
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.26);
+}
+
+.cs-status--resolved .cs-status__dot {
+  background: #94a3b8;
+}
+
+.cs-ticket-code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(8, 9, 9, 0.65);
+  border: 1px solid rgba(201, 171, 116, 0.16);
+}
+
+.cs-ticket-code strong {
+  font-family: 'Noto Serif Display', Georgia, serif;
+  font-size: 1.08rem;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  color: var(--cs-gold-bright);
+}
+
+.cs-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--cs-muted);
+  cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.cs-icon-btn:hover {
+  color: var(--cs-gold-bright);
+  border-color: rgba(201, 171, 116, 0.4);
+  background: rgba(201, 171, 116, 0.1);
+}
+
+.cs-ticket-card__note {
+  margin: 0;
+  color: var(--cs-muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.cs-info-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cs-info-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.cs-info-item__icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--cs-gold);
+}
+
+.cs-info-item__label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--cs-fg);
+  margin-bottom: 2px;
+}
+
+.cs-info-item p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--cs-muted);
+}
+
+.cs-secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid rgba(201, 171, 116, 0.28);
+  background: rgba(201, 171, 116, 0.05);
+  color: #e4d4b7;
+  font: 500 12.5px 'Be Vietnam Pro', sans-serif;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.cs-secondary-btn:hover {
+  background: rgba(201, 171, 116, 0.14);
+  border-color: var(--cs-gold);
+  color: #fff;
+}
+
+/* ── Live Chat Panel ── */
+.support-chat {
+  display: flex;
+  flex-direction: column;
+  height: clamp(460px, calc(100vh - 235px), 620px);
+  border: 1px solid var(--cs-line);
+  border-radius: 16px;
+  background: linear-gradient(165deg, rgba(21, 23, 22, 0.98), rgba(13, 14, 14, 0.99));
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.42);
+  overflow: hidden;
+}
+
+.support-chat__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--cs-line);
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.support-chat__agent {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.support-chat__avatar {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgba(201, 171, 116, 0.26), rgba(136, 108, 61, 0.16));
+  border: 1px solid rgba(201, 171, 116, 0.45);
+  color: var(--cs-gold-bright);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Noto Serif Display', Georgia, serif;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  flex-shrink: 0;
+}
+
+.support-chat__online-dot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #4ade80;
+  border: 2px solid #141615;
+}
+
+.support-chat__agent-info h2 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--cs-fg);
+  line-height: 1.25;
+}
+
+.support-chat__agent-info span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--cs-muted);
+  margin-top: 2px;
+}
+
+.support-chat__ref-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(201, 171, 116, 0.24);
+  background: rgba(201, 171, 116, 0.08);
+  color: var(--cs-gold-bright);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+/* ── Message Stream ── */
+.support-chat__messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(201, 171, 116, 0.03), transparent 55%),
+    rgba(9, 10, 10, 0.55);
+}
+
+.support-chat__messages::-webkit-scrollbar {
+  width: 6px;
+}
+
+.support-chat__messages::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.support-chat__messages::-webkit-scrollbar-thumb {
+  background: rgba(201, 171, 116, 0.22);
+  border-radius: 999px;
+}
+
+.support-chat__waiting {
+  margin: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(201, 171, 116, 0.2);
+  background: rgba(201, 171, 116, 0.06);
+  color: var(--cs-muted);
+  font-size: 13px;
+}
+
+.support-chat__waiting p {
+  margin: 0;
+}
+
+.support-chat__row {
+  display: flex;
+  align-items: flex-end;
+  gap: 9px;
+  width: 100%;
+}
+
+.support-chat__row--customer {
+  justify-content: flex-end;
+}
+
+.support-chat__row--staff,
+.support-chat__row--assistant {
+  justify-content: flex-start;
+}
+
+.support-chat__msg-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.support-chat__msg-avatar--staff {
+  background: rgba(201, 171, 116, 0.14);
+  border: 1px solid rgba(201, 171, 116, 0.35);
+  color: var(--cs-gold-bright);
+  font-family: 'Noto Serif Display', Georgia, serif;
+}
+
+.support-chat__msg-avatar--assistant {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(201, 171, 116, 0.28);
+  color: var(--cs-gold);
+}
+
+.support-chat__message {
+  max-width: min(76%, 480px);
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--cs-line-soft);
+  background: #1a1c1b;
+}
+
+.support-chat__message--staff {
+  border-bottom-left-radius: 4px;
+  background: #1a1c1b;
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+.support-chat__message--customer {
+  border-bottom-right-radius: 4px;
+  border-color: rgba(201, 171, 116, 0.34);
+  background: linear-gradient(135deg, rgba(201, 171, 116, 0.22), rgba(154, 122, 68, 0.14));
+}
+
+.support-chat__message--assistant {
+  border-bottom-left-radius: 4px;
+  border-color: rgba(201, 171, 116, 0.26);
+  background: rgba(201, 171, 116, 0.07);
+}
+
+.support-chat__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 4px;
+  font-size: 11px;
+}
+
+.support-chat__sender {
+  font-weight: 600;
+  color: var(--cs-gold-bright);
+}
+
+.support-chat__message--customer .support-chat__sender {
+  color: #ead7b1;
+}
+
+.support-chat__meta time {
+  color: #8f8a80;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.support-chat__message p {
+  margin: 0;
+  color: #f3efe6;
+  font-size: 13.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.support-chat__alert {
+  margin: 0;
+  padding: 8px 18px;
+  background: rgba(239, 68, 68, 0.1);
+  border-top: 1px solid rgba(239, 68, 68, 0.24);
+  color: #fca5a5;
+  font-size: 12.5px;
+}
+
+/* ── Unified Composer ── */
+.support-chat__form {
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--cs-line);
+  background: rgba(17, 19, 18, 0.96);
+}
+
+.support-chat__composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 8px 8px 8px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(201, 171, 116, 0.24);
+  background: #0c0d0d;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.support-chat__composer:focus-within {
+  border-color: var(--cs-gold);
+  box-shadow: 0 0 0 3px rgba(201, 171, 116, 0.14);
+}
+
+.support-chat__composer textarea {
+  box-sizing: border-box;
+  flex: 1;
+  min-height: 36px;
+  max-height: 120px;
+  resize: none;
+  border: none;
+  background: transparent;
+  color: var(--cs-fg);
+  padding: 6px 0;
+  font: 400 13.5px/1.45 'Be Vietnam Pro', sans-serif;
+  outline: none;
+}
+
+.support-chat__composer textarea::placeholder {
+  color: #77736a;
+}
+
+.support-chat__send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 9px;
+  border: 1px solid var(--cs-gold-bright);
+  background: linear-gradient(135deg, #d8bd83, #b79455);
+  color: #14130f;
+  font: 600 13px 'Be Vietnam Pro', sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: filter 0.16s ease, transform 0.12s ease, opacity 0.16s ease;
+}
+
+.support-chat__send:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.support-chat__send:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.support-chat__send:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+/* ── New Request Form View ── */
+.support-chat__intro {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cs-intro-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.cs-intro-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(201, 171, 116, 0.16);
+  border: 1px solid rgba(201, 171, 116, 0.36);
+  color: var(--cs-gold-bright);
+}
+
+.support-chat__intro strong {
+  color: var(--cs-gold-bright);
+  font-size: 13.5px;
+}
+
+.support-chat__intro p {
+  margin: 0;
+  color: #d6cec0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.cs-topics {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--cs-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.cs-topics li::marker {
+  color: var(--cs-gold);
+}
+
+.customer-support__context {
+  border: 1px solid var(--cs-line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: rgba(201, 171, 116, 0.05);
+  color: #dfd3b5;
+  font-size: 12.5px;
+}
+
+.customer-support__context summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--cs-gold-bright);
+}
+
+.customer-support__context p {
+  margin: 10px 0 0;
+  color: var(--cs-muted);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.customer-support__form {
+  box-sizing: border-box;
+  border: 1px solid var(--cs-line);
+  border-radius: 16px;
+  background: linear-gradient(160deg, rgba(22, 24, 23, 0.98), rgba(13, 14, 14, 0.99));
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.42);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cs-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.customer-support__form label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: #ded6c7;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.customer-support__form input,
+.customer-support__form select,
+.customer-support__form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid rgba(201, 171, 116, 0.22);
+  border-radius: 10px;
+  background: #0c0d0d;
+  color: var(--cs-fg);
+  padding: 10px 12px;
+  font: 400 13.5px/1.45 'Be Vietnam Pro', sans-serif;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.customer-support__form input::placeholder,
+.customer-support__form textarea::placeholder {
+  color: #6d6961;
+}
+
+.customer-support__form textarea {
+  resize: vertical;
+  min-height: 112px;
+}
+
+.customer-support__form input:focus,
+.customer-support__form select:focus,
+.customer-support__form textarea:focus {
+  outline: none;
+  border-color: var(--cs-gold);
+  box-shadow: 0 0 0 3px rgba(201, 171, 116, 0.15);
+}
+
+.cs-form-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.28);
+  color: #fca5a5;
+  font-size: 12.5px;
+}
+
+.cs-submit-btn {
+  height: 44px;
+  border: 1px solid var(--cs-gold-bright);
+  border-radius: 10px;
+  background: linear-gradient(135deg, #d8bd83, #b79455);
+  color: #14130f;
+  font: 600 13.5px 'Be Vietnam Pro', sans-serif;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: filter 0.16s ease, transform 0.12s ease;
+}
+
+.cs-submit-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.cs-submit-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.customer-support .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── Responsive ── */
+@media (max-width: 860px) {
+  .cs-layout--chat,
+  .cs-layout--intake {
+    grid-template-columns: 1fr;
+  }
+
+  .cs-layout--chat .support-chat {
+    order: -1;
+    height: clamp(440px, 66vh, 600px);
+  }
+}
+
+@media (max-width: 600px) {
+  .cs-topbar__inner {
+    padding: 11px 14px;
+    grid-template-columns: auto 1fr auto;
+  }
+
+  .cs-topbar__link {
+    display: none;
+  }
+
+  .cs-back span {
+    display: none;
+  }
+
+  .customer-support {
+    padding: 18px 12px 32px;
+  }
+
+  .cs-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .customer-support__form {
+    padding: 18px;
+  }
+
+  .support-chat__messages {
+    padding: 14px 12px;
+  }
+
+  .support-chat__message {
+    max-width: 88%;
+  }
+
+  .support-chat__ref-chip {
+    display: none;
+  }
+}

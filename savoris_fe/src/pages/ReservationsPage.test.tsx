@@ -1,0 +1,76 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { get, put } from '../api/client'
+import type { ReservationView } from '../api/admin-types'
+import { ReservationsPage, actionsFor } from './ReservationsPage'
+
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+const { auth } = vi.hoisted(() => ({ auth: { chainWide: false } }))
+
+vi.mock('../api/client', () => ({
+  ApiError: class ApiError extends Error {}, get: vi.fn(), post: vi.fn(), put: vi.fn(),
+  subscribeEvents: () => () => undefined,
+}))
+vi.mock('../auth', () => ({
+  useAuth: () => ({
+    session: { staff: { id: 5, branchId: auth.chainWide ? undefined : 2 } },
+    branches: [{ id: 2, code: 'CN02', name: 'Long Biên' }],
+    chainWide: auth.chainWide,
+    can: (p: string) => ['RESERVATION_MANAGE', 'TABLE_ASSIGN', 'RESERVATION_VIEW'].includes(p),
+  }),
+}))
+
+const booking = (over: Partial<ReservationView>): ReservationView => ({
+  id: 1, branchId: 2, customerName: 'Chị Lan', customerPhone: '0900000001', numberOfGuests: 4,
+  reservationDate: `${today}T19:00:00`, endsAt: `${today}T21:00:00`, status: 'PENDING', ...over,
+})
+
+describe('ReservationsPage', () => {
+  afterEach(cleanup)
+  beforeEach(() => {
+    vi.clearAllMocks()
+    auth.chainWide = false
+    vi.mocked(put).mockResolvedValue({} as never)
+  })
+
+  it('offers only the steps the booking can take now', () => {
+    const now = Date.parse(`${today}T18:00:00`)
+    expect(actionsFor(booking({ status: 'PENDING' }), today, now)).toMatchObject({ confirm: true, reject: true, noShow: false, seat: true })
+    expect(actionsFor(booking({ status: 'CONFIRMED', reservationDate: '2099-01-01T19:00:00' }), today, now))
+      .toMatchObject({ confirm: false, checkIn: false, seat: false, cancel: true, noShow: false })
+    expect(actionsFor(booking({ status: 'CONFIRMED' }), today, Date.parse(`${today}T19:30:00`))).toMatchObject({ noShow: true })
+    expect(actionsFor(booking({ status: 'SEATED' }), today, now)).toMatchObject({ cancel: false, seat: false, table: false })
+  })
+
+  it('works for the whole chain too (owner), not only for a branch account', async () => {
+    auth.chainWide = true
+    vi.mocked(get).mockResolvedValue([] as never)
+    render(<ReservationsPage />)
+    await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/reservations\?date=/)))
+    expect(screen.queryByText('Tài khoản chưa được gán chi nhánh.')).not.toBeInTheDocument()
+  })
+
+  it('asks for a reason before rejecting and seats at a free table that fits the party', async () => {
+    vi.mocked(get).mockImplementation(async (path: string) => {
+      if (path.startsWith('/reservations/branch/2')) return [booking({})] as never
+      if (path === '/branches/2/tables') return [
+        { id: 10, name: 'B1', capacity: 2, status: 'AVAILABLE' },
+        { id: 11, name: 'B2', capacity: 6, status: 'AVAILABLE' },
+        { id: 12, name: 'B3', capacity: 6, status: 'OCCUPIED', activeSessionId: 9 },
+      ] as never
+      return [] as never
+    })
+    render(<ReservationsPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Từ chối' }))
+    fireEvent.change(screen.getByLabelText(/Lý do/), { target: { value: 'Hết bàn ngoài sân' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Từ chối đặt bàn' }))
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/reservations/1/reject', { reason: 'Hết bàn ngoài sân' }))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Xếp bàn' }))
+    const options = Array.from((screen.getByLabelText('Bàn') as HTMLSelectElement).options).map((o) => o.textContent)
+    expect(options).toEqual(['Chọn bàn trống', 'B2 · 6 chỗ'])
+    fireEvent.change(screen.getByLabelText('Bàn'), { target: { value: '11' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Xếp vào bàn' }))
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/reservations/1/seat', { tableId: 11 }))
+  })
+})

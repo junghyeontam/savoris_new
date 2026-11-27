@@ -1,0 +1,120 @@
+# Savoris configuration.
+# Database credentials and signing keys are always supplied by the runtime environment.
+# For local development, start-local.ps1 (repository root) supplies them without writing secrets into this repository.
+# On a real server set environment variables, e.g.
+#   DB_URL, DB_USERNAME, DB_PASSWORD, BOOTSTRAP_PASSWORD, CORS_ALLOWED_ORIGINS,
+#   JWT_PRIVATE_KEY_PATH=file:/secure/private_key.pem, JWT_PUBLIC_KEY_PATH=file:/secure/public_key.pem,
+#   LOG_LEVEL_APP=INFO, LOG_LEVEL_SECURITY=WARN
+spring:
+  application:
+    name: Savoris
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/savoris}
+    username: ${DB_USERNAME:savoris}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    # Release the DB connection as soon as the service is done, not after the JSON is written (measured: ~3x throughput at peak)
+    open-in-view: false
+    hibernate:
+      # Schema is owned by Flyway (src/main/resources/db/migration); Hibernate only checks it matches the entities
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: ${SQL_FORMAT:true}
+        use_sql_comments: ${SQL_FORMAT:true}
+    show-sql: false
+  flyway:
+    enabled: true
+  servlet:
+    multipart:
+      # The owner uploads the bank QR image; the service itself limits it to 2 MB
+      max-file-size: 5MB
+      max-request-size: 5MB
+  jackson:
+    default-property-inclusion: non_null
+    datatype:
+      datetime:
+        write-dates-as-timestamps: false
+
+server:
+  port: ${PORT:8080}
+  servlet:
+    context-path: /api/v1
+
+jwt:
+  # Never package signing keys inside the application jar. Use file:/path resources supplied by the environment.
+  private-key-path: ${JWT_PRIVATE_KEY_PATH}
+  public-key-path: ${JWT_PUBLIC_KEY_PATH}
+  access-token-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION:3600}
+  refresh-token-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION:604800}
+
+savoris:
+  cors:
+    # Front-end origins allowed to call the API, comma separated (wildcards allowed)
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000}
+  # Empty database: create branches CN01-CN04 and one account per role
+  # (admin, quanly, phucvu, daubep, kho) with this password. Change the password after the first login.
+  bootstrap:
+    enabled: ${BOOTSTRAP_ENABLED:false}
+    password: ${BOOTSTRAP_PASSWORD:}
+  # VAT used until the owner sets one via PUT /settings/vat (8% = reduced rate for restaurants until end of 2026)
+  vat-percent: 8
+  loyalty:
+    # 1 point per this many VND paid on a completed order
+    earn-per: 10000
+    # VND one point is worth when spent
+    point-value: 1000
+  takeaway:
+    # Web takeaway not paid within this many minutes is cancelled (unless the guest said they transferred)
+    payment-timeout-minutes: ${TAKEAWAY_PAYMENT_TIMEOUT_MINUTES:30}
+  cloudinary:
+    # cloudinary://API_KEY:API_SECRET@CLOUD_NAME (Cloudinary dashboard > API Keys). Empty = no photo upload;
+    # the bank QR is then kept in the database
+    url: ${CLOUDINARY_URL:}
+  sepay:
+    # API key set on the SePay webhook (Authorization: Apikey <key>). Empty = webhook off, the cashier confirms transfers
+    api-key: ${SEPAY_API_KEY:}
+  reservation:
+    # Opening windows of a branch that has not set its own hours yet (Chi nhÃ¡nh > Giá» má»Ÿ cá»­a), every day
+    default-hours: "11:00-14:00,17:00-22:00"
+  kitchen:
+    # Max dish portions waiting/cooking per branch before takeaway & delivery are paused.
+    # Override per branch with branches.kitchen_capacity (PUT /branches/{id}).
+    default-capacity: 40
+  approval:
+    # Manual discount (percent of the bill) a cashier may give alone; above it the branch manager approves.
+    # Override per branch with branches.discount_approval_percent (Chi nhÃ¡nh > Cáº¥u hÃ¬nh).
+    manual-discount-max-percent: 10
+  alerts:
+    # "Cáº§n chÃº Ã½" on the owner's overview. Ratios are over the last `window-days` days.
+    window-days: 7
+    # Kitchen overloaded and the oldest waiting dish older than this
+    kitchen-overload-minutes: 15
+    # Branch open for this long without a till opened or any order
+    not-opened-grace-minutes: 30
+    # Dish void requests per 100 orders
+    void-rate-percent: 10
+    # Discount approval requests per 100 paid bills
+    discount-rate-percent: 15
+    # Refunds per 100 paid bills
+    refund-rate-percent: 5
+    # Ratios are only judged once a branch has this many orders in the window
+    min-orders: 10
+    # One person asking for this many voids / discounts / refunds in the window
+    staff-requests: 6
+    # Revenue so far today vs the same weekday last week, same time of day
+    revenue-drop-percent: 30
+    # ...only when last week had at least this much by now (VND)
+    revenue-drop-min: 500000
+    # A branch manager not signed in for this many days
+    manager-inactive-days: 3
+
+logging:
+  level:
+    root: INFO
+    com.savoris: ${LOG_LEVEL_APP:DEBUG}
+    org.springframework.security: ${LOG_LEVEL_SECURITY:INFO}
+  pattern:
+    console: "%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"

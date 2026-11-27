@@ -1,0 +1,185 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { get, patch, post, put } from '../api/client'
+import { MENU, canFrom, type Permission } from '../lib/access'
+import { SettingsAdminPage } from './SettingsAdminPage'
+import { ReviewsAdminPage } from './ReviewsAdminPage'
+import { AuditLogPage } from './AuditLogPage'
+import { CustomersAdminPage } from './CustomersAdminPage'
+import { PromotionsAdminPage } from './PromotionsAdminPage'
+
+vi.mock('../api/client', () => ({
+  ApiError: class ApiError extends Error {},
+  get: vi.fn(),
+  post: vi.fn(),
+  put: vi.fn(),
+  patch: vi.fn(),
+  del: vi.fn(),
+}))
+vi.mock('../components/Toast', () => ({ useToast: () => vi.fn() }))
+vi.mock('../components/ui/Dialog', () => ({ promptDialog: vi.fn(async () => 'Vi phạm nội dung') }))
+vi.mock('../auth', () => ({
+  useAuth: () => ({
+    branchId: 1,
+    branches: [{ id: 1, code: 'CN01', name: 'Hoàn Kiếm' }],
+    can: () => true,
+  }),
+}))
+
+const OWNER_PERMS: Permission[] = [
+  'CHAIN_SCOPE', 'DASHBOARD_VIEW', 'REPORT_VIEW', 'REPORT_EXPORT',
+  'RESERVATION_VIEW', 'FLOOR_VIEW', 'ORDER_VIEW', 'TAKEAWAY_VIEW', 'APPROVAL_VIEW', 'KITCHEN_VIEW',
+  'MENU_VIEW', 'MENU_MANAGE', 'PRICE_VIEW', 'PAYMENT_VIEW', 'PAYMENT_SETTINGS',
+  'BRANCH_MANAGE', 'BRANCH_SETTINGS', 'STAFF_VIEW', 'STAFF_MANAGE', 'AUDIT_VIEW',
+]
+
+const MANAGER_PERMS: Permission[] = [
+  'DASHBOARD_VIEW', 'REPORT_VIEW', 'REPORT_EXPORT',
+  'RESERVATION_VIEW', 'RESERVATION_MANAGE',
+  'FLOOR_VIEW', 'FLOOR_MANAGE', 'FLOOR_LAYOUT', 'TABLE_ASSIGN',
+  'ORDER_VIEW', 'TAKEAWAY_VIEW', 'TAKEAWAY_MANAGE', 'APPROVAL_VIEW', 'APPROVAL_DECIDE', 'KITCHEN_VIEW',
+  'MENU_VIEW', 'MENU_AVAILABILITY', 'PRICE_VIEW', 'PAYMENT_VIEW',
+  'STAFF_VIEW', 'STAFF_MANAGE', 'SHIFT_MANAGE', 'AUDIT_VIEW',
+  'CUSTOMER_MANAGE', 'SUPPORT_HANDLE', 'STOCK_MANAGE', 'BRANCH_SETTINGS',
+]
+
+const HOST_PERMS: Permission[] = [
+  'RESERVATION_VIEW', 'RESERVATION_MANAGE', 'FLOOR_VIEW', 'FLOOR_MANAGE',
+  'TABLE_ASSIGN', 'CUSTOMER_MANAGE', 'SUPPORT_HANDLE', 'MENU_VIEW',
+  'TAKEAWAY_VIEW', 'TAKEAWAY_MANAGE',
+]
+
+const CASHIER_PERMS: Permission[] = [
+  'FLOOR_VIEW', 'ORDER_VIEW', 'TAKEAWAY_VIEW', 'TAKEAWAY_MANAGE', 'MENU_VIEW', 'PRICE_VIEW',
+  'PAYMENT_VIEW', 'PAYMENT_TAKE', 'DISCOUNT_APPLY', 'REFUND_REQUEST',
+  'CASH_SESSION', 'CUSTOMER_MANAGE', 'SUPPORT_HANDLE',
+]
+
+const KITCHEN_PERMS: Permission[] = ['KITCHEN_VIEW', 'KITCHEN_WORK', 'MENU_VIEW', 'MENU_AVAILABILITY']
+const ACCOUNTANT_PERMS: Permission[] = ['CHAIN_SCOPE', 'REPORT_VIEW', 'REPORT_EXPORT', 'PAYMENT_VIEW', 'PRICE_VIEW', 'MENU_VIEW']
+
+function routesFor(perms: Permission[]) {
+  const can = canFrom(perms)
+  return MENU.filter((m) => m.show(can)).map((m) => m.to)
+}
+
+describe('Admin role sidebar matrix & new management pages', () => {
+  afterEach(cleanup)
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(put).mockResolvedValue({ percent: 5 } as never)
+    vi.mocked(patch).mockResolvedValue({} as never)
+  })
+
+  it('shows exact permission-matched menu entries for every role', () => {
+    expect(routesFor(OWNER_PERMS)).toEqual([
+      '/admin/overview', '/admin/orders', '/admin/reservations', '/admin/reports', '/admin/menu',
+      '/admin/promotions', '/admin/reviews', '/admin/branch-schedule',
+      '/admin/branches', '/admin/staff', '/admin/audit', '/admin/settings',
+    ])
+
+    expect(routesFor(MANAGER_PERMS)).toEqual([
+      '/admin/overview', '/admin/orders', '/admin/reservations', '/admin/floor', '/admin/kitchen',
+      '/admin/billing', '/admin/stock', '/admin/shifts', '/admin/my-shifts',
+      '/admin/support', '/admin/reports', '/admin/menu', '/admin/customers',
+      '/admin/branch-schedule', '/admin/staff', '/admin/audit',
+    ])
+
+    expect(routesFor(HOST_PERMS)).toEqual([
+      '/admin/orders', '/admin/reservations', '/admin/floor', '/admin/my-shifts', '/admin/support', '/admin/customers',
+    ])
+
+    expect(routesFor(CASHIER_PERMS)).toEqual([
+      '/admin/orders', '/admin/floor', '/admin/billing', '/admin/my-shifts', '/admin/support', '/admin/customers',
+    ])
+
+    expect(routesFor(KITCHEN_PERMS)).toEqual(['/admin/kitchen', '/admin/my-shifts'])
+    expect(routesFor(ACCOUNTANT_PERMS)).toEqual(['/admin/billing', '/admin/reports'])
+  })
+
+  it('SettingsAdminPage loads and saves Service Charge (V32) and VAT', async () => {
+    vi.mocked(get).mockImplementation(async (path: string) => {
+      if (path === '/settings/vat') return { percent: 8 } as never
+      if (path === '/settings/service-charge') return { percent: 5 } as never
+      return { bank: 'MBBank', accountNumber: '0123456', accountName: 'SAVORIS', autoConfirm: false, webhookPath: '/api/v1/public/sepay/webhook' } as never
+    })
+    render(<SettingsAdminPage />)
+    const scInput = await screen.findByLabelText(/Phí dịch vụ/)
+    expect((scInput as HTMLInputElement).value).toBe('5')
+    fireEvent.change(scInput, { target: { value: '7' } })
+    fireEvent.click(screen.getByRole('button', { name: /Lưu phí dịch vụ/ }))
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/settings/service-charge', { percent: 7 }))
+  })
+
+  it('ReviewsAdminPage displays reviews and moderates visibility via PATCH /reviews/{id}/visibility', async () => {
+    vi.mocked(get).mockResolvedValue([{
+      id: 9, menuItemId: 1, dishName: 'Phở bò', customerId: 2, customerName: 'Minh Anh',
+      rating: 5, comment: 'Ngon xuất sắc', verifiedPurchase: true, hidden: false,
+      createdAt: '2026-11-25T10:00:00', updatedAt: '2026-11-25T10:00:00',
+    }] as never)
+    render(<ReviewsAdminPage />)
+    expect(await screen.findByText('Phở bò')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Ẩn$/ }))
+    await waitFor(() => expect(patch).toHaveBeenCalledWith('/reviews/9/visibility', { hidden: true, note: 'Vi phạm nội dung' }))
+  })
+
+  it('AuditLogPage and CustomersAdminPage render real API payloads', async () => {
+    vi.mocked(get).mockImplementation(async (path: string) => {
+      if (path.startsWith('/audit-logs')) {
+        return [{
+          id: 1, staffName: 'Chủ chuỗi', actorRole: 'OWNER', action: 'SETTING_CHANGED',
+          entityType: 'SETTING', entityId: 0, note: 'SC 5%', requestId: 'req-1234567890',
+          createdAt: '2026-11-25T10:00:00',
+        }] as never
+      }
+      if (path.startsWith('/customers/search')) {
+        return [{
+          id: 3, fullName: 'Lan Hương', phone: '0909123456', tier: 'GOLD',
+          earnMultiplier: 1.25, points: 540, totalSpent: 18000000, spendToNextTier: 12000000,
+        }] as never
+      }
+      return [] as never
+    })
+
+    const { unmount } = render(<AuditLogPage />)
+    expect(await screen.findByText('SETTING_CHANGED')).toBeInTheDocument()
+    unmount()
+
+    render(<CustomersAdminPage />)
+    expect(await screen.findByText('Lan Hương')).toBeInTheDocument()
+    expect(screen.getByText('Vàng')).toBeInTheDocument()
+  })
+
+  it('PromotionsAdminPage renders standalone and creates a promotion with required startAt and endAt', async () => {
+    vi.mocked(get).mockResolvedValue([{
+      id: 5, code: 'SAVORIS10', name: 'Giảm 10%', discountType: 'PERCENT', discountValue: 10, maxDiscount: 50000, minOrderAmount: 100000,
+      startAt: '2026-11-01T00:00:00', endAt: '2026-12-31T23:59:00', isActive: true,
+    }] as never)
+    vi.mocked(post).mockResolvedValue({ id: 6, code: 'TAKE20' } as never)
+    render(<PromotionsAdminPage />)
+    expect(await screen.findByText('SAVORIS10')).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: /Món & Danh mục/ })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Thêm mã mới/ }))
+    fireEvent.change(screen.getByLabelText('Mã khuyến mãi'), { target: { value: 'take20' } })
+    fireEvent.change(screen.getByLabelText('Tên / Mô tả'), { target: { value: 'Giảm 20% mang về' } })
+    fireEvent.change(screen.getByLabelText('Mức giảm (%)'), { target: { value: '20' } })
+    fireEvent.change(screen.getByLabelText('Thời gian bắt đầu'), { target: { value: '2026-11-26T08:00' } })
+    fireEvent.change(screen.getByLabelText('Thời gian kết thúc'), { target: { value: '2026-12-26T23:59' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu mã' }))
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        '/promotions',
+        expect.objectContaining({
+          code: 'TAKE20',
+          name: 'Giảm 20% mang về',
+          discountType: 'PERCENT',
+          discountValue: 20,
+          startAt: '2026-11-26T08:00:00',
+          endAt: '2026-12-26T23:59:00',
+        }),
+      ),
+    )
+  })
+})
