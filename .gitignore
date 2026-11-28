@@ -57,3 +57,12 @@ report-work/Backups/
 report-work/qa-run/
 database/.work/
 database/seed/*.tmp
+
+# ---- Reports, test-case spreadsheets, slides: not part of the project code ----
+report-work/
+presentation/
+*.xlsx
+*.xls
+*.pptx
+*.ppt
+*.docx
