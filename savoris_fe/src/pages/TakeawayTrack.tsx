@@ -55,8 +55,9 @@ export function TakeawayTrack() {
   const liveItems = (order.data?.items ?? []).filter((i) => i.status !== 'CANCELLED')
   const ready =
     order.data?.status === 'OPEN' &&
-    (order.data?.takeawayStage === 'READY_FOR_PICKUP' ||
-      (liveItems.length > 0 && liveItems.every((i) => i.status === 'READY' || i.status === 'SERVED')))
+    (order.data?.takeawayStage
+      ? order.data.takeawayStage === 'READY_FOR_PICKUP'
+      : liveItems.length > 0 && liveItems.every((i) => i.status === 'READY' || i.status === 'SERVED'))
   const wasReady = useRef<boolean | null>(null)
   useEffect(() => unlockSound(), [])
   useEffect(() => {

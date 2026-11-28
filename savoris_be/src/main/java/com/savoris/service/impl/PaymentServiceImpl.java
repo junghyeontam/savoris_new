@@ -145,8 +145,10 @@ public class PaymentServiceImpl implements PaymentService {
         PaymentEntity saved = paymentRepository.save(payment);
 
         if (order.getStatus() == OrderStatus.AWAITING_PAYMENT) {
-            sendToKitchen(order);
+            sendToKitchen(order, staffId);
         }
+        auditLogger.log(staffId, order.getBranchId(), "PAYMENT_RECEIVED", "PAYMENT", saved.getId(), null,
+            auditLogger.json(Map.of("order", order.getCode(), "method", method.name(), "amount", total)));
         log.info("Order {} paid by {}: total {}", order.getCode(), method, total);
         return PaymentResponse.from(saved);
     }
@@ -219,7 +221,7 @@ public class PaymentServiceImpl implements PaymentService {
         List<com.savoris.entity.PaymentTenderEntity> savedTenders = paymentTenderRepository.saveAll(entities);
 
         if (order.getStatus() == OrderStatus.AWAITING_PAYMENT) {
-            sendToKitchen(order);
+            sendToKitchen(order, staffId);
         }
         auditLogger.log(staffId, order.getBranchId(), "PAYMENT_SPLIT_TENDER", "PAYMENT", saved.getId(), null,
             auditLogger.json(Map.of("order", order.getCode(), "total", total, "tenders", savedTenders.size())));
@@ -269,18 +271,23 @@ public class PaymentServiceImpl implements PaymentService {
             payment.setStatus(PaymentStatus.PAID);
             payment.setReferenceCode(reference);
             paymentRepository.save(payment);
-            sendToKitchen(order);
+            sendToKitchen(order, null);
+            auditLogger.log(null, order.getBranchId(), "PAYMENT_CONFIRMED_SEPAY", "PAYMENT", payment.getId(), null,
+                auditLogger.json(Map.of("order", code, "amount", order.getTotalAmount(), "reference", reference != null ? reference : "")));
             log.info("Order {} paid by bank transfer {} ({}), confirmed by SePay", code, reference, amount);
             return code;
         }
         return null;
     }
 
-    private void sendToKitchen(OrderEntity order) {
+    private void sendToKitchen(OrderEntity order, Integer staffId) {
         order.setStatus(OrderStatus.OPEN);
         if (order.getType() == com.savoris.constant.OrderType.TAKEAWAY
             && (order.getTakeawayStage() == null || order.getTakeawayStage() == com.savoris.constant.TakeawayStage.PENDING)) {
             order.setTakeawayStage(com.savoris.constant.TakeawayStage.CONFIRMED);
+            if (staffId != null && order.getConfirmedBy() == null) {
+                order.setConfirmedBy(staffId);
+            }
             if (order.getConfirmedAt() == null) {
                 order.setConfirmedAt(LocalDateTime.now());
             }

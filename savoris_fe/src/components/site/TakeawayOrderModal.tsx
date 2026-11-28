@@ -254,7 +254,14 @@ export function TakeawayOrderModal({
               <p className="svt-dish-sub">
                 {[dish.categoryName, liveDish?.unit ?? dish.unit].filter(Boolean).join(' · ') || 'Món ăn Savoris'}
               </p>
-              <div className="svt-dish-price">{money(effectivePrice)}</div>
+              <div className="svt-dish-price">
+                {money(effectivePrice)}
+                {liveDish?.price != null && Number(liveDish.price) !== dish.price && (
+                  <small style={{ marginLeft: 8, fontSize: 12, fontWeight: 400, color: '#a6a198' }}>
+                    (Giá tại {selectedBranch?.code})
+                  </small>
+                )}
+              </div>
             </div>
           </div>
 
@@ -354,7 +361,7 @@ export function TakeawayOrderModal({
             disabled={!availability.ok}
             onClick={handleAddToCart}
           >
-            <ShoppingBag size={16} /> Thêm vào giỏ hàng
+            <ShoppingBag size={16} /> {branchSwitching ? 'Chuyển chi nhánh & thêm vào giỏ' : 'Thêm vào giỏ hàng'}
           </button>
 
           <div className="svt-btn-row">

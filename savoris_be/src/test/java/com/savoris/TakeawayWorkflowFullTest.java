@@ -1,18 +1,33 @@
 package com.savoris;
 
 import com.jayway.jsonpath.JsonPath;
+import com.savoris.constant.DiscountType;
 import com.savoris.constant.StaffRole;
 import com.savoris.entity.BranchEntity;
+import com.savoris.entity.BranchInventoryEntity;
+import com.savoris.entity.CustomerEntity;
+import com.savoris.entity.IngredientEntity;
 import com.savoris.entity.MenuItemEntity;
 import com.savoris.entity.OrderEntity;
+import com.savoris.entity.PromotionEntity;
+import com.savoris.entity.RecipeEntity;
 import com.savoris.entity.StaffEntity;
+import com.savoris.repository.BranchInventoryRepository;
+import com.savoris.repository.CustomerRepository;
+import com.savoris.repository.IngredientRepository;
 import com.savoris.repository.OrderRepository;
+import com.savoris.repository.PromotionRepository;
+import com.savoris.repository.RecipeRepository;
+import com.savoris.service.OrderService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -32,8 +47,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 class TakeawayWorkflowFullTest extends IntegrationTestSupport {
 
-    @Autowired
-    private OrderRepository orderRepository;
+    @Autowired private OrderRepository orderRepository;
+    @Autowired private OrderService orderService;
+    @Autowired private PromotionRepository promotionRepository;
+    @Autowired private CustomerRepository customerRepository;
+    @Autowired private IngredientRepository ingredientRepository;
+    @Autowired private BranchInventoryRepository branchInventoryRepository;
+    @Autowired private RecipeRepository recipeRepository;
+    @Autowired private JdbcTemplate jdbcTemplate;
 
     private BranchEntity branchA;
     private BranchEntity branchB;
@@ -222,11 +243,17 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
 
         mockMvc.perform(put("/orders/" + orderId + "/takeaway/pack").with(as(waiterA)))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.takeawayStage").value("PACKING"));
+            .andExpect(jsonPath("$.takeawayStage").value("PACKING"))
+            .andExpect(jsonPath("$.confirmedByName").value(hostA.getFullName()))
+            .andExpect(jsonPath("$.packedByName").value(waiterA.getFullName()));
 
         mockMvc.perform(put("/orders/" + orderId + "/takeaway/ready").with(as(waiterA)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.takeawayStage").value("READY_FOR_PICKUP"));
+
+        // Cannot regress from READY_FOR_PICKUP back to PACKING
+        mockMvc.perform(put("/orders/" + orderId + "/takeaway/pack").with(as(waiterA)))
+            .andExpect(status().isConflict());
 
         // Customer sees READY_FOR_PICKUP on tracking endpoint
         mockMvc.perform(get("/public/takeaway-orders/" + publicToken))
@@ -313,5 +340,109 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("CANCELLED"))
             .andExpect(jsonPath("$.takeawayStage").value("REJECTED"));
+    }
+
+    @Test
+    void scheduledPickupHours_cookingCancelGuard_singleStockDeduction_andExpiryReleasesVoucherAndPoints() throws Exception {
+        // 1. Scheduled pickup outside opening hours (03:00 AM tomorrow) is rejected with 400
+        String badPickup = LocalDate.now().plusDays(1).atTime(3, 0).toString();
+        mockMvc.perform(post("/public/takeaway-orders")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"branchId\":" + branchA.getId() + ",\"guestName\":\"Khách Sáng Sớm\",\"guestPhone\":\"0911223399\","
+                    + "\"payMethod\":\"CASH\",\"pickupAt\":\"" + badPickup + "\","
+                    + "\"items\":[{\"menuItemId\":" + bunDau.getId() + ",\"quantity\":1}]}"))
+            .andExpect(status().isBadRequest());
+
+        // 2. Link a recipe ingredient (200g per portion) to bunDau and stock 1000g at branchA
+        IngredientEntity ing = new IngredientEntity();
+        ing.setCode("ING" + unique());
+        ing.setName("Đậu mơ " + unique());
+        ing.setUnit("g");
+        ing.setMinStock(BigDecimal.TEN);
+        ing = ingredientRepository.save(ing);
+        RecipeEntity rec = new RecipeEntity();
+        rec.setMenuItemId(bunDau.getId());
+        rec.setIngredientId(ing.getId());
+        rec.setQuantity(BigDecimal.valueOf(200));
+        recipeRepository.save(rec);
+        BranchInventoryEntity inv = new BranchInventoryEntity();
+        inv.setBranchId(branchA.getId());
+        inv.setIngredientId(ing.getId());
+        inv.setQuantity(BigDecimal.valueOf(1000));
+        branchInventoryRepository.save(inv);
+
+        // Place & confirm a 2-portion takeaway -> start cooking deducts 400g ONCE (1000 -> 600)
+        String cookBody = mockMvc.perform(post("/public/takeaway-orders")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"branchId\":" + branchA.getId() + ",\"guestName\":\"Khách Kho\",\"guestPhone\":\"0911223388\","
+                    + "\"payMethod\":\"CASH\",\"items\":[{\"menuItemId\":" + bunDau.getId() + ",\"quantity\":2}]}"))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        int cookOrderId = JsonPath.read(cookBody, "$.orderId");
+        int cookTotal = ((Number) JsonPath.read(cookBody, "$.totalAmount")).intValue();
+
+        String confBody = mockMvc.perform(put("/orders/" + cookOrderId + "/takeaway/confirm").with(as(hostA)))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        int cookItemId = JsonPath.read(confBody, "$.items[0].id");
+
+        mockMvc.perform(put("/kitchen/items/" + cookItemId + "/start").with(as(kitchenA)))
+            .andExpect(status().isOk());
+
+        // Direct cancellation while COOKING must be blocked (409 APPROVAL_REQUIRED), even for cashier
+        mockMvc.perform(put("/orders/" + cookOrderId + "/cancel").with(as(cashierA)))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("APPROVAL_REQUIRED"));
+
+        // Finish ready -> pack -> readyForPickup -> pay -> handover: stock must STILL be 600g (never deducted twice)
+        mockMvc.perform(put("/kitchen/items/" + cookItemId + "/ready").with(as(kitchenA))).andExpect(status().isOk());
+        mockMvc.perform(put("/orders/" + cookOrderId + "/takeaway/pack").with(as(waiterA))).andExpect(status().isOk());
+        mockMvc.perform(put("/orders/" + cookOrderId + "/takeaway/ready").with(as(waiterA))).andExpect(status().isOk());
+        pay(cashierA, cookOrderId, cookTotal).andExpect(status().isCreated());
+        mockMvc.perform(put("/orders/" + cookOrderId + "/takeaway/handover").with(as(cashierA))).andExpect(status().isOk());
+
+        BigDecimal remaining = branchInventoryRepository.findByBranchIdAndIngredientId(branchA.getId(), ing.getId())
+            .orElseThrow().getQuantity();
+        assertThat(remaining).isEqualByComparingTo(BigDecimal.valueOf(600));
+
+        // 3. Unpaid web takeaway expiry releases promotion usage AND refunds spent loyalty points
+        String promoCode = "TWEXP" + unique();
+        PromotionEntity promo = new PromotionEntity();
+        promo.setCode(promoCode);
+        promo.setName("Giảm 10k");
+        promo.setDiscountType(DiscountType.FIXED_AMOUNT);
+        promo.setDiscountValue(BigDecimal.valueOf(10000));
+        promo.setMinOrderAmount(BigDecimal.ZERO);
+        promo.setUsageLimit(5);
+        promo.setUsedCount(0);
+        promo.setStartAt(LocalDateTime.now().minusHours(1));
+        promo.setEndAt(LocalDateTime.now().plusDays(1));
+        promo.setIsActive(true);
+        promo = promotionRepository.save(promo);
+
+        String expPhone = "09" + String.format("%08d", unique());
+        String expToken = JsonPath.read(mockMvc.perform(post("/customer/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"phone\":\"" + expPhone + "\",\"fullName\":\"Khách Hết Hạn\",\"password\":\"Secret123!\"}"))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.accessToken");
+        CustomerEntity expCustomer = customerRepository.findByPhone(expPhone).orElseThrow();
+        expCustomer.setPoints(50);
+        customerRepository.save(expCustomer);
+
+        String expOrder = mockMvc.perform(post("/public/takeaway-orders")
+                .header("Authorization", "Bearer " + expToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"branchId\":" + branchA.getId() + ",\"guestName\":\"Khách Hết Hạn\",\"guestPhone\":\"" + expPhone
+                    + "\",\"payMethod\":\"CASH\",\"promotionCode\":\"" + promoCode + "\",\"pointsToUse\":20,"
+                    + "\"items\":[{\"menuItemId\":" + bunDau.getId() + ",\"quantity\":1}]}"))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        int expOrderId = JsonPath.read(expOrder, "$.orderId");
+
+        assertThat(promotionRepository.findById(promo.getId()).orElseThrow().getUsedCount()).isEqualTo(1);
+        assertThat(customerRepository.findById(expCustomer.getId()).orElseThrow().getPoints()).isEqualTo(30);
+
+        jdbcTemplate.update("update orders set opened_at = now() - interval '35 minutes' where id = ?", expOrderId);
+        orderService.cancelExpiredWebTakeaways(30);
+
+        assertThat(promotionRepository.findById(promo.getId()).orElseThrow().getUsedCount()).isZero();
+        assertThat(customerRepository.findById(expCustomer.getId()).orElseThrow().getPoints()).isEqualTo(50);
     }
 }

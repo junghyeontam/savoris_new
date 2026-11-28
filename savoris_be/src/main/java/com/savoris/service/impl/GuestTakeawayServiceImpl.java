@@ -145,7 +145,6 @@ public class GuestTakeawayServiceImpl implements GuestTakeawayService {
             LocalTime t = pickupAt.toLocalTime();
             boolean inside = todayWindows.stream().anyMatch(w -> !t.isBefore(w.open()) && !t.isAfter(w.close()));
             if (!inside) {
-                // Find the next opening window today if available
                 LocalTime nextOpen = todayWindows.stream()
                     .map(BranchScheduleService.Window::open)
                     .filter(open -> open.isAfter(now.toLocalTime()))
@@ -155,17 +154,40 @@ public class GuestTakeawayServiceImpl implements GuestTakeawayService {
                     message = "Ngoài khung giờ mở cửa hiện tại · nhận sớm nhất vào ca kế tiếp ("
                         + BranchScheduleService.describe(todayWindows) + ").";
                 } else {
-                    LocalDate tomorrow = now.toLocalDate().plusDays(1);
-                    List<BranchScheduleService.Window> tomorrowWindows = branchScheduleService.windowsOn(branchId, tomorrow);
-                    if (!tomorrowWindows.isEmpty()) {
-                        pickupAt = LocalDateTime.of(tomorrow, tomorrowWindows.get(0).open()).plusMinutes(minutes);
-                        message = "Chi nhánh đã đóng cửa hôm nay · bạn có thể đặt nhận vào ngày mai ("
-                            + BranchScheduleService.describe(tomorrowWindows) + ").";
+                    LocalDateTime nextDayPickup = findNextOpeningPickup(branchId, now.toLocalDate().plusDays(1), minutes);
+                    if (nextDayPickup == null) {
+                        return new EstimateResponse(minutes, null, closingTime, false,
+                            "Chi nhánh hiện đóng cửa trong 7 ngày tới, vui lòng chọn chi nhánh khác.");
                     }
+                    pickupAt = nextDayPickup;
+                    List<BranchScheduleService.Window> targetWin = branchScheduleService.windowsOn(branchId, nextDayPickup.toLocalDate());
+                    message = "Chi nhánh đã đóng cửa hôm nay · nhận sớm nhất vào ngày " + nextDayPickup.toLocalDate()
+                        + " (" + BranchScheduleService.describe(targetWin) + ").";
                 }
             }
+        } else {
+            LocalDateTime nextDayPickup = findNextOpeningPickup(branchId, now.toLocalDate().plusDays(1), minutes);
+            if (nextDayPickup == null) {
+                return new EstimateResponse(minutes, null, null, false,
+                    "Chi nhánh hiện đóng cửa trong 7 ngày tới, vui lòng chọn chi nhánh khác.");
+            }
+            pickupAt = nextDayPickup;
+            List<BranchScheduleService.Window> targetWin = branchScheduleService.windowsOn(branchId, nextDayPickup.toLocalDate());
+            message = "Chi nhánh nghỉ hôm nay · nhận sớm nhất vào ngày " + nextDayPickup.toLocalDate()
+                + " (" + BranchScheduleService.describe(targetWin) + ").";
         }
         return new EstimateResponse(minutes, pickupAt, closingTime, true, message);
+    }
+
+    private LocalDateTime findNextOpeningPickup(Integer branchId, LocalDate startDate, int minutes) {
+        for (int offset = 0; offset < 7; offset++) {
+            LocalDate day = startDate.plusDays(offset);
+            List<BranchScheduleService.Window> windows = branchScheduleService.windowsOn(branchId, day);
+            if (!windows.isEmpty()) {
+                return LocalDateTime.of(day, windows.get(0).open()).plusMinutes(minutes);
+            }
+        }
+        return null;
     }
 
     @Override

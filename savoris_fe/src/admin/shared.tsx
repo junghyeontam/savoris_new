@@ -25,7 +25,7 @@ export function useLiveBranch(branchId: number | undefined, onChange: () => void
   const latest = useRef(onChange)
   useEffect(() => { latest.current = onChange })
   useEffect(() => {
-    if (!branchId) return
+    if (!branchId || typeof subscribeEvents !== 'function') return
     return subscribeEvents(`/live/branches/${branchId}/events`, () => latest.current(), () => {})
   }, [branchId])
 }
@@ -35,7 +35,7 @@ export function useLiveChainOrders(enabled: boolean, onChange: () => void) {
   const latest = useRef(onChange)
   useEffect(() => { latest.current = onChange })
   useEffect(() => {
-    if (!enabled) return
+    if (!enabled || typeof subscribeEvents !== 'function') return
     return subscribeEvents('/live/orders/events', () => latest.current(), () => {})
   }, [enabled])
 }

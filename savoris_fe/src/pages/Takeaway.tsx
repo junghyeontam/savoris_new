@@ -36,6 +36,7 @@ import type {
 import { Empty, ErrorNotice, Loading } from '../components/Feedback'
 import { WebsiteFooter, WebsiteHeader } from '../components/site/RestaurantWebsite'
 import '../components/site/takeaway-site.css'
+import { findWebsiteBranch } from '../content/website'
 import { cloudinaryDeliveryUrl } from '../lib/cloudinary'
 import { money } from '../lib/format'
 import { applySeo } from '../lib/seo'
@@ -44,6 +45,7 @@ import {
   branchSlugOf,
   cartTotals,
   clearTakeawayCart,
+  getTakeawayCart,
   removeCartItem,
   setCartMeta,
   syncCartWithBranchMenu,
@@ -97,8 +99,14 @@ export function Takeaway() {
 
   const branchFromUrl = useMemo(() => {
     if (!branchSlug || !branches.data) return undefined
+    const key = branchSlug.toLowerCase()
+    const mappedCode = findWebsiteBranch(key)?.code?.toLowerCase()
     return branches.data.find(
-      (b) => b.slug?.toLowerCase() === legacySlug || branchSlugOf(b) === branchSlug.toLowerCase(),
+      (b) =>
+        b.slug?.toLowerCase() === legacySlug ||
+        branchSlugOf(b) === key ||
+        (b.code && b.code.toLowerCase() === key) ||
+        (mappedCode && b.code && b.code.toLowerCase() === mappedCode),
     )
   }, [branchSlug, legacySlug, branches.data])
 
@@ -272,7 +280,7 @@ function TakeawayWorkspace({
     if (preselectDishId) {
       const targetDish = menu.data.menu.find((m) => m.menuItemId === preselectDishId)
       if (targetDish && targetDish.available !== false && !targetDish.outOfStock && targetDish.takeawayAvailable !== false) {
-        const already = cart.items.some((i) => i.menuItemId === preselectDishId)
+        const already = getTakeawayCart().items.some((i) => i.menuItemId === preselectDishId)
         if (!already) {
           addItemToCart(targetBranch, {
             menuItemId: targetDish.menuItemId!,
@@ -465,10 +473,12 @@ function TakeawayWorkspace({
     }
 
     let chosenPickupAt: string | undefined = undefined
-    if (cart.pickupMode === 'SCHEDULED' && cart.pickupTime) {
+    if (cart.pickupMode === 'SCHEDULED') {
+      if (!cart.pickupTime) {
+        setSubmitError('Vui lòng chọn thời gian nhận món cụ thể.')
+        return
+      }
       chosenPickupAt = cart.pickupTime.length === 16 ? `${cart.pickupTime}:00` : cart.pickupTime
-    } else if (pickupEstimate?.pickupAt) {
-      chosenPickupAt = pickupEstimate.pickupAt
     }
 
     setSending(true)
@@ -521,8 +531,21 @@ function TakeawayWorkspace({
       )}
 
       {syncNotice && (
-        <div className="svt-status-pill svt-status-pill--warn" style={{ marginBottom: 16 }}>
-          <AlertCircle size={15} /> <span>{syncNotice}</span>
+        <div className="svt-status-pill svt-status-pill--warn" style={{ marginBottom: 16, justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <AlertCircle size={15} /> <span>{syncNotice}</span>
+          </span>
+          {totals.hasUnavailable && (
+            <button
+              type="button"
+              className="svt-cart-chip"
+              onClick={() => {
+                cart.items.filter((i) => !i.available).forEach((i) => removeCartItem(i.menuItemId))
+              }}
+            >
+              <Trash2 size={13} /> Xóa các món tạm hết
+            </button>
+          )}
         </div>
       )}
 

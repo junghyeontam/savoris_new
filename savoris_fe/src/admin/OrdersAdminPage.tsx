@@ -32,6 +32,15 @@ const ORDER_STATUS_VI: Record<string, string> = {
   CANCELLED: 'Đã hủy',
 }
 
+const PAYMENT_STATUS_VI: Record<string, string> = {
+  PAID: 'Đã thanh toán',
+  REFUNDED: 'Đã hoàn tiền',
+  CANCELLED: 'Đã hủy',
+  UNPAID: 'Chưa thanh toán',
+}
+
+const PAGE_SIZE = 20
+
 const STAGE_CLASS: Record<string, string> = {
   PENDING: 'pending',
   CONFIRMED: 'pending',
@@ -68,6 +77,7 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
   const [data, setData] = useState<OrderManagementResponse | null>(null)
   const [chainOverview, setChainOverview] = useState<{ total: number; pending: number; otherBranches: string[] } | null>(null)
   const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [busyAction, setBusyAction] = useState<string | null>(null)
@@ -131,7 +141,17 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
 
   const orders = data?.orders ?? []
   const summary = data?.summary
-  const selected = useMemo(() => orders.find((o) => o.id === selectedId) ?? orders[0] ?? null, [orders, selectedId])
+  const totalPages = Math.max(1, Math.ceil(orders.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const pagedOrders = useMemo(
+    () => orders.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [orders, safePage],
+  )
+  const selected = useMemo(() => orders.find((o) => o.id === selectedId) ?? pagedOrders[0] ?? orders[0] ?? null, [orders, pagedOrders, selectedId])
+
+  useEffect(() => {
+    setPage(1)
+  }, [branchId, typeFilter, statusFilter, stageFilter, paidFilter, search, from, to])
 
   async function runAction(key: string, label: string, call: () => Promise<unknown>) {
     if (busyAction) return
@@ -145,6 +165,20 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
     } finally {
       setBusyAction(null)
     }
+  }
+
+  async function confirmOrder(order: OrderResponse) {
+    if (order.payMethod === 'BANK_TRANSFER' && !order.paid) {
+      const ok = await confirmDialog({
+        title: `Xác nhận đơn chuyển khoản chưa thanh toán ${order.code}?`,
+        message: 'Khách chọn Chuyển khoản nhưng hệ thống chưa ghi nhận PAID. Bạn chỉ nên gửi bếp trước khi chắc chắn theo chính sách chi nhánh.',
+        confirmLabel: 'Vẫn xác nhận & gửi bếp',
+      })
+      if (!ok) return
+    }
+    await runAction('confirm', `Đã xác nhận đơn ${order.code} và chuyển xuống bếp`, () =>
+      put(`/orders/${order.id}/takeaway/confirm`),
+    )
   }
 
   async function rejectOrder(order: OrderResponse) {
@@ -173,8 +207,13 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
   const activeItems = (selected?.items ?? []).filter((i) => i.status !== 'CANCELLED')
   const allDishesReady =
     activeItems.length > 0 && activeItems.every((i) => i.status === 'READY' || i.status === 'SERVED')
+  const kitchenAlreadyCooking = activeItems.some(
+    (i) => i.needsKitchen !== false && (i.status === 'COOKING' || i.status === 'READY' || i.status === 'SERVED'),
+  )
   const isTakeaway = selected?.orderType === 'TAKEAWAY'
   const stage = selected?.takeawayStage as TakeawayStage | undefined
+  const paymentLabelOf = (o: OrderResponse) =>
+    PAYMENT_STATUS_VI[o.paymentStatus ?? ''] ?? (o.paid ? 'Đã thanh toán' : 'Chưa thanh toán')
 
   return (
     <div className={forBranch ? 'ad-embedded' : 'ap-page'}>
@@ -336,7 +375,9 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
         <ul className="ad-bill-list" aria-label="Danh sách đơn hàng">
           {loading && orders.length === 0 && <li className="ad-muted">Đang tải danh sách đơn…</li>}
           {!loading && orders.length === 0 && <li className="ad-muted">Không có đơn hàng nào khớp bộ lọc.</li>}
-          {orders.map((o) => (
+          {pagedOrders.map((o) => {
+            const liveCount = (o.items ?? []).filter((i) => i.status !== 'CANCELLED').reduce((s, i) => s + (i.quantity ?? 0), 0)
+            return (
             <li key={o.id}>
               <button
                 className={`${selected?.id === o.id ? 'is-on ' : ''}${o.takeawayStage === 'PENDING' ? 'is-asked' : ''}`}
@@ -348,18 +389,28 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
                 </strong>
                 <span>
                   {o.guestName ? `${o.guestName} · ` : o.tableId ? `Bàn ${o.tableId} · ` : ''}
+                  {liveCount} phần ·{' '}
                   {o.takeawayStage ? (TAKEAWAY_STAGE_LABEL[o.takeawayStage] ?? o.takeawayStage) : (ORDER_STATUS_VI[o.status ?? ''] ?? o.status)}
                   {' · '}
-                  {o.paid ? 'Đã thanh toán' : 'Chưa thanh toán'}
+                  {paymentLabelOf(o)}
                 </span>
                 {canSeePrices && <b>{vnd(o.totalAmount)}</b>}
                 <small style={{ color: '#64748B' }}>
                   Đặt {dayTime(o.createdAt)}
                   {o.pickupAt ? ` · Nhận ${clock(o.pickupAt)}` : ''}
+                  {o.handledByName ? ` · NV: ${o.handledByName}` : ''}
                 </small>
               </button>
             </li>
-          ))}
+            )
+          })}
+          {totalPages > 1 && (
+            <li style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', fontSize: 12.5 }}>
+              <button type="button" className="ap-secondary" disabled={safePage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Trước</button>
+              <span>Trang {safePage}/{totalPages} ({orders.length} đơn)</span>
+              <button type="button" className="ap-secondary" disabled={safePage >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>Sau</button>
+            </li>
+          )}
         </ul>
 
         {selected ? (
@@ -381,8 +432,8 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
                     {TAKEAWAY_STAGE_LABEL[selected.takeawayStage] ?? selected.takeawayStage}
                   </span>
                 )}
-                <span className={`ap-status ${selected.paid ? 'active' : 'pending'}`}>
-                  {selected.paid ? 'Đã thanh toán' : 'Chưa thanh toán'}
+                <span className={`ap-status ${selected.paid ? 'active' : selected.paymentStatus === 'REFUNDED' ? '' : 'pending'}`}>
+                  {paymentLabelOf(selected)}
                 </span>
               </div>
             </header>
@@ -392,6 +443,13 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
                 <strong>Khách hàng:</strong> {selected.guestName || (selected.tableId ? `Bàn ${selected.tableId}` : 'Khách tại quầy')}
                 {selected.guestPhone ? ` · SĐT: ${selected.guestPhone}` : ''}
               </div>
+              {selected.handledByName && (
+                <div>
+                  <strong>Nhân viên xử lý:</strong> {selected.handledByName}
+                  {selected.confirmedByName ? ` · Xác nhận: ${selected.confirmedByName}` : ''}
+                  {selected.packedByName ? ` · Đóng gói: ${selected.packedByName}` : ''}
+                </div>
+              )}
               {selected.payMethod && (
                 <div>
                   <strong>Phương thức:</strong> {PAYMENT_METHOD_LABEL[selected.payMethod] ?? selected.payMethod}
@@ -468,7 +526,7 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
                   <>
                     <button
                       disabled={busyAction !== null}
-                      onClick={() => void runAction('confirm', `Đã xác nhận đơn ${selected.code} và chuyển xuống bếp`, () => put(`/orders/${selected.id}/takeaway/confirm`))}
+                      onClick={() => void confirmOrder(selected)}
                     >
                       <Check size={15} /> Xác nhận &amp; gửi bếp
                     </button>
@@ -514,7 +572,7 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
                   </button>
                 )}
 
-                {canTakePayment && !selected.paid && selected.status === 'OPEN' && (
+                {canTakePayment && !selected.paid && selected.status === 'OPEN' && !kitchenAlreadyCooking && (
                   <button type="button" className="ap-secondary" disabled={busyAction !== null} onClick={() => void cancelOrder(selected)}>
                     <Ban size={15} /> Hủy đơn
                   </button>

@@ -493,17 +493,20 @@ export interface OrderResponse {
   /** Requests about this bill waiting for the manager */
   pendingApprovals?: ('VOID_ITEM' | 'DISCOUNT' | 'REFUND')[];
   paid?: boolean;
-  paymentStatus?: 'PAID' | 'UNPAID' | 'CANCELLED' | string;
+  paymentStatus?: 'PAID' | 'UNPAID' | 'REFUNDED' | 'CANCELLED' | string;
   paidAmount?: number;
   remainingAmount?: number;
   pickupAt?: string;
   takeawayStage?: TakeawayStage;
   orderSource?: 'POS' | 'WEB_TAKEAWAY' | string;
   confirmedBy?: number;
+  confirmedByName?: string;
   confirmedAt?: string;
   packedBy?: number;
+  packedByName?: string;
   packedAt?: string;
   readyForPickupAt?: string;
+  handledByName?: string;
   branchCode?: string;
   branchName?: string;
   cancelReason?: string;

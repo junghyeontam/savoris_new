@@ -29,4 +29,12 @@ describe('Takeaway branch URL', () => {
     expect(await screen.findByText('CN01 · Hoàn Kiếm')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Đổi chi nhánh' })).toBeInTheDocument()
   })
+
+  it('resolves editorial branch slug aliases such as /mang-ve/cn1 and /mang-ve/hoan-kiem', async () => {
+    render(<MemoryRouter initialEntries={['/mang-ve/cn1']}><Routes><Route path="/mang-ve/:branchSlug" element={<Takeaway />} /></Routes></MemoryRouter>)
+    expect(await screen.findByText('CN01 · Hoàn Kiếm')).toBeInTheDocument()
+    cleanup()
+    render(<MemoryRouter initialEntries={['/mang-ve/hoan-kiem']}><Routes><Route path="/mang-ve/:branchSlug" element={<Takeaway />} /></Routes></MemoryRouter>)
+    expect(await screen.findByText('CN01 · Hoàn Kiếm')).toBeInTheDocument()
+  })
 })

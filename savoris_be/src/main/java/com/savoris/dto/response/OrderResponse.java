@@ -62,10 +62,13 @@ public class OrderResponse {
     private TakeawayStage takeawayStage;
     private String orderSource;
     private Integer confirmedBy;
+    private String confirmedByName;
     private LocalDateTime confirmedAt;
     private Integer packedBy;
+    private String packedByName;
     private LocalDateTime packedAt;
     private LocalDateTime readyForPickupAt;
+    private String handledByName;
     private String branchCode;
     private String branchName;
     private String cancelReason;

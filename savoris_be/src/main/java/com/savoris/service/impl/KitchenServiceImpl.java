@@ -248,8 +248,12 @@ public class KitchenServiceImpl implements KitchenService {
                     && (order.getTakeawayStage() == null
                         || order.getTakeawayStage() == com.savoris.constant.TakeawayStage.PENDING
                         || order.getTakeawayStage() == com.savoris.constant.TakeawayStage.CONFIRMED)) {
+                    String prevStage = order.getTakeawayStage() != null ? order.getTakeawayStage().name() : "";
                     order.setTakeawayStage(com.savoris.constant.TakeawayStage.PREPARING);
                     orderRepository.save(order);
+                    auditLogger.log(staffId, order.getBranchId(), "TAKEAWAY_PREPARING", "ORDER", order.getId(),
+                        auditLogger.json(Map.of("stage", prevStage)),
+                        auditLogger.json(Map.of("code", order.getCode(), "stage", com.savoris.constant.TakeawayStage.PREPARING.name(), "dish", updated.getItemName())));
                 }
             }
             case READY -> updated.setReadyAt(now);

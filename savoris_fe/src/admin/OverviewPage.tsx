@@ -6,7 +6,7 @@ import type { OverviewResponse } from '../api/admin-types'
 import { useAuth } from '../auth'
 import { ErrorNotice } from '../components/Feedback'
 import { BRANCH_STATUS_LABEL, isOwner } from '../lib/access'
-import { PageHeading, clock, useLiveBranch, vnd } from './shared'
+import { PageHeading, clock, useLiveBranch, useLiveChainOrders, vnd } from './shared'
 
 const KITCHEN_LABEL: Record<string, string> = { NORMAL: 'Bình thường', BUSY: 'Tải cao', OVERLOADED: 'Quá tải' }
 
@@ -29,6 +29,7 @@ export function OverviewPage() {
     return () => clearInterval(timer)
   }, [load])
   useLiveBranch(chainWide ? undefined : branchId, () => { void load() })
+  useLiveChainOrders(chainWide, () => { void load() })
 
   const scopeName = branchId ? branches.find((b) => b.id === branchId)?.name ?? 'Chi nhánh' : 'Toàn chuỗi'
   const change = data && data.revenueYesterday > 0 ? Math.round(((data.revenueToday - data.revenueYesterday) / data.revenueYesterday) * 100) : null

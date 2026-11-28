@@ -1,9 +1,17 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { get } from '../api/client'
+import { get, post } from '../api/client'
 import { SiteMenuShowcase } from '../components/site/SiteMenuShowcase'
-import { clearTakeawayCart, getTakeawayCart, syncCartWithBranchMenu } from '../lib/takeaway-cart'
+import { Takeaway } from './Takeaway'
+import {
+  addItemToCart,
+  clearTakeawayCart,
+  getTakeawayCart,
+  syncCartWithBranchMenu,
+  updateCartItemNotes,
+  updateCartItemQty,
+} from '../lib/takeaway-cart'
 
 vi.mock('../api/client', () => ({
   ApiError: class ApiError extends Error {},
@@ -14,6 +22,7 @@ vi.mock('../api/client', () => ({
 vi.mock('../api/customer-client', () => ({
   getCustomerSession: () => null,
   onCustomerSessionChange: () => () => {},
+  placeCustomerTakeawayOrder: vi.fn(),
   fetchReviewSummary: async () => ({}),
   fetchDishReviews: async () => ({ menuItemId: 10, count: 0, average: 0, reviews: [] }),
   submitDishReview: vi.fn(),
@@ -131,12 +140,62 @@ describe('Takeaway Menu Modal & Persistent Cart Flow (TC01-TC09, TC36)', () => {
     expect(screen.getByRole('button', { name: /Thêm vào giỏ hàng/i })).toBeDisabled()
   })
 
-  it('TC08: Switching branches reconciles cart prices and marks unavailable items without silently wiping cart', () => {
+  it('TC07 + TC08: Adding multiple dishes, updating quantity/notes, and switching branches reconciles prices and marks unavailable without wiping cart', () => {
+    const cn1 = { id: 1, code: 'CN01', slug: 'hoan-kiem', name: 'Hoàn Kiếm' }
+    addItemToCart(cn1, { menuItemId: 10, name: 'Bún đậu mắm tôm', price: 99000, quantity: 1, notes: 'Ít mắm' })
+    addItemToCart(cn1, { menuItemId: 11, name: 'Nem rán Hà Nội', price: 65000, quantity: 2, notes: '' })
+    updateCartItemQty(10, 1)
+    updateCartItemNotes(11, 'Chấm riêng')
+
+    const beforeSwitch = getTakeawayCart()
+    expect(beforeSwitch.items).toHaveLength(2)
+    expect(beforeSwitch.items[0].quantity).toBe(2)
+    expect(beforeSwitch.items[1].notes).toBe('Chấm riêng')
+
     const report = syncCartWithBranchMenu(
       { id: 2, code: 'CN02', slug: 'ba-dinh', name: 'Ba Đình' },
       [{ menuItemId: 10, name: 'Bún đậu mắm tôm', price: 105000, available: true, takeawayAvailable: true }],
     )
-    expect(report.unavailableNames).toEqual([])
+    expect(report.priceChanges).toEqual([{ name: 'Bún đậu mắm tôm', oldPrice: 99000, newPrice: 105000 }])
+    expect(report.unavailableNames).toEqual(['Nem rán Hà Nội'])
+    // Cart was NOT wiped: both items remain, unavailable item is clearly flagged
+    const afterSwitch = getTakeawayCart()
+    expect(afterSwitch.items).toHaveLength(2)
+    expect(afterSwitch.items.find((i) => i.menuItemId === 10)?.price).toBe(105000)
+    expect(afterSwitch.items.find((i) => i.menuItemId === 11)?.available).toBe(false)
+  })
+
+  it('TC09 + TC10: Checkout preserves cart across login redirect link and blocks submission when phone is invalid', async () => {
+    vi.mocked(post).mockResolvedValue({
+      estimatedMinutes: 15,
+      pickupAt: '2026-11-28T12:00:00',
+      closingTime: '22:00',
+      canAccept: true,
+      message: 'Sẵn sàng sau ~15 phút',
+    } as never)
+    addItemToCart(
+      { id: 1, code: 'CN01', slug: 'hoan-kiem', name: 'Hoàn Kiếm', transferAvailable: true, acceptingTakeaway: true },
+      { menuItemId: 10, name: 'Bún đậu mắm tôm', price: 99000, quantity: 1, notes: 'Không hành' },
+    )
+
+    render(
+      <MemoryRouter initialEntries={['/mang-ve/cn01']}>
+        <Routes>
+          <Route path="/mang-ve/:branchSlug" element={<Takeaway />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    // TC09: Login link points to /tai-khoan?next=... preserving return route and cart
+    const loginLink = await screen.findByRole('link', { name: 'Đăng nhập' })
+    expect(loginLink.getAttribute('href')).toContain('/tai-khoan?next=')
+    expect(getTakeawayCart().items).toHaveLength(1)
+
+    // TC10: Invalid phone blocks submission with clear error message
+    fireEvent.change(screen.getByLabelText('Họ và tên người nhận'), { target: { value: 'Nguyễn Test' } })
+    fireEvent.change(screen.getByLabelText('Số điện thoại liên hệ'), { target: { value: '12345' } })
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận đặt món mang về/i }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Số điện thoại phải gồm 10–11 chữ số/)
   })
 })
 

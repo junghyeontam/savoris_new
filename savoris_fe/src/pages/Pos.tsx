@@ -6,6 +6,7 @@ import type {
   OrderResponse, PaymentResponse, PromotionCheckResponse, TableResponse, TransferQrSetting,
 } from '../api/types'
 import { mediaUrl } from '../api/site'
+import { useLiveBranch } from '../admin/shared'
 import { can, useAuth } from '../auth'
 import { TAKEAWAY_STAGE_LABEL, type Permission } from '../lib/access'
 import { Strikable } from '../components/ChalkStrike'
@@ -105,6 +106,10 @@ export function Pos() {
   }
 
   useEffect(() => unlockSound(), [])
+  useLiveBranch(branchId ?? undefined, () => {
+    void orders.reload()
+    void tables.reload()
+  })
 
   useEffect(() => {
     setViewBranchId(branchId)
@@ -186,7 +191,7 @@ export function Pos() {
   const takeawayPaused = load.data && !load.data.acceptingTakeaway
   const [stockPanel, setStockPanel] = useState(false)
   const readyMadeOut = (menu.data ?? []).filter((m) => !m.needsKitchen && !m.available).length
-  const waitingWeb = openOrders.filter((o) => o.status === 'AWAITING_PAYMENT').length
+  const activeTakeawayCount = openOrders.filter((o) => o.orderType !== 'DINE_IN').length
   const overdueReadyDishes = getOverdueReadyDishes(openOrders)
   const branchName = branches.find((branch) => branch.id === branchId)?.name ?? `Chi nhánh #${branchId ?? '—'}`
 
@@ -205,7 +210,7 @@ export function Pos() {
             <button aria-pressed={mode === 'floor'} onClick={() => setMode('floor')}>Tại bàn</button>
             <button aria-pressed={mode === 'takeaway'} onClick={() => setMode('takeaway')}>
               Mang đi · Giao hàng
-              {waitingWeb > 0 && <span className="seg-badge" aria-label={`${waitingWeb} đơn web chờ thanh toán`}>{waitingWeb}</span>}
+              {activeTakeawayCount > 0 && <span className="seg-badge" aria-label={`${activeTakeawayCount} đơn mang đi đang mở`}>{activeTakeawayCount}</span>}
             </button>
           </div>
           <button className="btn btn-accent" disabled={!!takeawayPaused}
@@ -867,24 +872,11 @@ function OrderColumn(props: {
         const allReady = active.length > 0 && active.every((i) => i.status === 'READY' || i.status === 'SERVED')
         if (!allReady) return null
         return (
-          <div className="row" style={{ padding: '10px 20px', gap: 8, flexWrap: 'wrap', borderBottom: '1px solid var(--rule)', background: 'var(--surface-2, #f8fafc)' }}>
-            {order.takeawayStage !== 'PACKING' && order.takeawayStage !== 'READY_FOR_PICKUP' && (
-              <button className="btn btn-sm" disabled={busy} onClick={() => run(async () => { await put(`/orders/${order.id}/takeaway/pack`); await props.onChanged() }, 'Đang đóng gói đơn mang về')}>
-                Bắt đầu đóng gói
-              </button>
-            )}
-            {order.takeawayStage !== 'READY_FOR_PICKUP' && (
-              <button className="btn btn-sm btn-accent" disabled={busy} onClick={() => run(async () => { await put(`/orders/${order.id}/takeaway/ready`); await props.onChanged() }, 'Đơn đã sẵn sàng nhận món')}>
-                Sẵn sàng nhận món
-              </button>
-            )}
-            {paid ? (
-              <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => run(async () => { await put(`/orders/${order.id}/takeaway/handover`); props.onClosed() }, 'Đã bàn giao & hoàn thành đơn mang về')}>
-                Bàn giao &amp; Hoàn thành
-              </button>
-            ) : (
-              <span className="muted" style={{ fontSize: 'var(--fs-13)' }}>Món đã xong — chờ thu ngân thu tiền trước khi bàn giao hoàn tất.</span>
-            )}
+          <div className="row" style={{ padding: '8px 20px', gap: 8, flexWrap: 'wrap', borderBottom: '1px solid var(--rule)', background: 'var(--surface-2, #f8fafc)', fontSize: 'var(--fs-13)' }}>
+            <strong>Tất cả món mang về đã chế biến xong.</strong>
+            <span className="muted">
+              {paid ? 'Đơn đã thanh toán — sẵn sàng đóng gói & bàn giao ở thanh thao tác bên dưới.' : 'Chờ thu ngân thu tiền trước khi bàn giao hoàn tất.'}
+            </span>
           </div>
         )
       })()}

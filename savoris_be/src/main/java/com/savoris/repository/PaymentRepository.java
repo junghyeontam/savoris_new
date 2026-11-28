@@ -14,6 +14,7 @@ import java.util.Optional;
 @Repository
 public interface PaymentRepository extends JpaRepository<PaymentEntity, Integer> {
     Optional<PaymentEntity> findByOrderId(Integer orderId);
+    List<PaymentEntity> findByOrderIdIn(java.util.Collection<Integer> orderIds);
     List<PaymentEntity> findByStatus(PaymentStatus status);
     boolean existsByOrderIdAndStatus(Integer orderId, PaymentStatus status);
 

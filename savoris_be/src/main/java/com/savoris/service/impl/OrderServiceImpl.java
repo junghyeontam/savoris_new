@@ -101,6 +101,7 @@ public class OrderServiceImpl implements OrderService {
     private final com.savoris.service.DiningSessionService diningSessionService;
     private final com.savoris.service.BranchScheduleService branchScheduleService;
     private final com.savoris.notification.TakeawayNotifier takeawayNotifier;
+    private final com.savoris.repository.StaffRepository staffRepository;
 
     @Override
     @Transactional
@@ -350,7 +351,7 @@ public class OrderServiceImpl implements OrderService {
                     "Giờ nhận món nằm ngoài giờ mở cửa của chi nhánh (" + com.savoris.service.BranchScheduleService.describe(windows) + ")");
             }
         } else {
-            pickupAt = now.plusMinutes(minPrep);
+            pickupAt = resolveAsapPickupAt(branch.getId(), now, minPrep);
         }
 
         List<OrderItemEntity> items = buildItems(branch.getId(), request.items(), OrderType.TAKEAWAY);
@@ -533,6 +534,9 @@ public class OrderServiceImpl implements OrderService {
             OrderStatus.OPEN);
         if (order.getType() != OrderType.TAKEAWAY) {
             throw new AppException(ErrorCode.INVALID_STATE, "Chỉ áp dụng đóng gói cho đơn mang về");
+        }
+        if (order.getTakeawayStage() == TakeawayStage.READY_FOR_PICKUP || order.getTakeawayStage() == TakeawayStage.COMPLETED) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Đơn " + order.getCode() + " đã qua bước đóng gói");
         }
         List<OrderItemEntity> items = orderItemRepository.findByOrderId(orderId);
         requireAllDishesPrepared(order, items);
@@ -1160,10 +1164,41 @@ public class OrderServiceImpl implements OrderService {
             order.setClosedAt(now);
             order.setCancelReason("Quá " + minutes + " phút chưa thanh toán");
             orderRepository.save(order);
+            loyaltyService.giveBackSpent(order);
+            if (order.getPromotionId() != null) {
+                promotionService.release(order.getPromotionId());
+            }
+            auditLogger.log(null, order.getBranchId(), "TAKEAWAY_EXPIRED", "ORDER", order.getId(), null,
+                auditLogger.json(Map.of("code", order.getCode(), "timeoutMinutes", minutes)));
             cancelled++;
             log.info("Web takeaway {} cancelled: not paid within {} minutes", order.getCode(), minutes);
         }
         return cancelled;
+    }
+
+    private LocalDateTime resolveAsapPickupAt(Integer branchId, LocalDateTime now, int minPrep) {
+        LocalDateTime candidate = now.plusMinutes(minPrep);
+        List<com.savoris.service.BranchScheduleService.Window> todayWindows =
+            branchScheduleService.windowsOn(branchId, now.toLocalDate());
+        LocalTime t = candidate.toLocalTime();
+        if (todayWindows.stream().anyMatch(w -> !t.isBefore(w.open()) && !t.isAfter(w.close()))) {
+            return candidate;
+        }
+        LocalTime nextOpenToday = todayWindows.stream()
+            .map(com.savoris.service.BranchScheduleService.Window::open)
+            .filter(open -> open.isAfter(now.toLocalTime()))
+            .findFirst().orElse(null);
+        if (nextOpenToday != null) {
+            return LocalDateTime.of(now.toLocalDate(), nextOpenToday).plusMinutes(minPrep);
+        }
+        for (int d = 1; d <= 7; d++) {
+            LocalDate day = now.toLocalDate().plusDays(d);
+            List<com.savoris.service.BranchScheduleService.Window> wins = branchScheduleService.windowsOn(branchId, day);
+            if (!wins.isEmpty()) {
+                return LocalDateTime.of(day, wins.get(0).open()).plusMinutes(minPrep);
+            }
+        }
+        throw new AppException(ErrorCode.INVALID_STATE, "Chi nhánh hiện đóng cửa trong 7 ngày tới, không thể tiếp nhận đơn mang về");
     }
 
     // Ready-made dishes of an order nobody paid for go back on the shelf
@@ -1221,27 +1256,39 @@ public class OrderServiceImpl implements OrderService {
         orderRepository.save(order);
         releaseTable(order, TableStatus.CLEANING, staffId, "PAID");
         loyaltyService.earn(order);
+        auditLogger.log(staffId, order.getBranchId(), "ORDER_COMPLETED", "ORDER", orderId, null,
+            auditLogger.json(Map.of("code", order.getCode(), "type", order.getType().name(), "total", order.getTotalAmount())));
 
         log.info("Completed order {}", order.getCode());
         return enrichResponse(order, orderItemRepository.findByOrderId(orderId));
     }
 
     // Closing a whole bill: a waiter only while the kitchen got nothing yet (otherwise void dish by dish through
-    // the manager); the cashier for unpaid web takeaway
+    // the manager); the cashier for unpaid web/counter takeaway before cooking begins
     @Override
     @Transactional
     public OrderResponse cancelOrder(Integer staffId, Integer orderId) {
         OrderEntity order = findOrderForUpdateAny(staffId, orderId,
             new Permission[]{Permission.ORDER_TAKE, Permission.PAYMENT_TAKE},
             OrderStatus.OPEN, OrderStatus.AWAITING_PAYMENT);
-        StaffEntity staff = branchAccessGuard.staff(staffId);
         boolean cashier = branchAccessGuard.hasAtBranch(staffId, order.getBranchId(), Permission.PAYMENT_TAKE);
+        List<OrderItemEntity> orderItems = orderItemRepository.findByOrderId(orderId);
         if (!cashier || order.getType() == OrderType.DINE_IN) {
             requireOwnOrder(staffId, order);
-            boolean kitchenHasSomething = orderItemRepository.findByOrderId(orderId).stream()
+            boolean kitchenHasSomething = orderItems.stream()
                 .anyMatch(i -> !Boolean.FALSE.equals(i.getNeedsKitchen()) && i.getStatus() != OrderItemStatus.CANCELLED);
             if (kitchenHasSomething) {
                 throw new AppException(ErrorCode.APPROVAL_REQUIRED, "Đơn đã có món gửi bếp: gửi yêu cầu hủy từng món để quản lý duyệt");
+            }
+        } else {
+            // Even cashier cannot cancel an order once the kitchen has already started cooking/finished dishes without manager approval
+            boolean kitchenAlreadyCooking = orderItems.stream()
+                .anyMatch(i -> !Boolean.FALSE.equals(i.getNeedsKitchen())
+                    && (i.getStatus() == OrderItemStatus.COOKING
+                        || i.getStatus() == OrderItemStatus.READY
+                        || i.getStatus() == OrderItemStatus.SERVED));
+            if (kitchenAlreadyCooking) {
+                throw new AppException(ErrorCode.APPROVAL_REQUIRED, "Đơn đang được bếp chế biến hoặc đã làm xong: cần quản lý phê duyệt hủy từng món");
             }
         }
         if (paymentRepository.existsByOrderIdAndStatus(orderId, PaymentStatus.PAID)) {
@@ -1269,6 +1316,8 @@ public class OrderServiceImpl implements OrderService {
         if (order.getPromotionId() != null) {
             promotionService.release(order.getPromotionId());
         }
+        auditLogger.log(staffId, order.getBranchId(), "ORDER_CANCELLED", "ORDER", orderId, null,
+            auditLogger.json(Map.of("code", order.getCode(), "type", order.getType().name())));
 
         log.info("Cancelled order {}", order.getCode());
         return enrichResponse(order, orderItemRepository.findByOrderId(orderId));
@@ -1446,15 +1495,24 @@ public class OrderServiceImpl implements OrderService {
             .findByOrderIdInAndStatus(ids, ApprovalStatus.PENDING).stream()
             .collect(Collectors.groupingBy(ApprovalRequestEntity::getOrderId,
                 Collectors.mapping(a -> a.getType().name(), Collectors.toList())));
-        Set<Integer> paidIds = ids.isEmpty() ? Set.of() : Set.copyOf(paymentRepository.findPaidOrderIds(ids));
+        Map<Integer, PaymentStatus> paymentStatusByOrder = ids.isEmpty() ? Map.of()
+            : paymentRepository.findByOrderIdIn(ids).stream()
+                .collect(Collectors.toMap(com.savoris.entity.PaymentEntity::getOrderId,
+                    com.savoris.entity.PaymentEntity::getStatus, (a, b) -> b));
         Map<Integer, BranchEntity> branchesById = orders.isEmpty() ? Map.of()
             : branchRepository.findAllById(orders.stream().map(OrderEntity::getBranchId).distinct().toList()).stream()
                 .collect(Collectors.toMap(BranchEntity::getId, Function.identity()));
+        List<Integer> staffIds = orders.stream()
+            .flatMap(o -> java.util.stream.Stream.of(o.getOpenedBy(), o.getConfirmedBy(), o.getPackedBy(), o.getClosedBy()))
+            .filter(Objects::nonNull).distinct().toList();
+        Map<Integer, String> staffNames = staffIds.isEmpty() ? Map.of()
+            : staffRepository.findAllById(staffIds).stream()
+                .collect(Collectors.toMap(StaffEntity::getId, StaffEntity::getFullName, (a, b) -> a));
         return orders.stream()
             .map(order -> withMeta(OrderResponse.from(order,
                 itemsByOrder.getOrDefault(order.getId(), List.of()).stream().map(OrderItemResponse::from).toList(),
-                loyaltyService.pointValue()), pending.get(order.getId()), paidIds.contains(order.getId()),
-                branchesById.get(order.getBranchId())))
+                loyaltyService.pointValue()), pending.get(order.getId()), paymentStatusByOrder.get(order.getId()),
+                branchesById.get(order.getBranchId()), staffNames, order))
             .toList();
     }
 
@@ -1465,23 +1523,44 @@ public class OrderServiceImpl implements OrderService {
     private OrderResponse enrichResponse(OrderEntity order, List<OrderItemEntity> items) {
         List<String> pending = approvalRequestRepository.findByOrderIdInAndStatus(List.of(order.getId()), ApprovalStatus.PENDING)
             .stream().map(a -> a.getType().name()).toList();
-        boolean paid = paymentRepository.existsByOrderIdAndStatus(order.getId(), PaymentStatus.PAID);
+        PaymentStatus payStatus = paymentRepository.findByOrderId(order.getId())
+            .map(com.savoris.entity.PaymentEntity::getStatus).orElse(null);
         BranchEntity branch = branchRepository.findById(order.getBranchId()).orElse(null);
+        List<Integer> staffIds = java.util.stream.Stream.of(order.getOpenedBy(), order.getConfirmedBy(), order.getPackedBy(), order.getClosedBy())
+            .filter(Objects::nonNull).distinct().toList();
+        Map<Integer, String> staffNames = staffIds.isEmpty() ? Map.of()
+            : staffRepository.findAllById(staffIds).stream()
+                .collect(Collectors.toMap(StaffEntity::getId, StaffEntity::getFullName, (a, b) -> a));
         return withMeta(OrderResponse.from(order,
             items.stream().map(OrderItemResponse::from).toList(),
-            loyaltyService.pointValue()), pending, paid, branch);
+            loyaltyService.pointValue()), pending, payStatus, branch, staffNames, order);
     }
 
-    private static OrderResponse withMeta(OrderResponse response, List<String> pending, boolean paid, BranchEntity branch) {
+    private static OrderResponse withMeta(OrderResponse response, List<String> pending, PaymentStatus payStatus,
+                                          BranchEntity branch, Map<Integer, String> staffNames, OrderEntity order) {
         response.setPendingApprovals(pending != null ? pending : List.of());
+        boolean paid = payStatus == PaymentStatus.PAID;
+        boolean refunded = payStatus == PaymentStatus.REFUNDED;
         response.setPaid(paid);
         BigDecimal total = response.getTotalAmount() != null ? response.getTotalAmount() : BigDecimal.ZERO;
-        response.setPaymentStatus(paid ? "PAID" : (response.getStatus() == OrderStatus.CANCELLED ? "CANCELLED" : "UNPAID"));
+        response.setPaymentStatus(
+            paid ? "PAID"
+                : refunded ? "REFUNDED"
+                : response.getStatus() == OrderStatus.CANCELLED ? "CANCELLED" : "UNPAID");
         response.setPaidAmount(paid ? total : BigDecimal.ZERO);
-        response.setRemainingAmount(paid || response.getStatus() == OrderStatus.CANCELLED ? BigDecimal.ZERO : total);
+        response.setRemainingAmount(paid || refunded || response.getStatus() == OrderStatus.CANCELLED ? BigDecimal.ZERO : total);
         if (branch != null) {
             response.setBranchCode(branch.getCode());
             response.setBranchName(branch.getName());
+        }
+        if (order != null && staffNames != null) {
+            response.setConfirmedByName(order.getConfirmedBy() != null ? staffNames.get(order.getConfirmedBy()) : null);
+            response.setPackedByName(order.getPackedBy() != null ? staffNames.get(order.getPackedBy()) : null);
+            Integer handlerId = order.getClosedBy() != null ? order.getClosedBy()
+                : order.getPackedBy() != null ? order.getPackedBy()
+                : order.getConfirmedBy() != null ? order.getConfirmedBy()
+                : order.getOpenedBy();
+            response.setHandledByName(handlerId != null ? staffNames.get(handlerId) : null);
         }
         return response;
     }
