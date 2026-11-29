@@ -161,6 +161,136 @@ class SepayWebhookTest extends IntegrationTestSupport {
             .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void cashierGetsDynamicVietQrForDineInAndSplitTenderAndBranchScopeIsEnforced() throws Exception {
+        StaffEntity waiter = createStaff(StaffRole.WAITER, branch);
+        BranchEntity otherBranch = createBranch(null);
+        StaffEntity otherCashier = createStaff(StaffRole.CASHIER, otherBranch);
+
+        String created = mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+                .content(orderJson(branch, "DINE_IN", table(branch, 1), dish(pho, 1))))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        int orderId = JsonPath.read(created, "$.id");
+        String code = JsonPath.read(created, "$.code");
+        long total = ((Number) JsonPath.read(created, "$.totalAmount")).longValue();
+
+        // Full amount dynamic VietQR
+        mockMvc.perform(get("/payments/orders/" + orderId + "/vietqr").with(as(cashier)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.orderCode").value(code))
+            .andExpect(jsonPath("$.configured").value(true))
+            .andExpect(jsonPath("$.dynamicQr").value(true))
+            .andExpect(jsonPath("$.autoConfirm").value(true))
+            .andExpect(jsonPath("$.partial").value(false))
+            .andExpect(jsonPath("$.amount").value(total))
+            .andExpect(jsonPath("$.transferContent").value(code))
+            .andExpect(jsonPath("$.bank").value("MBBank"))
+            .andExpect(jsonPath("$.accountNumber").value(ACCOUNT))
+            .andExpect(jsonPath("$.qrUrl", containsString("acc=" + ACCOUNT + "&bank=MBBank&amount=" + total + "&des=" + code)));
+
+        // Split-tender partial VietQR: partial=true, autoConfirm=false
+        mockMvc.perform(get("/payments/orders/" + orderId + "/vietqr").param("amount", "20000").with(as(cashier)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.amount").value(20000))
+            .andExpect(jsonPath("$.partial").value(true))
+            .andExpect(jsonPath("$.autoConfirm").value(false))
+            .andExpect(jsonPath("$.qrUrl", containsString("amount=20000")));
+
+        // Out-of-range amounts rejected
+        mockMvc.perform(get("/payments/orders/" + orderId + "/vietqr").param("amount", "0").with(as(cashier)))
+            .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/payments/orders/" + orderId + "/vietqr").param("amount", String.valueOf(total + 1000)).with(as(cashier)))
+            .andExpect(status().isBadRequest());
+
+        // Permission & branch-scope enforcement
+        mockMvc.perform(get("/payments/orders/" + orderId + "/vietqr").with(as(waiter)))
+            .andExpect(status().isForbidden());
+        mockMvc.perform(get("/payments/orders/" + orderId + "/vietqr").with(as(otherCashier)))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void sepayWebhookAutoConfirmsOpenDineInAndConfirmedTakeawayWithoutRequeueing() throws Exception {
+        // 1. Dine-in OPEN order whose dish is already COOKING
+        StaffEntity waiter = createStaff(StaffRole.WAITER, branch);
+        String dineIn = mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+                .content(orderJson(branch, "DINE_IN", table(branch, 2), dish(pho, 1))))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        int dineInId = JsonPath.read(dineIn, "$.id");
+        String dineInCode = JsonPath.read(dineIn, "$.code");
+        int itemId = JsonPath.read(dineIn, "$.items[0].id");
+        long dineInTotal = ((Number) JsonPath.read(dineIn, "$.totalAmount")).longValue();
+
+        mockMvc.perform(put("/kitchen/items/" + itemId + "/start").with(as(chef)))
+            .andExpect(status().isOk());
+
+        webhook("test-sepay-key", 101, "in", dineInTotal, "CK " + dineInCode)
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.success").value(true))
+            .andExpect(jsonPath("$.order").value(dineInCode));
+
+        // Payment recorded and item stays COOKING (not re-queued to PENDING)
+        mockMvc.perform(get("/orders/" + dineInId).with(as(cashier)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.paid").value(true))
+            .andExpect(jsonPath("$.status").value("OPEN"))
+            .andExpect(jsonPath("$.items[0].status").value("COOKING"));
+
+        // 2. Web takeaway already confirmed by cashier (status = OPEN, unpaid) still shows QR & auto-confirms via SePay
+        String placed = order().andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String token = JsonPath.read(placed, "$.token");
+        String takeawayCode = JsonPath.read(placed, "$.code");
+        int takeawayId = orderId(takeawayCode);
+        long takeawayTotal = ((Number) JsonPath.read(placed, "$.totalAmount")).longValue();
+
+        mockMvc.perform(put("/orders/" + takeawayId + "/takeaway/confirm").with(as(cashier)))
+            .andExpect(status().isOk());
+
+        // Customer still sees VietQR on tracking page after branch confirmed before payment
+        mockMvc.perform(get("/public/takeaway-orders/" + token))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("OPEN"))
+            .andExpect(jsonPath("$.paid").value(false))
+            .andExpect(jsonPath("$.transferQrUrl", containsString("acc=" + ACCOUNT)));
+
+        webhook("test-sepay-key", 102, "in", takeawayTotal, takeawayCode)
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.order").value(takeawayCode));
+
+        mockMvc.perform(get("/public/takeaway-orders/" + token))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.paid").value(true));
+    }
+
+    @Test
+    void sepayWebhookSkipsOrderWithPendingDiscountApproval() throws Exception {
+        StaffEntity waiter = createStaff(StaffRole.WAITER, branch);
+        String dineIn = mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+                .content(orderJson(branch, "DINE_IN", table(branch, 3), dish(pho, 2))))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        int orderId = JsonPath.read(dineIn, "$.id");
+        String code = JsonPath.read(dineIn, "$.code");
+        long total = ((Number) JsonPath.read(dineIn, "$.totalAmount")).longValue();
+
+        // > 10% manual discount goes to pending approval
+        mockMvc.perform(put("/orders/" + orderId + "/discount").with(as(cashier))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"percent\":25,\"reason\":\"Khach VIP\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.pendingApprovals[0]").value("DISCOUNT"));
+
+        webhook("test-sepay-key", 103, "in", total, code)
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.order").doesNotExist());
+
+        mockMvc.perform(get("/orders/" + orderId).with(as(cashier)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.paid").value(false));
+    }
+
     private int orderId(String code) {
         return orderRepository.findByCode(code).orElseThrow().getId();
     }

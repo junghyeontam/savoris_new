@@ -50,6 +50,7 @@ Sinh từ mã nguồn ngày 2026-11-24 bằng quét tĩnh controller + service (
 | GET | `/payments/{paymentId}/refunds` | PAYMENT_VIEW | BRANCH-GUARD |
 | PUT | `/payments/refunds/{refundId}/complete`, `/fail` | PAYMENT_TAKE | BRANCH-GUARD + audit |
 | POST | `/payments` (header `Idempotency-Key`) | PAYMENT_TAKE | BRANCH-GUARD + idempotency theo nhân viên |
+| GET | `/payments/orders/{orderId}/vietqr` | PAYMENT_TAKE | BRANCH-GUARD + kiểm tra số tiền server-side |
 | POST | `/orders/{orderId}/split` | FLOOR_MANAGE / ORDER_TAKE / PAYMENT_TAKE | BRANCH-GUARD + bàn của mình + audit |
 | PUT | `/kitchen/items/{itemId}/issue` | KITCHEN_WORK | BRANCH-GUARD + audit |
 | PUT | `/kitchen/items/{itemId}/issue/resolve` | KITCHEN_WORK / SERVE | BRANCH-GUARD + audit |
@@ -149,6 +150,7 @@ Mọi endpoint có xác thực (trừ `GET /auth/me`, `PUT /auth/me/password`, `
 | GET | `/payments` | PAYMENT_VIEW | Payment | BRANCH-GUARD |
 | GET | `/payments/{paymentId}` | PAYMENT_VIEW | Payment | BRANCH-GUARD |
 | GET | `/payments/order/{orderId}` | PAYMENT_VIEW | Payment | BRANCH-GUARD |
+| GET | `/payments/orders/{orderId}/vietqr` | PAYMENT_TAKE | Payment | BRANCH-GUARD |
 | PUT | `/payments/{paymentId}/refund` | REFUND_REQUEST | Payment | BRANCH-GUARD |
 | GET | `/payments/cash-session` | CASH_SESSION | Payment | BRANCH-GUARD |
 | POST | `/payments/cash-session` | CASH_SESSION | Payment | BRANCH-GUARD |

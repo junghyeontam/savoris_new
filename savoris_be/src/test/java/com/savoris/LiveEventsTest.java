@@ -100,4 +100,27 @@ class LiveEventsTest extends IntegrationTestSupport {
                 .accept(MediaType.TEXT_EVENT_STREAM).with(as(kitchen)))
             .andExpect(status().isForbidden());
     }
+
+    @Test
+    void aPaymentOnAnOpenOrderPushesBranchAndChainUpdates() throws Exception {
+        StaffEntity cashier = createStaff(StaffRole.CASHIER, branch);
+        String created = mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+                .content(orderJson(branch, "DINE_IN", table(branch, 2), dish(pho, 1))))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        int orderId = com.jayway.jsonpath.JsonPath.read(created, "$.id");
+        long total = ((Number) com.jayway.jsonpath.JsonPath.read(created, "$.totalAmount")).longValue();
+
+        // Wait for the async push from order creation to settle before measuring the payment push
+        verify(liveEvents, timeout(3000)).publish(LiveEvents.kitchen(branch.getId()), LiveEvents.QUEUE_UPDATED);
+        verify(liveEvents, timeout(3000).atLeastOnce()).publish(LiveEvents.ORDERS_CHAIN, LiveEvents.BRANCH_UPDATED);
+        org.mockito.Mockito.clearInvocations(liveEvents);
+        mockMvc.perform(post("/payments").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"CASH\",\"cashReceived\":" + total + "}"))
+            .andExpect(status().isCreated());
+
+        verify(liveEvents, timeout(3000).atLeastOnce()).publish(LiveEvents.branch(branch.getId()), LiveEvents.BRANCH_UPDATED);
+        verify(liveEvents, timeout(3000)).publish(LiveEvents.ORDERS_CHAIN, LiveEvents.BRANCH_UPDATED);
+        verify(liveEvents, org.mockito.Mockito.never()).publish(LiveEvents.kitchen(branch.getId()), LiveEvents.QUEUE_UPDATED);
+    }
 }

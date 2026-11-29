@@ -19,7 +19,8 @@ import java.util.Map;
 
 /**
  * SePay calls this for every transaction on the linked bank account. Money coming in with an order code
- * in its content pays that web takeaway order and sends it to the kitchen, with no cashier involved.
+ * in its content pays that unpaid order (web takeaway, counter takeaway/delivery, or dine-in bill)
+ * and releases AWAITING_PAYMENT web takeaways to the kitchen, with no cashier involved.
  */
 @Slf4j
 @RestController
@@ -38,7 +39,7 @@ public class SepayWebhookController {
 
     @PostMapping("/webhook")
     @Operation(summary = "Webhook SePay", description = "Header \"Authorization: Apikey <SEPAY_API_KEY>\". "
-        + "Tiền vào có mã đơn trong nội dung và đủ số tiền thì đơn mang về được xác nhận đã thanh toán")
+        + "Tiền vào đúng tài khoản chi nhánh, có mã đơn trong nội dung và đủ số tiền thì hóa đơn (tại bàn, mang về, giao hàng) được xác nhận tự động")
     public ResponseEntity<Map<String, Object>> receive(@RequestHeader(value = "Authorization", required = false) String authorization,
                                                        @RequestBody SepayTransaction tx) {
         if (!sepay.enabled()) {

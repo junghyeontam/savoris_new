@@ -246,4 +246,93 @@ describe('V32 UI: split tender, service charge & waitlist', () => {
       items: [{ menuItemId: 13, quantity: 2, notes: 'Ít đường' }],
     })))
   })
+
+  it('displays dynamic VietQR on counter billing, updates split-tender amount, and opens customer QR modal', async () => {
+    vi.mocked(get).mockImplementation(async (path: string) => {
+      if (path.startsWith('/orders/branch/4/refunds-due')) return [] as never
+      if (path.startsWith('/orders/branch/4')) {
+        return [{
+          id: 56,
+          code: 'B4-261128-0002',
+          orderType: 'TAKEAWAY',
+          takeawayStage: 'CONFIRMED',
+          status: 'OPEN',
+          paid: false,
+          transferClaimedAt: '2026-11-28T16:38:00',
+          createdAt: '2026-11-28T16:37:00',
+          subtotal: 80000,
+          vatAmount: 6400,
+          totalAmount: 86400,
+          items: [{ id: 19, itemName: 'Bánh xèo miền Tây', quantity: 1, amount: 80000, status: 'PENDING', needsKitchen: true }],
+        }] as never
+      }
+      if (path === '/payments/cash-session') {
+        return { openedAt: '2026-11-28T08:00:00', invoiceCount: 1, totalCash: 0, totalCard: 0, totalTransfer: 86400 } as never
+      }
+      if (path === '/payments/orders/56/vietqr') {
+        return {
+          orderId: 56,
+          orderCode: 'B4-261128-0002',
+          orderTotal: 86400,
+          amount: 86400,
+          transferContent: 'B4-261128-0002',
+          configured: true,
+          dynamicQr: true,
+          qrUrl: 'https://qr.sepay.vn/img?acc=0987654321&bank=MBBank&amount=86400&des=B4-261128-0002&template=compact',
+          bank: 'MBBank',
+          accountNumber: '0987654321',
+          accountName: 'CONG TY SAVORIS',
+          autoConfirm: false,
+          partial: false,
+          paid: false,
+          transferClaimedAt: '2026-11-28T16:38:00',
+        } as never
+      }
+      if (path === '/payments/orders/56/vietqr?amount=36400') {
+        return {
+          orderId: 56,
+          orderCode: 'B4-261128-0002',
+          orderTotal: 86400,
+          amount: 36400,
+          transferContent: 'B4-261128-0002',
+          configured: true,
+          dynamicQr: true,
+          qrUrl: 'https://qr.sepay.vn/img?acc=0987654321&bank=MBBank&amount=36400&des=B4-261128-0002&template=compact',
+          bank: 'MBBank',
+          accountNumber: '0987654321',
+          accountName: 'CONG TY SAVORIS',
+          autoConfirm: false,
+          partial: true,
+          paid: false,
+        } as never
+      }
+      return [] as never
+    })
+
+    render(<BillingPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /B4-261128-0002/ }))
+
+    // Transfer claimed badge & alert visible
+    expect(await screen.findByText(/Khách đã báo chuyển khoản/)).toBeInTheDocument()
+
+    // Switch payment method to Chuyển khoản / VietQR
+    fireEvent.click(screen.getByRole('radio', { name: /Chuyển khoản \/ VietQR/ }))
+
+    const qrImg = await screen.findByAltText('Mã VietQR hóa đơn B4-261128-0002')
+    expect(qrImg).toHaveAttribute('src', expect.stringContaining('acc=0987654321&bank=MBBank&amount=86400'))
+    expect(screen.getByText('0987654321')).toBeInTheDocument()
+    expect(screen.getByText('CONG TY SAVORIS')).toBeInTheDocument()
+    expect(screen.getByText('Xác nhận thủ công')).toBeInTheDocument()
+
+    // Open customer-facing enlarged QR modal
+    fireEvent.click(screen.getByRole('button', { name: /Phóng to QR cho khách/ }))
+    expect(await screen.findByRole('dialog', { name: /Mã VietQR hóa đơn B4-261128-0002/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng mã QR' }))
+
+    // Enable split tender: 36,400 BANK_TRANSFER + 50,000 CARD
+    fireEvent.click(screen.getByLabelText(/Chia nhiều phương thức/))
+    fireEvent.change(screen.getByLabelText(/Phần 1/), { target: { value: '36400' } })
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/payments/orders/56/vietqr?amount=36400'))
+    expect(await screen.findByText(/Chia phương thức · Xác nhận tay/)).toBeInTheDocument()
+  })
 })

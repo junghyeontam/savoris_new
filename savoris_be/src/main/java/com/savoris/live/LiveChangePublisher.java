@@ -52,6 +52,7 @@ public class LiveChangePublisher {
         final Set<Integer> reservationBranches = new HashSet<>();
         final Set<Integer> kitchenBranches = new HashSet<>();
         final Set<Integer> orderIds = new HashSet<>();
+        final Set<Integer> paymentOrderIds = new HashSet<>();
         final Set<Integer> approvalBranches = new HashSet<>();
         final Set<Integer> floorBranches = new HashSet<>();
         final Set<Integer> areaIds = new HashSet<>();
@@ -93,6 +94,13 @@ public class LiveChangePublisher {
     void orderLineChanged(Integer orderId) {
         if (orderId != null) {
             record(pending -> pending.orderIds.add(orderId));
+        }
+    }
+
+    // A payment only knows its order; notifies branch billing/order screens without waking the kitchen queue
+    void paymentChanged(Integer orderId) {
+        if (orderId != null) {
+            record(pending -> pending.paymentOrderIds.add(orderId));
         }
     }
 
@@ -141,7 +149,11 @@ public class LiveChangePublisher {
             for (Integer branchId : kitchens) {
                 events.publish(LiveEvents.kitchen(branchId), LiveEvents.QUEUE_UPDATED);
             }
-            if (!kitchens.isEmpty()) {
+            Set<Integer> paymentBranches = new HashSet<>();
+            if (!pending.paymentOrderIds.isEmpty()) {
+                orderRepository.findAllById(pending.paymentOrderIds).stream().map(OrderEntity::getBranchId).forEach(paymentBranches::add);
+            }
+            if (!kitchens.isEmpty() || !paymentBranches.isEmpty()) {
                 events.publish(LiveEvents.ORDERS_CHAIN, LiveEvents.BRANCH_UPDATED);
             }
             for (Integer branchId : pending.approvalBranches) {
@@ -151,6 +163,7 @@ public class LiveChangePublisher {
                 events.publish(LiveEvents.APPROVALS_CHAIN, LiveEvents.APPROVALS_UPDATED);
             }
             Set<Integer> floors = new HashSet<>(kitchens);
+            floors.addAll(paymentBranches);
             floors.addAll(pending.approvalBranches);
             floors.addAll(pending.floorBranches);
             if (!pending.areaIds.isEmpty()) {

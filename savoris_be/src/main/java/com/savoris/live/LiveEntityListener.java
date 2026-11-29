@@ -35,6 +35,9 @@ public class LiveEntityListener {
         } else if (entity instanceof com.savoris.entity.DiningSessionEntity session) {
             // A party seated or gone changes the floor like a bill does
             publisher.orderChanged(session.getBranchId());
+        } else if (entity instanceof com.savoris.entity.PaymentEntity payment) {
+            // Paid / refunded bills (including SePay webhook confirmations on OPEN orders) refresh branch billing screens
+            publisher.paymentChanged(payment.getOrderId());
         }
     }
 }

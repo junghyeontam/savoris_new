@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
+@EntityListeners(com.savoris.live.LiveEntityListener.class)
 @Table(name = "payments", indexes = {
     @Index(columnList = "order_id"),
     @Index(columnList = "method, paid_at")

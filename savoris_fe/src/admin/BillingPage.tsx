@@ -1,15 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Ban, Check, Download, FileSpreadsheet, Package, PackageCheck, Printer, Scissors, ShoppingBag, Undo2, Wallet, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AlertTriangle, Ban, Check, CheckCircle2, Copy, Download, FileSpreadsheet, Landmark, Maximize2, Package, PackageCheck, Printer, QrCode, RefreshCw, Scissors, ShoppingBag, Undo2, Wallet, X } from 'lucide-react'
 import { ApiError, get, post, postWithHeaders, put } from '../api/client'
+import { mediaUrl } from '../api/site'
 import type { OrderResponse } from '../api/types'
-import type { ApprovalResponse, CashSessionResponse, InvoiceResponse } from '../api/admin-types'
+import type { ApprovalResponse, CashSessionResponse, InvoiceResponse, OrderVietQrResponse } from '../api/admin-types'
 import { useAuth } from '../auth'
 import { ErrorNotice } from '../components/Feedback'
 import { useToast } from '../components/Toast'
 import { confirmDialog, promptDialog } from '../components/ui/Dialog'
 import { APPROVAL_STATUS_LABEL, APPROVAL_TYPE_LABEL, PAYMENT_METHOD_LABEL, REFUND_STATUS_LABEL, ROLE_NAME, TAKEAWAY_STAGE_LABEL, approvalDone, isOwner } from '../lib/access'
 import type { RefundResponse } from '../api/admin-types'
+import { chime, unlockSound } from '../lib/chime'
 import { ITEM_STATUS_LABEL, ORDER_TYPE_LABEL } from '../lib/format'
+import { bankDisplayName } from '../lib/vietqr-banks'
 import { PageHeading, clock, dayTime, downloadCsv, downloadExcel, todayIso, useLiveBranch, vnd } from './shared'
 import { CounterOrderComposer } from './CounterOrderComposer'
 
@@ -70,6 +73,7 @@ function Till({ branchId }: { branchId: number }) {
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Không tải được hóa đơn') }
   }, [branchId])
   useEffect(() => { void load() }, [load])
+  useEffect(() => { unlockSound() }, [])
   useLiveBranch(branchId, () => { void load() })
 
   // Asked-for bills first, then web takeaway waiting for money, then the rest
@@ -174,6 +178,7 @@ function Till({ branchId }: { branchId: number }) {
                 {o.paid ? 'Đã thu tiền' : o.billRequestedAt ? `Yêu cầu thanh toán ${clock(o.billRequestedAt)}` : o.status === 'AWAITING_PAYMENT' ? 'Chờ trả tiền / xác nhận' : `Mở lúc ${clock(o.createdAt)}`}
               </span>
               <b>{vnd(o.totalAmount)}</b>
+              {!o.paid && o.transferClaimedAt && <i className="ad-flag is-transfer">Khách báo đã CK</i>}
               {(o.pendingApprovals?.length ?? 0) > 0 && <i className="ad-flag">Chờ duyệt</i>}
             </button></li>)}
             {sorted.length === 0 && <li className="ad-muted">Không có hóa đơn đang mở.</li>}
@@ -218,7 +223,14 @@ function BillDetail({ order, onChanged }: { order: OrderResponse; onChanged: () 
   const [handoverBusy, setHandoverBusy] = useState(false)
   const [splitBillOpen, setSplitBillOpen] = useState(false)
   const [splitItemIds, setSplitItemIds] = useState<number[]>([])
+  const [vietQr, setVietQr] = useState<OrderVietQrResponse | null>(null)
+  const [vietQrLoading, setVietQrLoading] = useState(false)
+  const [vietQrError, setVietQrError] = useState('')
+  const [qrImgError, setQrImgError] = useState(false)
+  const [qrModalOpen, setQrModalOpen] = useState(false)
+  const [qrReloadSeq, setQrReloadSeq] = useState(0)
   const [idempotencyKey, setIdempotencyKey] = useState(() => newIdempotencyKey(order.id))
+  const prevPaidRef = useRef(Boolean(order.paid))
   useEffect(() => { setIdempotencyKey(newIdempotencyKey(order.id)) }, [order.id, method, splitMode, splitAmount1, order.totalAmount])
   const paid = Boolean(order.paid) || justPaid
   const items = (order.items ?? []).filter((i) => i.status !== 'CANCELLED')
@@ -238,9 +250,68 @@ function BillDetail({ order, onChanged }: { order: OrderResponse; onChanged: () 
   const part2 = splitMode ? Math.max(0, total - part1) : 0
   const splitValid = !splitMode || (part1 > 0 && part2 > 0 && part1 + part2 === total)
   const cashTarget = splitMode ? (method === 'CASH' ? part1 : splitMethod2 === 'CASH' ? part2 : 0) : (method === 'CASH' ? total : 0)
+  const transferTarget = splitMode
+    ? (method === 'BANK_TRANSFER' ? part1 : 0) + (splitMethod2 === 'BANK_TRANSFER' ? part2 : 0)
+    : (method === 'BANK_TRANSFER' ? total : 0)
   const change = cashTarget > 0 && cash ? Number(cash) - cashTarget : null
   const cashQuickOptions = cashTarget > 0 ? [cashTarget, ...[100000, 200000, 500000, 1000000].filter((v) => v > cashTarget)].slice(0, 4) : []
   const orderExt = order as OrderResponse & { serviceChargePercent?: number; serviceChargeAmount?: number }
+  const resolvedQrUrl = vietQr?.qrUrl ? (mediaUrl(vietQr.qrUrl) ?? vietQr.qrUrl) : null
+
+  useEffect(() => {
+    if (!prevPaidRef.current && order.paid && !justPaid) {
+      chime(2)
+      toast(`Đã nhận chuyển khoản VietQR cho đơn ${order.code}`)
+    }
+    prevPaidRef.current = Boolean(order.paid)
+  }, [order.paid, order.code, justPaid, toast])
+
+  useEffect(() => {
+    if (paid || !order.id || transferTarget <= 0 || transferTarget > total) {
+      setVietQr(null)
+      setVietQrError('')
+      setVietQrLoading(false)
+      return
+    }
+    let cancelled = false
+    const query = transferTarget < total ? `?amount=${Math.round(transferTarget)}` : ''
+    const delay = splitMode ? 220 : 0
+    const timer = window.setTimeout(() => {
+      setVietQrLoading(true)
+      setVietQrError('')
+      get<OrderVietQrResponse>(`/payments/orders/${order.id}/vietqr${query}`)
+        .then((res) => {
+          if (cancelled) return
+          if (res && typeof res === 'object' && 'orderCode' in res) {
+            setVietQr(res)
+            setQrImgError(false)
+          } else {
+            setVietQr(null)
+          }
+        })
+        .catch((e) => {
+          if (cancelled) return
+          setVietQr(null)
+          setVietQrError(e instanceof ApiError ? e.message : 'Không tải được mã VietQR')
+        })
+        .finally(() => {
+          if (!cancelled) setVietQrLoading(false)
+        })
+    }, delay)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [paid, order.id, transferTarget, total, splitMode, qrReloadSeq])
+
+  async function copyText(text: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(text)
+      toast(`Đã sao chép ${label}`)
+    } catch {
+      toast(`Không sao chép được ${label}`, true)
+    }
+  }
 
   async function run(label: string, call: () => Promise<unknown>) {
     try { await call(); if (label) toast(label); await onChanged() }
@@ -315,6 +386,17 @@ function BillDetail({ order, onChanged }: { order: OrderResponse; onChanged: () 
         <tr><td>VAT</td><td>{vnd(order.vatAmount)}</td></tr>
         <tr className="ad-grand"><td>Tổng cộng</td><td>{vnd(order.totalAmount)}</td></tr>
       </tfoot></table>
+      {!paid && vietQr?.configured && resolvedQrUrl && (
+        <div className="ad-print-qr">
+          <img src={resolvedQrUrl} alt={`VietQR ${vietQr.orderCode}`} />
+          <div>
+            <strong>Quét mã VietQR để thanh toán</strong>
+            {vietQr.bank && <span>{bankDisplayName(vietQr.bank)} · STK {vietQr.accountNumber}</span>}
+            {vietQr.accountName && <span>Chủ TK: {vietQr.accountName}</span>}
+            <span>Số tiền: <b>{vnd(vietQr.amount)}</b> · Nội dung: <b>{vietQr.transferContent}</b></span>
+          </div>
+        </div>
+      )}
     </div>
 
     {!paid && <>
@@ -381,6 +463,118 @@ function BillDetail({ order, onChanged }: { order: OrderResponse; onChanged: () 
           {(['CASH', 'CARD', 'BANK_TRANSFER'] as const).map((m) => <option key={m} value={m}>{PAYMENT_METHOD_LABEL[m]}</option>)}
         </select></label>
       </div>}
+      {order.transferClaimedAt && (
+        <div className="ad-transfer-claimed" role="status">
+          <Landmark size={16} />
+          <span>
+            <strong>Khách đã báo chuyển khoản lúc {clock(order.transferClaimedAt)}.</strong> Kiểm tra biến động số dư tài khoản chi nhánh trước khi xác nhận thu tiền.
+          </span>
+        </div>
+      )}
+      {transferTarget > 0 && (
+        <div className="ad-vietqr-panel" aria-label="Thông tin chuyển khoản VietQR">
+          {vietQrLoading ? (
+            <div className="ad-vietqr-empty">
+              <QrCode size={22} />
+              <span>Đang tạo mã VietQR cho số tiền {vnd(transferTarget)}…</span>
+            </div>
+          ) : vietQrError ? (
+            <div className="ad-vietqr-warn">
+              <AlertTriangle size={18} />
+              <span>{vietQrError}</span>
+              <button type="button" className="ap-secondary" onClick={() => setQrReloadSeq((n) => n + 1)}>
+                <RefreshCw size={14} /> Thử lại
+              </button>
+            </div>
+          ) : vietQr && !vietQr.configured ? (
+            <div className="ad-vietqr-warn">
+              <AlertTriangle size={18} />
+              <span>
+                Chi nhánh chưa cấu hình tài khoản ngân hàng VietQR. Chủ chuỗi vui lòng thiết lập tại <b>Hệ thống → Cài đặt hệ thống</b> (thu ngân vẫn có thể xác nhận chuyển khoản thủ công bên dưới).
+              </span>
+            </div>
+          ) : vietQr && vietQr.configured ? (
+            <div className="ad-vietqr-card">
+              <div className="ad-vietqr-img-wrap">
+                {resolvedQrUrl && !qrImgError ? (
+                  <img
+                    src={resolvedQrUrl}
+                    alt={`Mã VietQR hóa đơn ${vietQr.orderCode}`}
+                    onError={() => setQrImgError(true)}
+                  />
+                ) : (
+                  <div className="ad-vietqr-img-fallback">
+                    <QrCode size={28} />
+                    <span>Không tải được ảnh QR</span>
+                  </div>
+                )}
+              </div>
+              <div className="ad-vietqr-info">
+                <div className="ad-vietqr-head">
+                  <strong><Landmark size={15} /> Chuyển khoản VietQR</strong>
+                  <span className={`ad-vietqr-pill ${vietQr.autoConfirm ? 'is-auto' : vietQr.partial ? 'is-split' : 'is-manual'}`}>
+                    {vietQr.autoConfirm
+                      ? 'SePay tự động xác nhận'
+                      : vietQr.partial
+                        ? 'Chia phương thức · Xác nhận tay'
+                        : 'Xác nhận thủ công'}
+                  </span>
+                </div>
+                <dl className="ad-vietqr-facts">
+                  {vietQr.bank && <div><dt>Ngân hàng</dt><dd>{bankDisplayName(vietQr.bank)}</dd></div>}
+                  {vietQr.accountNumber && (
+                    <div>
+                      <dt>Số tài khoản</dt>
+                      <dd>
+                        <code>{vietQr.accountNumber}</code>
+                        <button type="button" className="ap-text-button" onClick={() => void copyText(vietQr.accountNumber!, 'số tài khoản')}>
+                          <Copy size={12} /> Chép
+                        </button>
+                      </dd>
+                    </div>
+                  )}
+                  {vietQr.accountName && <div><dt>Chủ tài khoản</dt><dd>{vietQr.accountName}</dd></div>}
+                  <div>
+                    <dt>Số tiền chuyển</dt>
+                    <dd>
+                      <b>{vnd(vietQr.amount)}</b>
+                      <button type="button" className="ap-text-button" onClick={() => void copyText(String(Math.round(vietQr.amount)), 'số tiền')}>
+                        <Copy size={12} /> Chép
+                      </button>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Nội dung CK</dt>
+                    <dd>
+                      <code>{vietQr.transferContent}</code>
+                      <button type="button" className="ap-text-button" onClick={() => void copyText(vietQr.transferContent, 'nội dung chuyển khoản')}>
+                        <Copy size={12} /> Chép
+                      </button>
+                    </dd>
+                  </div>
+                </dl>
+                <p className="ad-vietqr-note">
+                  {vietQr.autoConfirm
+                    ? 'Đang chờ tiền về qua SePay: màn hình sẽ tự chuyển sang Đã thu tiền ngay khi ngân hàng báo nhận đủ.'
+                    : vietQr.partial
+                      ? 'Chia nhiều phương thức: cho khách quét đúng số tiền phần chuyển khoản, kiểm tra tiền về rồi bấm Thu để chốt toàn bộ hóa đơn.'
+                      : 'Chưa bật SePay tự động: cho khách quét mã QR, kiểm tra tiền đã vào tài khoản chi nhánh rồi bấm Thu bên dưới.'}
+                </p>
+                <div className="ad-row" style={{ gap: 8, padding: 0 }}>
+                  {resolvedQrUrl && (
+                    <button type="button" className="ap-secondary" onClick={() => setQrModalOpen(true)}>
+                      <Maximize2 size={14} /> Phóng to QR cho khách
+                    </button>
+                  )}
+                  <button type="button" className="ap-secondary" onClick={() => setQrReloadSeq((n) => n + 1)}>
+                    <RefreshCw size={14} /> Tải lại QR
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      )}
       <div className="ad-row">
         {cashTarget > 0 && <label className="ad-field">Khách đưa tiền mặt (cần {vnd(cashTarget)})<input type="number" min={0} value={cash} onChange={(e) => setCash(e.target.value)} />
           <div className="ad-row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
@@ -445,6 +639,47 @@ function BillDetail({ order, onChanged }: { order: OrderResponse; onChanged: () 
       {unfinished && !canHandover && !allPrepared && <button className="ap-secondary" disabled title="Chờ bếp nấu xong và giao hết món">Chờ ra đủ món</button>}
       <button className="ap-secondary" onClick={() => window.print()}><Printer size={15} /> In hóa đơn</button>
     </div>}
+    {qrModalOpen && (
+      <div className="ad-modal-backdrop" role="presentation" onClick={() => setQrModalOpen(false)}>
+        <div
+          className="ad-modal ad-vietqr-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Mã VietQR hóa đơn ${order.code}`}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="ad-vietqr-modal-head">
+            <h2>{paid ? 'Đã nhận chuyển khoản' : `Quét VietQR · ${order.code}`}</h2>
+            <button type="button" className="ap-secondary" aria-label="Đóng mã QR" onClick={() => setQrModalOpen(false)}>
+              <X size={16} />
+            </button>
+          </div>
+          {paid ? (
+            <div className="ad-vietqr-paid-state">
+              <CheckCircle2 size={46} />
+              <strong>Thanh toán thành công!</strong>
+              <span>Hóa đơn {order.code} ({vnd(order.totalAmount)}) đã được ghi nhận đã thu tiền.</span>
+              <button type="button" className="ap-primary" onClick={() => setQrModalOpen(false)}>Đóng</button>
+            </div>
+          ) : (
+            <div className="ad-vietqr-modal-body">
+              {resolvedQrUrl && !qrImgError && (
+                <img src={resolvedQrUrl} alt={`Mã VietQR lớn hóa đơn ${order.code}`} className="ad-vietqr-modal-img" />
+              )}
+              <div className="ad-vietqr-modal-amount">{vnd(vietQr?.amount ?? transferTarget)}</div>
+              <div className="ad-vietqr-modal-meta">
+                {vietQr?.bank && <span>{bankDisplayName(vietQr.bank)} · <b>{vietQr.accountNumber}</b></span>}
+                {vietQr?.accountName && <span>{vietQr.accountName}</span>}
+                <span>Nội dung chuyển khoản: <code>{vietQr?.transferContent ?? order.code}</code></span>
+              </div>
+              <span className={`ad-vietqr-pill ${vietQr?.autoConfirm ? 'is-auto' : 'is-manual'}`}>
+                {vietQr?.autoConfirm ? 'Đang chờ SePay xác nhận tự động…' : 'Vui lòng đưa biên lai cho thu ngân sau khi chuyển'}
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+    )}
   </section>
 }
 
@@ -612,7 +847,7 @@ function Invoices({ branchId, canRefund, canSettle }: { branchId?: number; canRe
         <td>{r.discount ? vnd(r.discount) : '—'}</td>
         <td><b>{vnd(r.amount)}</b></td>
         <td>{PAYMENT_METHOD_LABEL[r.method] ?? r.method}</td>
-        <td>{r.cashierName ?? '—'}</td>
+        <td>{r.cashierName ?? (r.referenceCode?.startsWith('SEPAY-') ? 'SePay (Tự động)' : '—')}</td>
         <td>{dayTime(r.paidAt)}</td>
         <td>{canRefund && refundableOf(r) > 0 && <button className="ap-text-button" onClick={() => void refund(r)}><Undo2 size={14} /> Hoàn tiền</button>}
           {((r.refundedAmount ?? 0) > 0 || (r.refundPendingAmount ?? 0) > 0) && <button className="ap-text-button" onClick={() => void showRefunds(r)}>{open === r.paymentId ? 'Ẩn' : 'Các lần hoàn'}</button>}</td>

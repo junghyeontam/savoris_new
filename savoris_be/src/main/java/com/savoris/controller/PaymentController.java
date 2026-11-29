@@ -7,6 +7,7 @@ import com.savoris.dto.request.RefundRequest;
 import com.savoris.dto.response.ApprovalResponse;
 import com.savoris.dto.response.CashSessionResponse;
 import com.savoris.dto.response.InvoiceResponse;
+import com.savoris.dto.response.OrderVietQrResponse;
 import com.savoris.dto.response.PaymentResponse;
 import com.savoris.security.Can;
 import com.savoris.security.CurrentUser;
@@ -23,6 +24,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -71,6 +73,17 @@ public class PaymentController {
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<PaymentResponse> getPaymentByOrder(@CurrentUser Integer staffId, @PathVariable Integer orderId) {
         return ResponseEntity.ok(paymentService.getPaymentByOrder(staffId, orderId));
+    }
+
+    @GetMapping("/orders/{orderId}/vietqr")
+    @PreAuthorize(Can.PAYMENT_TAKE)
+    @Operation(summary = "Tạo mã VietQR động cho hóa đơn tại quầy",
+        description = "Sinh URL VietQR theo tài khoản ngân hàng chi nhánh của đơn hàng (hỗ trợ toàn bộ hóa đơn hoặc một phần khi chia nhiều phương thức)")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<OrderVietQrResponse> getOrderVietQr(@CurrentUser Integer staffId,
+                                                              @PathVariable Integer orderId,
+                                                              @RequestParam(required = false) BigDecimal amount) {
+        return ResponseEntity.ok(paymentService.getOrderVietQr(staffId, orderId, amount));
     }
 
     @PutMapping("/{paymentId}/refund")

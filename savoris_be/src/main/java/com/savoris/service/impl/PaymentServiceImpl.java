@@ -8,6 +8,7 @@ import com.savoris.constant.PaymentStatus;
 import com.savoris.dto.request.CreatePaymentRequest;
 import com.savoris.dto.response.CashSessionResponse;
 import com.savoris.dto.response.InvoiceResponse;
+import com.savoris.dto.response.OrderVietQrResponse;
 import com.savoris.dto.response.PaymentResponse;
 import com.savoris.entity.ApprovalRequestEntity;
 import com.savoris.entity.BranchEntity;
@@ -48,9 +49,11 @@ import java.util.stream.Collectors;
 
 /**
  * Cash: the cashier enters the money the customer handed over and the server works out the change.
- * Bank transfer exists only for web takeaway: the guest transfers to the chain's QR, then either SePay reports
- * the money (confirmBankTransfer) or the cashier confirms it by hand.
- * Paying a web takeaway order releases it to the kitchen.
+ * Bank transfer (VietQR): available for both counter/POS bills (dine-in, takeaway, delivery) and web takeaway;
+ * the branch's dynamic VietQR carries the amount and order code, and either SePay confirms the transfer
+ * automatically (confirmBankTransfer) or the cashier confirms it by hand.
+ * Paying an AWAITING_PAYMENT web takeaway order releases it to the kitchen; paying an already OPEN order
+ * records the payment without re-queueing dishes.
  */
 @Slf4j
 @Service
@@ -64,6 +67,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final OrderItemRepository orderItemRepository;
     private final TakeawayNotifier takeawayNotifier;
     private final SettingService settingService;
+    private final Sepay sepay;
     private final ApprovalRequestRepository approvalRequestRepository;
     private final CashSessionRepository cashSessionRepository;
     private final StaffRepository staffRepository;
@@ -239,9 +243,6 @@ public class PaymentServiceImpl implements PaymentService {
             }
             // Same lock as the cashier and the expiry job: whoever comes second sees the order already settled
             OrderEntity order = orderRepository.findByIdForUpdate(id).orElseThrow();
-            if (order.getPayMethod() != PaymentMethod.BANK_TRANSFER || order.getPublicToken() == null) {
-                continue;
-            }
             if (!settingService.accountBelongsToBranch(order.getBranchId(), accountNumber, subAccount)) {
                 log.warn("Transfer {} referenced order {} but arrived on another branch account", reference, code);
                 continue;
@@ -255,12 +256,18 @@ public class PaymentServiceImpl implements PaymentService {
                 log.warn("Transfer {} of {} for cancelled order {}: refund due", reference, amount, code);
                 continue;
             }
-            if (order.getStatus() != OrderStatus.AWAITING_PAYMENT || paymentRepository.findByOrderId(id).isPresent()) {
-                // Already paid (the cashier confirmed this same money by hand, or SePay retried)
+            if ((order.getStatus() != OrderStatus.AWAITING_PAYMENT && order.getStatus() != OrderStatus.OPEN)
+                || paymentRepository.findByOrderId(id).isPresent()) {
+                // Already paid (the cashier confirmed this same money by hand, or SePay retried) or already completed
                 log.info("Transfer {} of {} for order {} which is {}: already settled", reference, amount, code, order.getStatus());
                 continue;
             }
-            if (amount == null || amount.compareTo(order.getTotalAmount()) < 0) {
+            if (approvalRequestRepository.existsByOrderIdAndTypeAndStatus(id, ApprovalType.DISCOUNT, ApprovalStatus.PENDING)) {
+                log.warn("Transfer {} of {} for order {} arrived while a discount approval is pending: left for the cashier", reference, amount, code);
+                continue;
+            }
+            if (order.getTotalAmount() == null || order.getTotalAmount().signum() <= 0
+                || amount == null || amount.compareTo(order.getTotalAmount()) < 0) {
                 log.warn("Transfer {} of {} for order {} is short of {}: left for the cashier", reference, amount, code, order.getTotalAmount());
                 continue;
             }
@@ -271,10 +278,16 @@ public class PaymentServiceImpl implements PaymentService {
             payment.setStatus(PaymentStatus.PAID);
             payment.setReferenceCode(reference);
             paymentRepository.save(payment);
-            sendToKitchen(order, null);
+            if (order.getStatus() == OrderStatus.AWAITING_PAYMENT) {
+                sendToKitchen(order, null);
+            }
             auditLogger.log(null, order.getBranchId(), "PAYMENT_CONFIRMED_SEPAY", "PAYMENT", payment.getId(), null,
-                auditLogger.json(Map.of("order", code, "amount", order.getTotalAmount(), "reference", reference != null ? reference : "")));
-            log.info("Order {} paid by bank transfer {} ({}), confirmed by SePay", code, reference, amount);
+                auditLogger.json(Map.of(
+                    "order", code,
+                    "orderType", order.getType().name(),
+                    "amount", order.getTotalAmount(),
+                    "reference", reference != null ? reference : "")));
+            log.info("Order {} ({}) paid by bank transfer {} ({}), confirmed by SePay", code, order.getType(), reference, amount);
             return code;
         }
         return null;
@@ -314,6 +327,53 @@ public class PaymentServiceImpl implements PaymentService {
         PaymentEntity payment = paymentRepository.findByOrderId(orderId)
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Payment not found for order " + orderId));
         return PaymentResponse.from(payment);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public OrderVietQrResponse getOrderVietQr(Integer staffId, Integer orderId, BigDecimal requestedAmount) {
+        OrderEntity order = orderRepository.findById(orderId)
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Order not found: " + orderId));
+        branchAccessGuard.check(staffId, order.getBranchId(), Permission.PAYMENT_TAKE);
+        if (order.getStatus() != OrderStatus.OPEN && order.getStatus() != OrderStatus.AWAITING_PAYMENT) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Order " + order.getCode() + " is " + order.getStatus());
+        }
+        BigDecimal orderTotal = nz(order.getTotalAmount());
+        if (orderTotal.signum() <= 0) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Hóa đơn " + order.getCode() + " có tổng tiền bằng 0, không cần tạo mã VietQR");
+        }
+        BigDecimal targetAmount = requestedAmount == null
+            ? orderTotal
+            : requestedAmount.setScale(0, java.math.RoundingMode.HALF_UP);
+        if (targetAmount.signum() <= 0 || targetAmount.compareTo(orderTotal) > 0) {
+            throw new AppException(ErrorCode.INVALID_REQUEST,
+                "Số tiền VietQR phải từ 1 đến " + orderTotal.toPlainString());
+        }
+        boolean paid = paymentRepository.existsByOrderIdAndStatus(order.getId(), PaymentStatus.PAID);
+        boolean partial = targetAmount.compareTo(orderTotal) < 0;
+        SettingService.BankAccount account = settingService.getBankAccount(order.getBranchId());
+        String staticQrUrl = account == null ? settingService.getTransferQrUrl(order.getBranchId()) : null;
+        boolean dynamicQr = account != null;
+        boolean configured = dynamicQr || staticQrUrl != null;
+        String qrUrl = dynamicQr ? Sepay.qrUrl(account, targetAmount, order.getCode()) : staticQrUrl;
+        boolean autoConfirm = dynamicQr && sepay.enabled() && !partial;
+        return new OrderVietQrResponse(
+            order.getId(),
+            order.getCode(),
+            orderTotal,
+            targetAmount,
+            order.getCode(),
+            configured,
+            dynamicQr,
+            qrUrl,
+            account != null ? account.bank() : null,
+            account != null ? account.accountNumber() : null,
+            account != null ? account.accountName() : null,
+            autoConfirm,
+            partial,
+            paid,
+            order.getTransferClaimedAt()
+        );
     }
 
     @Override

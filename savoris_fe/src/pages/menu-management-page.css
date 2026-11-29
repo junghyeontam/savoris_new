@@ -110,3 +110,8 @@ button.menu-stock:hover:not(:disabled) { filter: brightness(0.95); }
   .menu-span-2 { grid-column: auto; }
   .menu-options { display: grid; }
 }
+.menu-price-cell { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.menu-price-override { color: #B45309; font-weight: 500; font-size: 11px; }
+.menu-price-actions, .menu-price-edit { display: inline-flex; gap: 6px; align-items: center; }
+.menu-price-actions button, .menu-price-edit button { border: 1px solid #CBD5E1; background: #fff; border-radius: 6px; padding: 2px 8px; font-size: 12px; cursor: pointer; color: #334155; }
+.menu-price-edit input { width: 110px; padding: 4px 6px; border: 1px solid #CBD5E1; border-radius: 6px; font-size: 13px; }

@@ -10,6 +10,7 @@ import { PromotionsAdminPage } from './PromotionsAdminPage'
 
 vi.mock('../api/client', () => ({
   ApiError: class ApiError extends Error {},
+  apiOrigin: () => 'http://localhost:8080',
   get: vi.fn(),
   post: vi.fn(),
   put: vi.fn(),
@@ -109,6 +110,25 @@ describe('Admin role sidebar matrix & new management pages', () => {
     fireEvent.change(scInput, { target: { value: '7' } })
     fireEvent.click(screen.getByRole('button', { name: /Lưu phí dịch vụ/ }))
     await waitFor(() => expect(put).toHaveBeenCalledWith('/settings/service-charge', { percent: 7 }))
+
+    // VietQR bank selector & live preview QR
+    const preview = await screen.findByAltText(/Mã VietQR xem trước MBBank 0123456/)
+    expect(preview).toHaveAttribute('src', expect.stringContaining('acc=0123456&bank=MBBank'))
+
+    vi.mocked(put).mockResolvedValueOnce({
+      bank: 'Vietcombank', accountNumber: '9988776655', accountName: 'CONG TY SAVORIS',
+      autoConfirm: true, webhookPath: '/api/v1/public/sepay/webhook',
+    } as never)
+    fireEvent.change(screen.getByLabelText('Ngân hàng VietQR'), { target: { value: 'Vietcombank' } })
+    fireEvent.change(screen.getByLabelText('Số tài khoản'), { target: { value: '9988-7766-55' } })
+    fireEvent.change(screen.getByLabelText('Chủ tài khoản'), { target: { value: 'cong ty savoris' } })
+    fireEvent.click(screen.getByRole('button', { name: /Lưu tài khoản/ }))
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/settings/branches/1/bank-account', {
+      bank: 'Vietcombank',
+      accountNumber: '9988776655',
+      accountName: 'CONG TY SAVORIS',
+    }))
+    expect(await screen.findByText(/Tự động xác nhận SePay đang bật/)).toBeInTheDocument()
   })
 
   it('ReviewsAdminPage displays reviews and moderates visibility via PATCH /reviews/{id}/visibility', async () => {

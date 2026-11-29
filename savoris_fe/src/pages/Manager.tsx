@@ -329,6 +329,9 @@ function WeekGrid({ from, to, rows, onRemove }: {
 // ---------------------------------------------------------------- branch menu
 
 function BranchMenu({ branchId }: { branchId: number }) {
+  const { can } = useAuth()
+  // Only the owner sets prices; a branch manager sees them and reports sold-out dishes
+  const canEditPrice = can('MENU_MANAGE')
   const menu = useData(() => get<BranchMenuItemResponse[]>(`/branches/${branchId}/menu`), [branchId])
   const { error, run } = useAction()
 
@@ -343,7 +346,7 @@ function BranchMenu({ branchId }: { branchId: number }) {
 
   return (
     <div className="panel">
-      <div className="panel-head"><h2>Giá và món đang bán</h2><p>Để trống giá riêng thì món theo giá chung của chuỗi</p></div>
+      <div className="panel-head"><h2>Giá và món đang bán</h2><p>{canEditPrice ? 'Để trống giá riêng thì món theo giá chung của chuỗi' : 'Giá do chủ chuỗi quy định; chi nhánh chỉ báo hết món / bán lại'}</p></div>
       {error && <div style={{ padding: '12px 20px 0' }}><ErrorNotice message={error} /></div>}
       {menu.loading ? <Loading /> : (
         <table className="data">
@@ -354,8 +357,8 @@ function BranchMenu({ branchId }: { branchId: number }) {
                 <td className="cell-strong"><span className="with-thumb"><DishThumb src={m.imageUrl} name={m.name} size="sm" /><Strikable on={!m.available}>{m.name}</Strikable></span></td>
                 <td className="right cell-muted">{money(m.basePrice)}</td>
                 <td className="right">
-                  <input className="input num input-price" type="number" min={0} step={1000} placeholder={EMPTY} defaultValue={m.branchPrice ?? ''} key={m.branchPrice ?? 'none'}
-                    onBlur={(e) => setPrice(m, e.target.value)} aria-label={`Giá riêng ${m.name}`} />
+                  {canEditPrice ? <input className="input num input-price" type="number" min={0} step={1000} placeholder={EMPTY} defaultValue={m.branchPrice ?? ''} key={m.branchPrice ?? 'none'}
+                    onBlur={(e) => setPrice(m, e.target.value)} aria-label={`Giá riêng ${m.name}`} /> : (m.branchPrice != null ? money(m.branchPrice) : EMPTY)}
                 </td>
                 <td className="right cell-strong">{money(m.price)}</td>
                 <td>

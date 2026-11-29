@@ -7,12 +7,12 @@ import './menu-management-page.css'
 
 type CategoryDraft = { id?: number; name: string; sortOrder: number; isActive: boolean }
 type ItemDraft = {
-  id?: number; code: string; name: string; description: string; categoryId: number; basePrice: number | ''
+  id?: number; code: string; name: string; description: string; categoryId: number; basePrice: number | ''; branchPrice: string
   imageUrl: string; unit: string; isActive: boolean; needsKitchen: boolean; takeawayAvailable: boolean
   // Which screen prepares it: the kitchen, or the bar for drinks
   station: 'KITCHEN' | 'BAR'
 }
-const emptyItem = (): ItemDraft => ({ code: '', name: '', description: '', categoryId: 0, basePrice: '', imageUrl: '', unit: 'phần', isActive: true, needsKitchen: true, takeawayAvailable: true, station: 'KITCHEN' })
+const emptyItem = (): ItemDraft => ({ code: '', name: '', description: '', categoryId: 0, basePrice: '', branchPrice: '', imageUrl: '', unit: 'phần', isActive: true, needsKitchen: true, takeawayAvailable: true, station: 'KITCHEN' })
 
 export function MenuManagementPage() {
   const auth = useOptionalAuth()
@@ -98,6 +98,7 @@ export function MenuManagementPage() {
     if (!draft.name.trim()) err.name = 'Vui lòng nhập tên món'
     if (!draft.categoryId) err.categoryId = 'Vui lòng chọn danh mục'
     if (draft.basePrice === '' || Number(draft.basePrice) <= 0) err.basePrice = 'Giá phải lớn hơn 0'
+    if (draft.branchPrice.trim() !== '' && (!Number.isFinite(Number(draft.branchPrice)) || Number(draft.branchPrice) < 0)) err.branchPrice = 'Giá chi nhánh không hợp lệ'
     const url = draft.imageUrl.trim()
     if (url) {
       if (url.length > 500) err.imageUrl = 'Link ảnh tối đa 500 ký tự'
@@ -114,7 +115,7 @@ export function MenuManagementPage() {
     setErrors({})
     setBusy(true); setError(''); setNotice('')
     try {
-      const { id, ...fields } = itemDraft
+      const { id, branchPrice, ...fields } = itemDraft
       const payload = { ...fields, imageUrl: fields.imageUrl.trim(), basePrice: Number(fields.basePrice) }
       const savedItem = id
         ? await put<MenuItemResponse>(`/menu-items/${id}`, payload)
@@ -124,6 +125,11 @@ export function MenuManagementPage() {
         : undefined
       const itemId = savedItem.id ?? id
       if (itemId) await put(`/menu-items/${itemId}/branches`, { branchIds: offeredBranchIds })
+      if (itemId && id && branchId && offeredBranchIds.includes(branchId)) {
+        const before = branchMenu.find((row) => row.menuItemId === id)?.branchPrice
+        const next = branchPrice.trim() === '' ? null : Number(branchPrice)
+        if (next !== (before ?? null)) await put(`/branches/${branchId}/menu/${itemId}/price`, { price: next })
+      }
       setItemDraft(null); setNotice(saved ? 'Đã cập nhật món' : 'Đã thêm món'); await load(); await refreshBranchMenu()
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Không lưu được món') }
     finally { setBusy(false) }
@@ -136,7 +142,7 @@ export function MenuManagementPage() {
     try {
       const offered = await get<{ branchId: number; offered: boolean }[]>(`/menu-items/${item.id}/branches`)
       setOfferedBranchIds(offered.filter((branch) => branch.offered).map((branch) => branch.branchId))
-      setItemDraft({ id: item.id, code: item.code ?? '', name: item.name ?? '', description: item.description ?? '', categoryId: item.categoryId ?? 0, basePrice: item.basePrice ?? 0, imageUrl: item.imageUrl ?? '', unit: item.unit ?? 'phần', isActive: item.isActive !== false, needsKitchen: item.needsKitchen !== false, takeawayAvailable: item.takeawayAvailable !== false, station: item.station ?? 'KITCHEN' })
+      setItemDraft({ id: item.id, code: item.code ?? '', name: item.name ?? '', description: item.description ?? '', categoryId: item.categoryId ?? 0, basePrice: item.basePrice ?? 0, branchPrice: branchMenu.find((row) => row.menuItemId === item.id)?.branchPrice?.toString() ?? '', imageUrl: item.imageUrl ?? '', unit: item.unit ?? 'phần', isActive: item.isActive !== false, needsKitchen: item.needsKitchen !== false, takeawayAvailable: item.takeawayAvailable !== false, station: item.station ?? 'KITCHEN' })
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Không tải được món') }
   }
 
@@ -207,12 +213,12 @@ export function MenuManagementPage() {
       </section>
     ) : (
       <section className="menu-panel"><div className="menu-section-head"><div><h2>Món ăn</h2><p>{visibleItems.length} món đang hoạt động; {canManageChain ? 'trạng thái bán được cài riêng theo chi nhánh.' : 'chạm nút Còn món / Hết món để báo hết hàng tức thì.'}</p></div></div>
-        <div className="menu-table-wrap"><table className="menu-table"><thead><tr><th>Món</th><th>Danh mục</th><th>Giá</th>{canManageChain && <th>Bán tại</th>}<th>Tình trạng</th>{canManageChain && <th className="menu-col-actions">Thao tác</th>}</tr></thead><tbody>{visibleItems.map((item) => { const branchItem = branchMenu.find((row) => row.menuItemId === item.id); return <tr key={item.id}><td><div className="menu-dish-cell">{item.imageUrl ? <img src={item.imageUrl} alt=""/> : <span className="menu-no-image">Ảnh</span>}<div><strong>{item.name}</strong><small>{item.code} · {item.description || 'Chưa có mô tả'}</small></div></div></td><td>{categoryName(item.categoryId)}</td><td className="menu-col-price">{new Intl.NumberFormat('vi-VN').format(branchItem?.price ?? item.basePrice ?? 0)} ₫</td>{canManageChain && <td><label className="menu-inline-check"><input type="checkbox" checked={!!branchItem} disabled={busy || !branchId} onChange={(e) => void toggleOffered(item, e.target.checked)}/> {branchItem ? 'Đang bán' : 'Không bán'}</label></td>}<td>{branchItem ? (canToggleAvailability ? <button type="button" disabled={busy} className={`menu-stock ${branchItem.available ? 'is-on' : 'is-off'}`} onClick={() => void toggleAvailability(item, !branchItem.available)} title="Bấm để đổi trạng thái còn món / hết món">{branchItem.available ? 'Còn món' : 'Hết món'}</button> : <span className={`menu-stock ${branchItem.available ? 'is-on' : 'is-off'}`} title="Chi nhánh tự báo hết món">{branchItem.available ? 'Còn món' : 'Hết món'}</span>) : <span className="menu-muted">—</span>}</td>{canManageChain && <td className="menu-col-actions"><div className="menu-row-actions"><button onClick={() => void editItem(item)}>Sửa</button><button className="menu-danger" onClick={() => void removeItem(item)} aria-label={`Ẩn món ${item.name}`}><Trash2 size={15}/></button></div></td>}</tr> })}</tbody></table>{visibleItems.length === 0 && <div className="ap-empty">Chưa có món. Hãy thêm danh mục và món đầu tiên.</div>}</div>
+        <div className="menu-table-wrap"><table className="menu-table"><thead><tr><th>Món</th><th>Danh mục</th><th>Giá</th>{canManageChain && <th>Bán tại</th>}<th>Tình trạng</th>{canManageChain && <th className="menu-col-actions">Thao tác</th>}</tr></thead><tbody>{visibleItems.map((item) => { const branchItem = branchMenu.find((row) => row.menuItemId === item.id); return <tr key={item.id}><td><div className="menu-dish-cell">{item.imageUrl ? <img src={item.imageUrl} alt=""/> : <span className="menu-no-image">Ảnh</span>}<div><strong>{item.name}</strong><small>{item.code} · {item.description || 'Chưa có mô tả'}</small></div></div></td><td>{categoryName(item.categoryId)}</td><td className="menu-col-price">{new Intl.NumberFormat('vi-VN').format(branchItem?.price ?? item.basePrice ?? 0)} ₫{branchItem?.branchPrice != null && <small className="menu-price-override" style={{display:'block'}}>Giá riêng · chuỗi {new Intl.NumberFormat('vi-VN').format(item.basePrice ?? 0)} ₫</small>}</td>{canManageChain && <td><label className="menu-inline-check"><input type="checkbox" checked={!!branchItem} disabled={busy || !branchId} onChange={(e) => void toggleOffered(item, e.target.checked)}/> {branchItem ? 'Đang bán' : 'Không bán'}</label></td>}<td>{branchItem ? (canToggleAvailability ? <button type="button" disabled={busy} className={`menu-stock ${branchItem.available ? 'is-on' : 'is-off'}`} onClick={() => void toggleAvailability(item, !branchItem.available)} title="Bấm để đổi trạng thái còn món / hết món">{branchItem.available ? 'Còn món' : 'Hết món'}</button> : <span className={`menu-stock ${branchItem.available ? 'is-on' : 'is-off'}`} title="Chi nhánh tự báo hết món">{branchItem.available ? 'Còn món' : 'Hết món'}</span>) : <span className="menu-muted">—</span>}</td>{canManageChain && <td className="menu-col-actions"><div className="menu-row-actions"><button onClick={() => void editItem(item)}>Sửa</button><button className="menu-danger" onClick={() => void removeItem(item)} aria-label={`Ẩn món ${item.name}`}><Trash2 size={15}/></button></div></td>}</tr> })}</tbody></table>{visibleItems.length === 0 && <div className="ap-empty">Chưa có món. Hãy thêm danh mục và món đầu tiên.</div>}</div>
       </section>
     )}
 
     {itemDraft && <div className="menu-modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) { setItemDraft(null); setErrors({}) } }}><section className="menu-modal" role="dialog" aria-modal="true" aria-labelledby="menu-item-title"><div className="menu-modal-head"><h2 id="menu-item-title">{itemDraft.id ? 'Sửa món' : 'Thêm món'}</h2><button className="menu-icon-button" aria-label="Đóng" onClick={() => { setItemDraft(null); setErrors({}) }}><X size={18}/></button></div><form onSubmit={saveItem}>
-      <div className="menu-form-grid"><label>Mã món<input disabled={!!itemDraft.id} value={itemDraft.code} onChange={(e) => setItemDraft({ ...itemDraft, code: e.target.value.trim().toUpperCase() })}/>{errors.code && <span className="menu-field-error">{errors.code}</span>}</label><label>Tên món<input value={itemDraft.name} onChange={(e) => setItemDraft({ ...itemDraft, name: e.target.value })}/>{errors.name && <span className="menu-field-error">{errors.name}</span>}</label><label>Danh mục<select value={itemDraft.categoryId || ''} onChange={(e) => setItemDraft({ ...itemDraft, categoryId: Number(e.target.value) })}><option value="" disabled>Chọn danh mục</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select>{errors.categoryId && <span className="menu-field-error">{errors.categoryId}</span>}</label><label>Giá (VND)<input type="number" min="1000" step="1000" value={itemDraft.basePrice} onChange={(e) => setItemDraft({ ...itemDraft, basePrice: e.target.value === '' ? '' : Math.max(1000, Number(e.target.value)) })}/>{errors.basePrice && <span className="menu-field-error">{errors.basePrice}</span>}</label><label>Đơn vị<input value={itemDraft.unit} onChange={(e) => setItemDraft({ ...itemDraft, unit: e.target.value })}/></label><label className="menu-span-2">Mô tả<textarea rows={3} value={itemDraft.description} onChange={(e) => setItemDraft({ ...itemDraft, description: e.target.value })}/></label></div>
+      <div className="menu-form-grid"><label>Mã món<input disabled={!!itemDraft.id} value={itemDraft.code} onChange={(e) => setItemDraft({ ...itemDraft, code: e.target.value.trim().toUpperCase() })}/>{errors.code && <span className="menu-field-error">{errors.code}</span>}</label><label>Tên món<input value={itemDraft.name} onChange={(e) => setItemDraft({ ...itemDraft, name: e.target.value })}/>{errors.name && <span className="menu-field-error">{errors.name}</span>}</label><label>Danh mục<select value={itemDraft.categoryId || ''} onChange={(e) => setItemDraft({ ...itemDraft, categoryId: Number(e.target.value) })}><option value="" disabled>Chọn danh mục</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select>{errors.categoryId && <span className="menu-field-error">{errors.categoryId}</span>}</label><label>Giá (VND)<input type="number" min="0" step="1000" value={itemDraft.basePrice} onChange={(e) => setItemDraft({ ...itemDraft, basePrice: e.target.value === '' ? '' : Number(e.target.value) })}/>{errors.basePrice && <span className="menu-field-error">{errors.basePrice}</span>}</label>{itemDraft.id && branchId != null && offeredBranchIds.includes(branchId) && <label>Giá tại chi nhánh {branches.find((b) => b.id === branchId)?.code} (VND)<input type="number" min="0" step="1000" placeholder="Để trống = giá chuỗi" value={itemDraft.branchPrice} onChange={(e) => setItemDraft({ ...itemDraft, branchPrice: e.target.value })}/>{errors.branchPrice && <span className="menu-field-error">{errors.branchPrice}</span>}</label>}<label>Đơn vị<input value={itemDraft.unit} onChange={(e) => setItemDraft({ ...itemDraft, unit: e.target.value })}/></label><label className="menu-span-2">Mô tả<textarea rows={3} value={itemDraft.description} onChange={(e) => setItemDraft({ ...itemDraft, description: e.target.value })}/></label></div>
       <div className="menu-photo-field">
         <span>Ảnh món</span>
         {itemDraft.imageUrl.trim() && !previewFailed && (

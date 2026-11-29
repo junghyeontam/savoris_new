@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react'
-import { Building2, Percent, Save, ShieldCheck } from 'lucide-react'
-import { ApiError, get, put } from '../api/client'
+import { AlertTriangle, Building2, CheckCircle2, Copy, Percent, QrCode, Save, ShieldCheck } from 'lucide-react'
+import { ApiError, apiOrigin, get, put } from '../api/client'
 import { useAuth } from '../auth'
 import { useToast } from '../components/Toast'
 import { ErrorNotice } from '../components/Feedback'
+import { VIETQR_BANKS, bankDisplayName, findVietQrBank, sepayPreviewQrUrl } from '../lib/vietqr-banks'
 import { PageHeading } from './shared'
 
 interface PercentSetting { percent: number }
 interface BankAccountSetting { bank: string; accountNumber: string; accountName: string; autoConfirm: boolean; webhookPath: string }
+
+const CUSTOM_BANK_VALUE = '__CUSTOM__'
 
 export function SettingsAdminPage() {
   const { branches } = useAuth()
@@ -20,6 +23,8 @@ export function SettingsAdminPage() {
 
   const [branchId, setBranchId] = useState<number | ''>('')
   const [bank, setBank] = useState<BankAccountSetting | null>(null)
+  const [customBankMode, setCustomBankMode] = useState(false)
+  const [qrPreviewError, setQrPreviewError] = useState(false)
   const [bankBusy, setBankBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -37,11 +42,29 @@ export function SettingsAdminPage() {
   }, [branches, branchId])
 
   useEffect(() => {
-    if (!branchId) { setBank(null); return }
+    if (!branchId) { setBank(null); setCustomBankMode(false); return }
     get<BankAccountSetting>(`/settings/branches/${branchId}/bank-account`)
-      .then(setBank)
-      .catch(() => setBank({ bank: '', accountNumber: '', accountName: '', autoConfirm: false, webhookPath: '' }))
+      .then((res) => {
+        const normalized: BankAccountSetting = {
+          bank: res.bank ?? '',
+          accountNumber: res.accountNumber ?? '',
+          accountName: res.accountName ?? '',
+          autoConfirm: Boolean(res.autoConfirm),
+          webhookPath: res.webhookPath ?? '/api/v1/public/sepay/webhook',
+        }
+        setBank(normalized)
+        setCustomBankMode(Boolean(normalized.bank && !findVietQrBank(normalized.bank)))
+        setQrPreviewError(false)
+      })
+      .catch(() => {
+        setBank({ bank: '', accountNumber: '', accountName: '', autoConfirm: false, webhookPath: '/api/v1/public/sepay/webhook' })
+        setCustomBankMode(false)
+      })
   }, [branchId])
+
+  useEffect(() => {
+    setQrPreviewError(false)
+  }, [bank?.bank, bank?.accountNumber])
 
   async function saveVat() {
     setVatBusy(true); setError('')
@@ -73,12 +96,21 @@ export function SettingsAdminPage() {
     if (!branchId || !bank) return
     setBankBusy(true); setError('')
     try {
+      const cleanBank = (bank.bank ?? '').replace(/[^A-Za-z0-9]/g, '')
+      const cleanAcc = (bank.accountNumber ?? '').replace(/\D/g, '')
+      const cleanName = (bank.accountName ?? '').trim()
       const saved = await put<BankAccountSetting>(`/settings/branches/${branchId}/bank-account`, {
-        bank: bank.bank,
-        accountNumber: bank.accountNumber,
-        accountName: bank.accountName,
+        bank: cleanBank,
+        accountNumber: cleanAcc,
+        accountName: cleanName,
       })
-      setBank(saved)
+      setBank({
+        bank: saved.bank ?? '',
+        accountNumber: saved.accountNumber ?? '',
+        accountName: saved.accountName ?? '',
+        autoConfirm: Boolean(saved.autoConfirm),
+        webhookPath: saved.webhookPath ?? '/api/v1/public/sepay/webhook',
+      })
       toast('Đã cập nhật tài khoản nhận chuyển khoản')
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Không lưu được tài khoản ngân hàng')
@@ -86,6 +118,24 @@ export function SettingsAdminPage() {
       setBankBusy(false)
     }
   }
+
+  async function copyWebhook(url: string) {
+    try {
+      await navigator.clipboard.writeText(url)
+      toast('Đã sao chép địa chỉ Webhook SePay')
+    } catch {
+      toast('Không sao chép được địa chỉ Webhook', true)
+    }
+  }
+
+  const matchedBank = findVietQrBank(bank?.bank)
+  const bankSelectValue = customBankMode ? CUSTOM_BANK_VALUE : (matchedBank?.code ?? '')
+  const canPreviewQr = Boolean(bank?.bank?.trim() && bank?.accountNumber?.replace(/\D/g, ''))
+  const previewQrUrl = canPreviewQr ? sepayPreviewQrUrl(bank!.bank, bank!.accountNumber) : ''
+  const origin = typeof apiOrigin === 'function' ? apiOrigin() : (typeof window !== 'undefined' ? window.location.origin : '')
+  const webhookPath = bank?.webhookPath || '/api/v1/public/sepay/webhook'
+  const fullWebhookUrl = origin ? `${origin}${webhookPath}` : webhookPath
+  const sepayActive = Boolean(bank?.autoConfirm && canPreviewQr)
 
   return (
     <div className="ap-page">
@@ -136,36 +186,124 @@ export function SettingsAdminPage() {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Building2 size={18} />
-            <h2 style={{ margin: 0 }}>Tài khoản chuyển khoản & VietQR theo chi nhánh</h2>
+            <h2 style={{ margin: 0 }}>Tài khoản chuyển khoản &amp; VietQR theo chi nhánh</h2>
           </div>
           <select className="ad-select" aria-label="Chọn chi nhánh cấu hình ngân hàng" value={branchId} onChange={(e) => setBranchId(e.target.value ? Number(e.target.value) : '')}>
             {branches.map((b) => <option key={b.id} value={b.id}>{b.code} · {b.name}</option>)}
           </select>
         </div>
         {bank ? (
-          <div className="ad-row" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
-            <label className="ad-field">
-              Ngân hàng (MBBank, Vietcombank…)
-              <input value={bank.bank ?? ''} onChange={(e) => setBank({ ...bank, bank: e.target.value })} placeholder="VD: MBBank" />
-            </label>
-            <label className="ad-field">
-              Số tài khoản
-              <input value={bank.accountNumber ?? ''} onChange={(e) => setBank({ ...bank, accountNumber: e.target.value })} placeholder="Chỉ nhập chữ số" />
-            </label>
-            <label className="ad-field">
-              Chủ tài khoản
-              <input value={bank.accountName ?? ''} onChange={(e) => setBank({ ...bank, accountName: e.target.value })} placeholder="CONG TY SAVORIS" />
-            </label>
-            <button className="ap-primary" disabled={bankBusy} onClick={() => void saveBank()}>
-              <Save size={15} /> {bankBusy ? 'Đang lưu…' : 'Lưu tài khoản'}
-            </button>
+          <div className="ad-bank-grid">
+            <div className="ad-bank-form">
+              <div className="ad-row" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                <label className="ad-field">
+                  Ngân hàng VietQR
+                  <select
+                    aria-label="Ngân hàng VietQR"
+                    value={bankSelectValue}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      if (val === CUSTOM_BANK_VALUE) {
+                        setCustomBankMode(true)
+                      } else {
+                        setCustomBankMode(false)
+                        setBank({ ...bank, bank: val })
+                      }
+                    }}
+                  >
+                    <option value="">-- Chọn ngân hàng --</option>
+                    {VIETQR_BANKS.map((item) => (
+                      <option key={item.code} value={item.code}>{item.label}</option>
+                    ))}
+                    <option value={CUSTOM_BANK_VALUE}>Khác (nhập mã thủ công)…</option>
+                  </select>
+                </label>
+                {customBankMode && (
+                  <label className="ad-field">
+                    Mã ngân hàng SePay (chữ &amp; số)
+                    <input
+                      value={bank.bank ?? ''}
+                      onChange={(e) => setBank({ ...bank, bank: e.target.value.replace(/[^A-Za-z0-9]/g, '') })}
+                      placeholder="VD: MBBank, KienLongBank…"
+                    />
+                  </label>
+                )}
+                <label className="ad-field">
+                  Số tài khoản
+                  <input
+                    inputMode="numeric"
+                    value={bank.accountNumber ?? ''}
+                    onChange={(e) => setBank({ ...bank, accountNumber: e.target.value.replace(/\D/g, '') })}
+                    placeholder="Chỉ nhập chữ số"
+                  />
+                </label>
+                <label className="ad-field">
+                  Chủ tài khoản
+                  <input
+                    value={bank.accountName ?? ''}
+                    onChange={(e) => setBank({ ...bank, accountName: e.target.value.toUpperCase() })}
+                    placeholder="CONG TY SAVORIS"
+                  />
+                </label>
+                <button className="ap-primary" disabled={bankBusy} onClick={() => void saveBank()}>
+                  <Save size={15} /> {bankBusy ? 'Đang lưu…' : 'Lưu tài khoản'}
+                </button>
+              </div>
+
+              <div className={`ad-sepay-box${sepayActive ? ' is-auto' : ''}`}>
+                <div className="ad-sepay-head">
+                  {sepayActive
+                    ? <><CheckCircle2 size={16} /> <strong>Tự động xác nhận SePay đang bật</strong></>
+                    : <><AlertTriangle size={16} /> <strong>{bank.autoConfirm ? 'Chưa nhập tài khoản nhận tiền cho chi nhánh này' : 'Chế độ xác nhận thủ công (chưa đặt SEPAY_API_KEY)'}</strong></>}
+                </div>
+                <p className="ad-muted" style={{ margin: '4px 0 8px', fontSize: 12.5 }}>
+                  {sepayActive
+                    ? 'Tiền chuyển khoản có mã đơn và đủ số tiền sẽ tự động gạch nợ cho cả đơn ăn tại bàn, mang về tại quầy lẫn đơn web.'
+                    : 'Mã VietQR động vẫn tự động hiển thị tại quầy thu ngân và trang khách mang về; thu ngân đối chiếu tiền về rồi bấm xác nhận thu tiền.'}
+                </p>
+                <div className="ad-webhook-row">
+                  <span className="ad-muted" style={{ fontSize: 12 }}>Webhook SePay:</span>
+                  <code>{fullWebhookUrl}</code>
+                  <button type="button" className="ap-secondary" onClick={() => void copyWebhook(fullWebhookUrl)}>
+                    <Copy size={13} /> Chép
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="ad-bank-preview" aria-label="Xem trước mã VietQR chi nhánh">
+              {canPreviewQr ? (
+                <>
+                  <div className="ad-bank-preview-frame">
+                    {qrPreviewError ? (
+                      <div className="ad-bank-preview-empty">
+                        <AlertTriangle size={22} />
+                        <span>Không tải được ảnh VietQR. Kiểm tra lại mã ngân hàng hoặc kết nối mạng.</span>
+                      </div>
+                    ) : (
+                      <img
+                        src={previewQrUrl}
+                        alt={`Mã VietQR xem trước ${bank.bank} ${bank.accountNumber}`}
+                        onError={() => setQrPreviewError(true)}
+                      />
+                    )}
+                  </div>
+                  <div className="ad-bank-preview-meta">
+                    <strong>{bankDisplayName(bank.bank)}</strong>
+                    <span>STK: <b>{bank.accountNumber}</b></span>
+                    {bank.accountName && <span>{bank.accountName}</span>}
+                    <small>Quét thử để kiểm tra STK. Khi thanh toán tại quầy/web, hệ thống tự điền sẵn số tiền và mã đơn.</small>
+                  </div>
+                </>
+              ) : (
+                <div className="ad-bank-preview-empty">
+                  <QrCode size={28} />
+                  <span>Chọn ngân hàng và nhập số tài khoản để xem trước mã VietQR.</span>
+                </div>
+              )}
+            </div>
           </div>
         ) : <p className="ad-muted">Chọn chi nhánh để cấu hình tài khoản nhận chuyển khoản.</p>}
-        {bank && (
-          <p className="ad-muted" style={{ marginTop: 12, fontSize: 13 }}>
-            Xác nhận tự động SePay: <b>{bank.autoConfirm ? 'Đang bật' : 'Chưa cấu hình SEPAY_API_KEY (thu ngân xác nhận thủ công)'}</b> · Webhook: <code>{bank.webhookPath || '/api/v1/public/sepay/webhook'}</code>
-          </p>
-        )}
       </section>
     </div>
   )

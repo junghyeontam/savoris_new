@@ -142,6 +142,24 @@ export interface CashSessionResponse {
   note?: string
 }
 
+export interface OrderVietQrResponse {
+  orderId: number
+  orderCode: string
+  orderTotal: number
+  amount: number
+  transferContent: string
+  configured: boolean
+  dynamicQr: boolean
+  qrUrl?: string | null
+  bank?: string | null
+  accountNumber?: string | null
+  accountName?: string | null
+  autoConfirm: boolean
+  partial: boolean
+  paid: boolean
+  transferClaimedAt?: string | null
+}
+
 export interface AlertResponse {
   type: string
   severity: 'warning' | 'critical'

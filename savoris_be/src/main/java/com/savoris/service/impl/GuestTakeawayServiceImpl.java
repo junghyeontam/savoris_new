@@ -207,7 +207,8 @@ public class GuestTakeawayServiceImpl implements GuestTakeawayService {
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Unknown takeaway order"));
         BranchEntity branch = branchRepository.findById(order.getBranchId()).orElseThrow();
         boolean paid = paymentRepository.existsByOrderIdAndStatus(order.getId(), PaymentStatus.PAID);
-        boolean transferring = order.getStatus() == OrderStatus.AWAITING_PAYMENT && order.getPayMethod() == PaymentMethod.BANK_TRANSFER && !paid;
+        boolean transferring = (order.getStatus() == OrderStatus.AWAITING_PAYMENT || order.getStatus() == OrderStatus.OPEN)
+            && order.getPayMethod() == PaymentMethod.BANK_TRANSFER && !paid;
         SettingService.BankAccount account = transferring ? settingService.getBankAccount(order.getBranchId()) : null;
         String qr = !transferring ? null
             : account != null ? Sepay.qrUrl(account, order.getTotalAmount(), order.getCode())
@@ -267,7 +268,9 @@ public class GuestTakeawayServiceImpl implements GuestTakeawayService {
     public WebTakeawayResponse claimTransfer(String token) {
         OrderEntity order = orderRepository.findByPublicToken(token)
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Unknown takeaway order"));
-        if (order.getStatus() != OrderStatus.AWAITING_PAYMENT || order.getPayMethod() != PaymentMethod.BANK_TRANSFER) {
+        if ((order.getStatus() != OrderStatus.AWAITING_PAYMENT && order.getStatus() != OrderStatus.OPEN)
+            || order.getPayMethod() != PaymentMethod.BANK_TRANSFER
+            || paymentRepository.existsByOrderIdAndStatus(order.getId(), PaymentStatus.PAID)) {
             throw new AppException(ErrorCode.INVALID_STATE, "Order " + order.getCode() + " is not waiting for a transfer");
         }
         if (order.getTransferClaimedAt() == null) {
