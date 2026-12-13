@@ -17,6 +17,8 @@ public interface BranchService {
     BranchResponse setStatus(Integer staffId, Integer branchId, BranchStatus status);
     /** Makes an account the branch manager; the previous manager account can be locked at the same time */
     BranchResponse assignManager(Integer staffId, Integer branchId, Integer managerId, boolean lockPrevious);
+    /** Removes the assigned manager reference from a branch */
+    BranchResponse unassignManager(Integer staffId, Integer branchId);
     /** Open branches; with includeAll (owner only) paused and archived ones too */
     List<BranchResponse> getAllBranches(Integer staffId, boolean includeAll);
     List<BranchResponse> searchBranches(String name);

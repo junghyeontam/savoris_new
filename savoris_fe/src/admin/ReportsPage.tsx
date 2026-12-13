@@ -1,18 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  BadgeDollarSign,
-  CheckCircle2,
-  Clock,
-  CreditCard,
+  Banknote,
+  BarChart2,
+  Calculator,
   Download,
   FileSpreadsheet,
-  Flame,
-  Percent,
+  FileText,
   Printer,
-  ReceiptText,
-  RotateCcw,
-  TrendingUp,
-  WalletCards,
 } from 'lucide-react'
 import { ApiError, get } from '../api/client'
 import type { ProfitReportResponse, ReportResponse, ReportTotals } from '../api/admin-types'
@@ -184,7 +178,6 @@ export function ReportsPage() {
               <RevenueBarChart points={data.series.map((p) => ({ label: p.label, value: p.net }))} />
             </div>
             <div className="rp-chart-foot">
-              <Clock size={13} />
               <span>Cao nhất: <b>{vnd(Math.max(0, ...data.series.map((p) => p.net)))}</b></span>
             </div>
           </article>
@@ -195,10 +188,9 @@ export function ReportsPage() {
               <p>Lưu lượng đơn hoàn tất theo từng {periodWord}</p>
             </div>
             <div className="rp-chart-body">
-              <TrendLineChart points={data.series.map((p) => ({ label: p.label, value: p.invoices }))} color="#10B981" unit="hóa đơn" />
+              <TrendLineChart points={data.series.map((p) => ({ label: p.label, value: p.invoices }))} color="#0F766E" unit="hóa đơn" />
             </div>
             <div className="rp-chart-foot">
-              <Clock size={13} />
               <span>Tổng kỳ: <b>{data.totals.invoices} hóa đơn</b> · TB {data.series.length ? (data.totals.invoices / data.series.length).toFixed(1) : 0}/{periodWord}</span>
             </div>
           </article>
@@ -212,7 +204,6 @@ export function ReportsPage() {
               <FinancialMixChart totals={data.totals} profit={profit} />
             </div>
             <div className="rp-chart-foot">
-              <Clock size={13} />
               <span>
                 {profit
                   ? <>Biên lợi nhuận gộp: <b>{profit.summary.grossMarginPercent}%</b> · phủ giá vốn {profit.summary.costCoveragePercent}%</>
@@ -278,10 +269,10 @@ export function ReportsPage() {
 
               {tab === 'dish' && (
                 <table className="ap-table ad-num">
-                  <thead><tr><th>Món</th><th>Danh mục</th><th>Số lượng</th><th>Doanh số món*</th></tr></thead>
+                  <thead><tr><th>Món</th><th className="is-left">Danh mục</th><th>Số lượng</th><th>Doanh số món*</th></tr></thead>
                   <tbody>
                     {data.byDish.map((d) => (
-                      <tr key={d.menuItemId}><td><strong>{d.name}</strong></td><td>{d.category}</td><td>{d.quantity}</td><td>{vnd(d.amount)}</td></tr>
+                      <tr key={d.menuItemId}><td><strong>{d.name}</strong></td><td className="is-left">{d.category}</td><td>{d.quantity}</td><td>{vnd(d.amount)}</td></tr>
                     ))}
                     {data.byDish.length === 0 && <tr><td colSpan={4} className="ad-muted">Chưa có món nào bán ra trong kỳ.</td></tr>}
                   </tbody>
@@ -337,12 +328,12 @@ export function ReportsPage() {
                     </div>
                   </div>
                   <table className="ap-table ad-num">
-                    <thead><tr><th>Món</th><th>Danh mục</th><th>SL</th><th>Doanh thu</th><th>Giá vốn</th><th>Lợi nhuận gộp</th><th>Biên %</th></tr></thead>
+                    <thead><tr><th>Món</th><th className="is-left">Danh mục</th><th>SL</th><th>Doanh thu</th><th>Giá vốn</th><th>Lợi nhuận gộp</th><th>Biên %</th></tr></thead>
                     <tbody>
                       {profit.byDish.map((d) => (
                         <tr key={d.menuItemId}>
                           <td><strong>{d.name}</strong>{!d.costKnown && <small> (chưa có định lượng/giá vốn)</small>}</td>
-                          <td>{d.category}</td>
+                          <td className="is-left">{d.category}</td>
                           <td>{d.quantity}</td>
                           <td>{vnd(d.revenue)}</td>
                           <td>{vnd(d.cogs)}</td>
@@ -364,38 +355,39 @@ export function ReportsPage() {
             <div className="rp-card-head">
               <div>
                 <h2>Tổng quan tài chính</h2>
-                <p style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#059669', fontWeight: 600 }}>
-                  <CheckCircle2 size={13} /> Đối soát doanh thu, khấu trừ & dòng tiền
-                </p>
+                <p>Đối soát doanh thu, khấu trừ &amp; giá vốn trong kỳ</p>
               </div>
             </div>
 
             <ul className="rp-ledger">
               <li>
-                <span className="rp-ledger-dot is-blue"><WalletCards size={15} /></span>
-                <div className="rp-ledger-copy"><strong>Doanh thu gộp</strong><small>Trước giảm giá & hoàn tiền</small></div>
+                <div className="rp-ledger-copy"><strong>Doanh thu gộp</strong><small>Trước giảm giá &amp; hoàn tiền</small></div>
                 <span className="rp-ledger-val">{vnd(data.totals.gross)}</span>
               </li>
               <li>
-                <span className="rp-ledger-dot is-amber"><Percent size={15} /></span>
-                <div className="rp-ledger-copy"><strong>Giảm giá & Khuyến mãi</strong><small>Mã KM, điểm thưởng, giảm thủ công</small></div>
-                <span className="rp-ledger-val is-neg">−{vnd(data.totals.discount)}</span>
+                <div className="rp-ledger-copy"><strong>Giảm giá &amp; Khuyến mãi</strong><small>Mã KM, điểm thưởng, giảm thủ công</small></div>
+                <span className={`rp-ledger-val ${data.totals.discount > 0 ? 'is-neg' : 'is-zero'}`}>
+                  {data.totals.discount > 0 ? `−${vnd(data.totals.discount)}` : vnd(0)}
+                </span>
               </li>
               <li>
-                <span className="rp-ledger-dot is-red"><RotateCcw size={15} /></span>
                 <div className="rp-ledger-copy"><strong>Hoàn tiền</strong><small>Tổng khoản hoàn đã thực hiện</small></div>
-                <span className="rp-ledger-val is-neg">−{vnd(data.totals.refunds)}</span>
+                <span className={`rp-ledger-val ${data.totals.refunds > 0 ? 'is-neg' : 'is-zero'}`}>
+                  {data.totals.refunds > 0 ? `−${vnd(data.totals.refunds)}` : vnd(0)}
+                </span>
               </li>
               {profit && <>
                 <li>
-                  <span className="rp-ledger-dot is-purple"><Flame size={15} /></span>
-                  <div className="rp-ledger-copy"><strong>Tổng giá vốn & hao hụt</strong><small>COGS {vnd(profit.summary.dishCogs)} · hủy {vnd(profit.summary.wasteCost)}</small></div>
-                  <span className="rp-ledger-val is-neg">−{vnd(profit.summary.totalCost)}</span>
+                  <div className="rp-ledger-copy"><strong>Tổng giá vốn &amp; hao hụt</strong><small>COGS {vnd(profit.summary.dishCogs)} · hủy {vnd(profit.summary.wasteCost)}</small></div>
+                  <span className={`rp-ledger-val ${profit.summary.totalCost > 0 ? 'is-neg' : 'is-zero'}`}>
+                    {profit.summary.totalCost > 0 ? `−${vnd(profit.summary.totalCost)}` : vnd(0)}
+                  </span>
                 </li>
-                <li>
-                  <span className="rp-ledger-dot is-emerald"><TrendingUp size={15} /></span>
+                <li className="rp-ledger-total">
                   <div className="rp-ledger-copy"><strong>Lợi nhuận gộp ước tính</strong><small>Biên {profit.summary.grossMarginPercent}%</small></div>
-                  <span className="rp-ledger-val is-pos">{vnd(profit.summary.grossProfit)}</span>
+                  <span className={`rp-ledger-val ${profit.summary.grossProfit > 0 ? 'is-pos' : profit.summary.grossProfit < 0 ? 'is-neg' : ''}`}>
+                    {vnd(profit.summary.grossProfit)}
+                  </span>
                 </li>
               </>}
             </ul>
@@ -415,7 +407,7 @@ export function ReportsPage() {
                 return (
                   <div key={m.method} className="rp-method-row">
                     <div className="rp-method-top">
-                      <strong><CreditCard size={13} style={{ verticalAlign: '-2px', marginRight: 6, color: '#2563EB' }} />{PAYMENT_METHOD_LABEL[m.method] ?? m.method}</strong>
+                      <strong>{PAYMENT_METHOD_LABEL[m.method] ?? m.method}</strong>
                       <span><b>{vnd(m.amount)}</b> · {pct}% ({m.invoices} đơn)</span>
                     </div>
                     <div className="rp-method-track"><i style={{ width: `${Math.max(pct, 2)}%` }} /></div>
@@ -434,6 +426,7 @@ function DashboardKpis({ totals, previous, profit }: { totals: ReportTotals; pre
   const netDelta = delta(totals.net, previous?.net)
   const invDelta = delta(totals.invoices, previous?.invoices)
   const avgDelta = delta(totals.averageBill, previous?.averageBill)
+  const marginPct = profit?.summary.grossMarginPercent ?? 0
 
   return (
     <div className="rp-kpi-grid">
@@ -443,7 +436,7 @@ function DashboardKpis({ totals, previous, profit }: { totals: ReportTotals; pre
             <span className="rp-kpi-label">Doanh thu thực</span>
             <strong className="rp-kpi-value">{vnd(totals.net)}</strong>
           </div>
-          <span className="rp-kpi-icon tone-dark"><WalletCards size={20} /></span>
+          <span className="rp-kpi-icon"><Banknote size={16} strokeWidth={1.65} aria-hidden="true" /></span>
         </div>
         <div className="rp-kpi-foot">
           {netDelta != null
@@ -458,11 +451,11 @@ function DashboardKpis({ totals, previous, profit }: { totals: ReportTotals; pre
             <span className="rp-kpi-label">Lợi nhuận gộp</span>
             <strong className="rp-kpi-value">{vnd(profit?.summary.grossProfit ?? totals.net)}</strong>
           </div>
-          <span className="rp-kpi-icon tone-emerald"><TrendingUp size={20} /></span>
+          <span className="rp-kpi-icon"><BarChart2 size={16} strokeWidth={1.65} aria-hidden="true" /></span>
         </div>
         <div className="rp-kpi-foot">
           {profit
-            ? <><span className="rp-delta-up">{profit.summary.grossMarginPercent}% biên LN</span><span>· COGS {vnd(profit.summary.dishCogs)}</span></>
+            ? <><span className={marginPct > 0 ? 'rp-delta-up' : marginPct < 0 ? 'rp-delta-down' : 'rp-delta-neutral'}>{marginPct}% biên LN</span><span>· COGS {vnd(profit.summary.dishCogs)}</span></>
             : <span>Doanh thu gộp: {vnd(totals.gross)}</span>}
         </div>
       </div>
@@ -473,7 +466,7 @@ function DashboardKpis({ totals, previous, profit }: { totals: ReportTotals; pre
             <span className="rp-kpi-label">Số hóa đơn</span>
             <strong className="rp-kpi-value">{totals.invoices.toLocaleString('vi-VN')}</strong>
           </div>
-          <span className="rp-kpi-icon tone-blue"><ReceiptText size={20} /></span>
+          <span className="rp-kpi-icon"><FileText size={16} strokeWidth={1.65} aria-hidden="true" /></span>
         </div>
         <div className="rp-kpi-foot">
           {invDelta != null
@@ -488,7 +481,7 @@ function DashboardKpis({ totals, previous, profit }: { totals: ReportTotals; pre
             <span className="rp-kpi-label">Trung bình / hóa đơn</span>
             <strong className="rp-kpi-value">{vnd(totals.averageBill)}</strong>
           </div>
-          <span className="rp-kpi-icon tone-violet"><BadgeDollarSign size={20} /></span>
+          <span className="rp-kpi-icon"><Calculator size={16} strokeWidth={1.65} aria-hidden="true" /></span>
         </div>
         <div className="rp-kpi-foot">
           {avgDelta != null
@@ -535,7 +528,7 @@ function RevenueBarChart({ points }: { points: { label: string; value: number }[
         const showLabel = points.length <= 8 || i % Math.ceil(points.length / 6) === 0 || i === points.length - 1
         return (
           <g key={`${p.label}-${i}`}>
-            <rect x={x} y={y} width={bw} height={bh} rx={4} fill={p.value > 0 ? '#2563EB' : '#CBD5E1'}>
+            <rect x={x} y={y} width={bw} height={bh} rx={4} fill={p.value > 0 ? '#0F172A' : '#CBD5E1'}>
               <title>{`${p.label}: ${vnd(p.value)}`}</title>
             </rect>
             {showLabel && (
@@ -603,10 +596,10 @@ function TrendLineChart({ points, color, unit }: { points: { label: string; valu
 
 function FinancialMixChart({ totals, profit }: { totals: ReportTotals; profit: ProfitReportResponse | null }) {
   const items = [
-    { label: 'DT gộp', value: totals.gross, color: '#3B82F6' },
-    { label: 'DT thực', value: totals.net, color: '#2563EB' },
-    { label: 'Giá vốn', value: profit?.summary.totalCost ?? 0, color: '#F59E0B' },
-    { label: 'LN gộp', value: Math.max(0, profit?.summary.grossProfit ?? 0), color: '#10B981' },
+    { label: 'DT gộp', value: totals.gross, color: '#64748B' },
+    { label: 'DT thực', value: totals.net, color: '#0F172A' },
+    { label: 'Giá vốn', value: profit?.summary.totalCost ?? 0, color: '#94A3B8' },
+    { label: 'LN gộp', value: Math.max(0, profit?.summary.grossProfit ?? 0), color: '#0F766E' },
   ]
   const maxRaw = Math.max(0, ...items.map((x) => x.value))
   const max = maxRaw > 0 ? maxRaw : 100

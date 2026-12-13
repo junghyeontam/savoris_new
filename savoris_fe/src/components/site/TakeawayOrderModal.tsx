@@ -2,6 +2,7 @@ import { AlertCircle, CheckCircle2, Minus, Plus, ShoppingBag, X } from 'lucide-r
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, get } from '../../api/client'
+import { branchLabel, formatBranchAddress, resolvePublicBranches } from '../../api/site'
 import type { BranchMenuItemResponse, GuestTableResponse, PublicBranchResponse } from '../../api/types'
 import { type WebsiteBranch } from '../../content/website'
 import { cloudinaryDeliveryUrl } from '../../lib/cloudinary'
@@ -52,7 +53,6 @@ export function TakeawayOrderModal({
   const [quantity, setQuantity] = useState(1)
   const [note, setNote] = useState('')
   const [addedFeedback, setAddedFeedback] = useState('')
-  const [branchSwitchWarning, setBranchSwitchWarning] = useState('')
 
   useEffect(() => {
     const el = dialogRef.current
@@ -67,14 +67,13 @@ export function TakeawayOrderModal({
     setQuantity(1)
     setNote('')
     setAddedFeedback('')
-    setBranchSwitchWarning('')
     setBranchesLoading(true)
     setBranchesError('')
     let alive = true
     get<PublicBranchResponse[]>('/public/branches')
       .then((rows) => {
         if (!alive) return
-        const list = Array.isArray(rows) ? rows : []
+        const list = resolvePublicBranches(Array.isArray(rows) ? rows : [])
         setBranches(list)
         // Prefer: (1) current branch page context, (2) existing cart branch, (3) blank so customer actively chooses
         if (contextBranch) {
@@ -181,19 +180,7 @@ export function TakeawayOrderModal({
     if (!dish || !selectedBranch || !branchMenu || !availability.ok) return
     const targetBranch = toCartBranch(selectedBranch)
     if (cart.branch?.id && cart.branch.id !== targetBranch.id && cart.items.length > 0) {
-      const report = syncCartWithBranchMenu(targetBranch, branchMenu)
-      const notices: string[] = []
-      if (report.unavailableNames.length > 0) {
-        notices.push(`Món tạm hết/không bán ở chi nhánh mới: ${report.unavailableNames.join(', ')}`)
-      }
-      if (report.priceChanges.length > 0) {
-        notices.push(`Đã cập nhật giá ${report.priceChanges.length} món theo chi nhánh mới`)
-      }
-      setBranchSwitchWarning(
-        notices.length > 0
-          ? `Đã chuyển giỏ sang ${targetBranch.code} · ${targetBranch.name}. ${notices.join('. ')}.`
-          : `Đã chuyển giỏ sang ${targetBranch.code} · ${targetBranch.name}.`,
-      )
+      syncCartWithBranchMenu(targetBranch, branchMenu)
     }
     addItemToCart(targetBranch, {
       menuItemId: dish.id,
@@ -256,11 +243,6 @@ export function TakeawayOrderModal({
               </p>
               <div className="svt-dish-price">
                 {money(effectivePrice)}
-                {liveDish?.price != null && Number(liveDish.price) !== dish.price && (
-                  <small style={{ marginLeft: 8, fontSize: 12, fontWeight: 400, color: '#a6a198' }}>
-                    (Giá tại {selectedBranch?.code})
-                  </small>
-                )}
               </div>
             </div>
           </div>
@@ -277,27 +259,25 @@ export function TakeawayOrderModal({
               onChange={(e) => {
                 setSelectedBranchId(e.target.value ? Number(e.target.value) : '')
                 setAddedFeedback('')
-                setBranchSwitchWarning('')
               }}
             >
               <option value="">{branchesLoading ? 'Đang tải chi nhánh…' : 'Chọn chi nhánh nhận món'}</option>
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.code} · {b.name}{b.address ? ` — ${b.address}` : ''}{b.acceptingTakeaway === false ? ' (Tạm ngưng mang về)' : ''}
-                </option>
-              ))}
+              {branches.map((b) => {
+                const addr = b.address && b.name && b.address.trim().toLowerCase() === b.name.trim().toLowerCase()
+                  ? formatBranchAddress(undefined, b.city)
+                  : formatBranchAddress(b.address, b.city)
+                return (
+                  <option key={b.id} value={b.id}>
+                    {branchLabel(b)}{addr ? ` — ${addr}` : ''}{b.acceptingTakeaway === false ? ' (Tạm ngưng mang về)' : ''}
+                  </option>
+                )
+              })}
             </select>
             {branchesError && <div className="svt-status-pill svt-status-pill--bad"><AlertCircle size={14} /> {branchesError}</div>}
             {!branchesError && availability.text && (
               <div className={`svt-status-pill svt-status-pill--${availability.tone}`}>
                 {availability.tone === 'ok' ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}
                 <span>{availability.text}</span>
-              </div>
-            )}
-            {branchSwitching && (
-              <div className="svt-status-pill svt-status-pill--warn">
-                <AlertCircle size={14} />
-                <span>Giỏ hiện đang chọn chi nhánh {cart.branch?.code} · {cart.branch?.name}. Khi thêm món này, hệ thống sẽ chuyển giỏ sang chi nhánh mới và tự kiểm tra lại giá/tình trạng các món cũ (không tự xóa mất giỏ).</span>
               </div>
             )}
           </div>
@@ -344,11 +324,6 @@ export function TakeawayOrderModal({
             <strong>{money(effectivePrice * quantity)}</strong>
           </div>
 
-          {branchSwitchWarning && (
-            <div className="svt-status-pill svt-status-pill--warn">
-              <AlertCircle size={14} /> <span>{branchSwitchWarning}</span>
-            </div>
-          )}
           {addedFeedback && (
             <div className="svt-status-pill svt-status-pill--ok" role="status">
               <CheckCircle2 size={14} /> <span>{addedFeedback}</span>

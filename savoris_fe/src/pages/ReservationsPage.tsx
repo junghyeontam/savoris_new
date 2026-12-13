@@ -5,8 +5,15 @@ import type { ReservationHistoryLine, ReservationView, TableView, WaitlistEntryR
 import { useAuth } from '../auth'
 import { ErrorNotice } from '../components/Feedback'
 import { RESERVATION_STATUS_LABEL } from '../lib/access'
+import { VN_PHONE_ERROR, isValidVnPhone, normalizeVnPhone } from '../lib/phone'
+import { readIntInput } from '../lib/number-input'
 
 const day = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+const nowLocalMinute = () => {
+  const d = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
 const STATUS_FILTERS = ['', 'PENDING', 'CONFIRMED', 'CHECKED_IN', 'SEATED', 'COMPLETED', 'CANCELLED', 'REJECTED', 'NO_SHOW', 'EXPIRED']
 const label = (value?: string) => (value ? RESERVATION_STATUS_LABEL[value] ?? value : 'Tất cả trạng thái')
 const statusTone = (value?: string) => value === 'CONFIRMED' || value === 'SEATED' || value === 'CHECKED_IN' ? ' active' : value === 'PENDING' ? ' pending' : ''
@@ -39,10 +46,13 @@ export function actionsFor(row: ReservationView, today: string, now = Date.now()
 }
 
 export function ReservationsPage() {
-  const { session, branches, chainWide, can } = useAuth()
+  const { session, branches, chainWide, can, branchId: headerBranchId, setBranchId: setHeaderBranchId } = useAuth()
   const manage = can('RESERVATION_MANAGE')
   const scopedBranch = session?.staff.branchId ?? undefined
-  const [branchId, setBranchId] = useState<number | undefined>(chainWide ? undefined : scopedBranch)
+  const [branchId, setBranchId] = useState<number | undefined>(chainWide ? headerBranchId : scopedBranch)
+  useEffect(() => {
+    setBranchId(chainWide ? headerBranchId : scopedBranch)
+  }, [chainWide, headerBranchId, scopedBranch])
   const [date, setDate] = useState(day)
   const [status, setStatus] = useState('')
   const [rows, setRows] = useState<ReservationView[]>([])
@@ -54,6 +64,8 @@ export function ReservationsPage() {
   const [wlNote, setWlNote] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [wlBusy, setWlBusy] = useState(false)
   const [live, setLive] = useState(false)
   const [fresh, setFresh] = useState<Set<number>>(() => new Set())
   const [dialog, setDialog] = useState<Dialog | null>(null)
@@ -97,20 +109,28 @@ export function ReservationsPage() {
 
   async function addWaitlist(e: FormEvent) {
     e.preventDefault()
-    if (!branchId || !wlName.trim() || !wlPhone.trim()) return
+    if (wlBusy || !branchId || !wlName.trim() || !wlPhone.trim()) return
+    if (!isValidVnPhone(wlPhone)) {
+      setError(VN_PHONE_ERROR)
+      return
+    }
+    setWlBusy(true); setError('')
     try {
-      await post(`/branches/${branchId}/waitlist`, { guestName: wlName.trim(), guestPhone: wlPhone.trim(), guestCount: Number(wlGuests) || 2, note: wlNote.trim() || undefined })
+      await post(`/branches/${branchId}/waitlist`, { guestName: wlName.trim(), guestPhone: normalizeVnPhone(wlPhone), guestCount: Number(wlGuests) || 2, note: wlNote.trim() || undefined })
       setWlName(''); setWlPhone(''); setWlGuests('2'); setWlNote('')
       setWaitlist(await get<WaitlistEntryResponse[]>(`/branches/${branchId}/waitlist`))
     } catch (err) { setError(err instanceof ApiError ? err.message : 'Không thêm được vào danh sách chờ') }
+    finally { setWlBusy(false) }
   }
 
   async function setWaitlistStatus(id: number, next: 'NOTIFIED' | 'SEATED' | 'CANCELLED') {
-    if (!branchId) return
+    if (!branchId || wlBusy) return
+    setWlBusy(true); setError('')
     try {
       await patch(`/waitlist/${id}/status`, { status: next })
       setWaitlist(await get<WaitlistEntryResponse[]>(`/branches/${branchId}/waitlist`))
     } catch (err) { setError(err instanceof ApiError ? err.message : 'Không cập nhật được hàng chờ') }
+    finally { setWlBusy(false) }
   }
 
   // Pushed by the server the moment a guest books or a booking changes (reuse unified branch stream when scoped to a branch)
@@ -126,9 +146,11 @@ export function ReservationsPage() {
   }, [live, eventsPath, reload])
 
   async function run(call: () => Promise<unknown>) {
-    setError('')
+    if (busy) return
+    setBusy(true); setError('')
     try { await call(); setDialog(null); await reload(true) }
     catch (e) { setError(e instanceof ApiError ? e.message : 'Không cập nhật được đặt bàn') }
+    finally { setBusy(false) }
   }
 
   async function openHistory(row: ReservationView) {
@@ -144,7 +166,7 @@ export function ReservationsPage() {
   return <div className="ap-page">
     <div className="ap-heading"><div><span className="ap-kicker">SAVORIS · TIẾP ĐÓN</span><h1>Đặt bàn</h1><p>Xác nhận, xếp bàn và theo dõi lịch hẹn theo ngày.</p></div>
       <div className="ap-heading-actions">
-        {chainWide && <label className="ap-filter-label">Chi nhánh<select aria-label="Chi nhánh" value={branchId ?? ''} onChange={(e) => setBranchId(e.target.value ? Number(e.target.value) : undefined)}><option value="">Tất cả chi nhánh</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.code} · {b.name}</option>)}</select></label>}
+        {chainWide && <label className="ap-filter-label">Chi nhánh<select aria-label="Chi nhánh" value={branchId ?? ''} onChange={(e) => { const next = e.target.value ? Number(e.target.value) : undefined; setBranchId(next); setHeaderBranchId(next ?? null) }}><option value="">Tất cả chi nhánh</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.code} · {b.name}</option>)}</select></label>}
         <label className="ap-filter-label">Ngày<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
         <label className="ap-filter-label">Trạng thái<select aria-label="Trạng thái" value={status} onChange={(e) => setStatus(e.target.value)}>{STATUS_FILTERS.map((value) => <option key={value} value={value}>{label(value)}</option>)}</select></label>
         {manage && branchId && <button className="ap-primary" onClick={() => setDialog({ kind: 'create' })}><Plus size={15} /> Đặt bàn mới</button>}
@@ -170,13 +192,13 @@ export function ReservationsPage() {
               {r.status === 'PENDING' && r.holdExpiresAt && <span className="ad-hint">Giữ chỗ tới {r.holdExpiresAt.slice(11, 16)} {r.holdExpiresAt.slice(8, 10)}/{r.holdExpiresAt.slice(5, 7)}</span>}</td>
             <td><span className={`ap-status${statusTone(r.status)}`}>{label(r.status)}</span></td>
             <td className="ap-row-actions">
-              {manage && act.confirm && <button className="ap-text-button" onClick={() => void run(() => put(`/reservations/${r.id}/confirm`, {}))}><Check size={14} /> Xác nhận</button>}
-              {manage && act.reject && <button className="ap-text-button" onClick={() => setDialog({ kind: 'reject', row: r })}>Từ chối</button>}
-              {manage && act.checkIn && <button className="ap-text-button" onClick={() => void run(() => put(`/reservations/${r.id}/check-in`, {}))}>Khách đã đến</button>}
-              {manage && act.seat && branchId && <button className="ap-text-button" onClick={() => setDialog({ kind: 'seat', row: r })}>Xếp bàn</button>}
-              {can('TABLE_ASSIGN') && act.table && branchId && <button className="ap-text-button" onClick={() => setDialog({ kind: 'table', row: r })}>Gán bàn</button>}
-              {manage && act.noShow && <button className="ap-text-button" onClick={() => void run(() => put(`/reservations/${r.id}/no-show`, {}))}>Không đến</button>}
-              {manage && act.cancel && <button className="ap-text-button" onClick={() => setDialog({ kind: 'cancel', row: r })}><X size={14} /> Hủy</button>}
+              {manage && act.confirm && <button disabled={busy} className="ap-text-button" onClick={() => void run(() => put(`/reservations/${r.id}/confirm`, {}))}><Check size={14} /> Xác nhận</button>}
+              {manage && act.reject && <button disabled={busy} className="ap-text-button" onClick={() => setDialog({ kind: 'reject', row: r })}>Từ chối</button>}
+              {manage && act.checkIn && <button disabled={busy} className="ap-text-button" onClick={() => void run(() => put(`/reservations/${r.id}/check-in`, {}))}>Khách đã đến</button>}
+              {manage && act.seat && branchId && <button disabled={busy} className="ap-text-button" onClick={() => setDialog({ kind: 'seat', row: r })}>Xếp bàn</button>}
+              {can('TABLE_ASSIGN') && act.table && branchId && <button disabled={busy} className="ap-text-button" onClick={() => setDialog({ kind: 'table', row: r })}>Gán bàn</button>}
+              {manage && act.noShow && <button disabled={busy} className="ap-text-button" onClick={() => void run(() => put(`/reservations/${r.id}/no-show`, {}))}>Không đến</button>}
+              {manage && act.cancel && <button disabled={busy} className="ap-text-button" onClick={() => setDialog({ kind: 'cancel', row: r })}><X size={14} /> Hủy</button>}
               <button className="ap-text-button" aria-label={`Lịch sử đặt bàn ${r.customerName ?? r.id}`} onClick={() => void openHistory(r)}><History size={14} /></button>
             </td>
           </tr>
@@ -189,11 +211,11 @@ export function ReservationsPage() {
           {waitlist.length > 0 && <span className="ap-status pending">{waitlist.length} nhóm đang chờ</span>}
         </div>
         {manage && <form onSubmit={addWaitlist} className="ad-waitlist-form">
-          <input required placeholder="Tên khách" value={wlName} onChange={(e) => setWlName(e.target.value)} />
-          <input required placeholder="Số điện thoại" value={wlPhone} onChange={(e) => setWlPhone(e.target.value)} />
-          <input type="number" min={1} max={30} aria-label="Số khách chờ" title="Số khách" value={wlGuests} onChange={(e) => setWlGuests(e.target.value)} />
-          <input placeholder="Ghi chú" value={wlNote} onChange={(e) => setWlNote(e.target.value)} />
-          <button type="submit" className="ap-primary"><Plus size={15} /> Thêm vào hàng chờ</button>
+          <input required maxLength={120} placeholder="Tên khách" value={wlName} onChange={(e) => setWlName(e.target.value)} />
+          <input required type="tel" maxLength={15} placeholder="0912345678" value={wlPhone} onChange={(e) => setWlPhone(e.target.value)} />
+          <input type="number" min={1} max={30} aria-label="Số khách chờ" title="Số khách" value={wlGuests} onChange={(e) => setWlGuests(readIntInput(e, { max: 30 }))} />
+          <input maxLength={500} placeholder="Ghi chú" value={wlNote} onChange={(e) => setWlNote(e.target.value)} />
+          <button type="submit" className="ap-primary" disabled={wlBusy}><Plus size={15} /> {wlBusy ? 'Đang thêm…' : 'Thêm vào hàng chờ'}</button>
         </form>}
         {waitlist.length > 0 ? <div className="ap-table-wrap"><table className="ap-table">
           <thead><tr><th>#</th><th>Khách</th><th>Số khách</th><th>Ghi chú</th><th>Trạng thái</th>{manage && <th>Thao tác</th>}</tr></thead>
@@ -204,9 +226,9 @@ export function ReservationsPage() {
             <td>{w.note || '—'}</td>
             <td><span className={`ap-status ${w.status === 'NOTIFIED' ? 'active' : 'pending'}`}>{w.status === 'NOTIFIED' ? 'Đã gọi khách' : 'Đang chờ'}</span></td>
             {manage && <td className="ap-row-actions">
-              {w.status === 'WAITING' && <button className="ap-text-button" onClick={() => void setWaitlistStatus(w.id, 'NOTIFIED')}>Gọi khách</button>}
-              <button className="ap-text-button" onClick={() => void setWaitlistStatus(w.id, 'SEATED')}>Đã xếp bàn</button>
-              <button className="ap-text-button" onClick={() => void setWaitlistStatus(w.id, 'CANCELLED')}>Hủy</button>
+              {w.status === 'WAITING' && <button disabled={wlBusy} className="ap-text-button" onClick={() => void setWaitlistStatus(w.id, 'NOTIFIED')}>Gọi khách</button>}
+              <button disabled={wlBusy} className="ap-text-button" onClick={() => void setWaitlistStatus(w.id, 'SEATED')}>Đã xếp bàn</button>
+              <button disabled={wlBusy} className="ap-text-button" onClick={() => void setWaitlistStatus(w.id, 'CANCELLED')}>Hủy</button>
             </td>}
           </tr>)}</tbody>
         </table></div> : <p className="ad-muted" style={{ margin: '4px 0 0' }}>Chưa có khách trong danh sách chờ.</p>}
@@ -232,7 +254,7 @@ export function ReservationsPage() {
           </li>)}</ol>}
           <footer><button className="ap-secondary" onClick={() => setDialog(null)}>Đóng</button></footer>
         </>}
-        {dialog.kind === 'create' && branchId && <CreateForm branchId={branchId} date={date} onClose={() => setDialog(null)}
+        {dialog.kind === 'create' && branchId && <CreateForm branchId={branchId} date={date} busy={busy} onClose={() => setDialog(null)}
           onSubmit={(body) => void run(() => post('/reservations', body))} />}
       </div>
     </div>}
@@ -265,22 +287,30 @@ function TableForm({ row, tables, seat, onSubmit, onClose }: { row: ReservationV
   </form>
 }
 
-function CreateForm({ branchId, date, onSubmit, onClose }: { branchId: number; date: string; onSubmit: (body: object) => void; onClose: () => void }) {
+function CreateForm({ branchId, date, busy, onSubmit, onClose }: { branchId: number; date: string; busy: boolean; onSubmit: (body: object) => void; onClose: () => void }) {
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [guests, setGuests] = useState('2')
   const [at, setAt] = useState(`${date}T19:00`)
   const [notes, setNotes] = useState('')
+  const [formError, setFormError] = useState('')
   return <form className="ap-form" onSubmit={(e) => {
     e.preventDefault()
-    onSubmit({ branchId, customerName: name.trim(), customerPhone: phone.trim(), numberOfGuests: Number(guests), reservationDate: `${at}:00`, notes: notes.trim() || null })
+    if (busy) return
+    if (!isValidVnPhone(phone)) {
+      setFormError(VN_PHONE_ERROR)
+      return
+    }
+    setFormError('')
+    onSubmit({ branchId, customerName: name.trim(), customerPhone: normalizeVnPhone(phone), numberOfGuests: Number(guests), reservationDate: `${at}:00`, notes: notes.trim() || null })
   }}>
     <h2>Đặt bàn qua điện thoại / tại quầy</h2>
+    {formError && <p role="alert" style={{ color: '#dc2626', margin: 0, fontSize: '0.88rem' }}>{formError}</p>}
     <label>Tên khách<input required maxLength={255} value={name} onChange={(e) => setName(e.target.value)} /></label>
-    <label>Số điện thoại<input required pattern="^\+?[0-9 .()\-]{8,20}$" value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
-    <label>Số khách<input type="number" min={1} max={100} required value={guests} onChange={(e) => setGuests(e.target.value)} /></label>
-    <label>Thời gian<input type="datetime-local" required value={at} onChange={(e) => setAt(e.target.value)} /></label>
+    <label>Số điện thoại<input required type="tel" maxLength={15} placeholder="0912345678" value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
+    <label>Số khách<input type="number" min={1} max={100} required value={guests} onChange={(e) => setGuests(readIntInput(e, { max: 100 }))} /></label>
+    <label>Thời gian<input type="datetime-local" min={nowLocalMinute()} required value={at} onChange={(e) => setAt(e.target.value)} /></label>
     <label>Ghi chú<input maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
-    <footer><button type="button" className="ap-secondary" onClick={onClose}>Đóng</button><button>Tạo đặt bàn</button></footer>
+    <footer><button type="button" className="ap-secondary" onClick={onClose}>Đóng</button><button disabled={busy}>{busy ? 'Đang tạo…' : 'Tạo đặt bàn'}</button></footer>
   </form>
 }

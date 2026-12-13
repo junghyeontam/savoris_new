@@ -61,11 +61,9 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
     private StaffEntity owner;
     private StaffEntity managerA;
     private StaffEntity managerB;
-    private StaffEntity hostA;
     private StaffEntity waiterA;
     private StaffEntity cashierA;
     private StaffEntity kitchenA;
-    private StaffEntity accountant;
     private MenuItemEntity bunDau;
     private MenuItemEntity soldOutDish;
 
@@ -76,11 +74,9 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
         owner = createStaff(StaffRole.OWNER, null);
         managerA = createStaff(StaffRole.BRANCH_MANAGER, branchA);
         managerB = createStaff(StaffRole.BRANCH_MANAGER, branchB);
-        hostA = createStaff(StaffRole.HOST, branchA);
         waiterA = createStaff(StaffRole.WAITER, branchA);
         cashierA = createStaff(StaffRole.CASHIER, branchA);
         kitchenA = createStaff(StaffRole.KITCHEN, branchA);
-        accountant = createStaff(StaffRole.ACCOUNTANT, null);
         bunDau = createMenuItem("Bún đậu mắm tôm " + unique(), 95000);
         soldOutDish = createMenuItem("Món tạm hết " + unique(), 70000);
     }
@@ -152,7 +148,6 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
 
         // TC12: Verify persisted DB record
         OrderEntity dbOrder = orderRepository.findById(orderId).orElseThrow();
-        assertThat(dbOrder.getDeliveryFee()).isEqualByComparingTo(BigDecimal.ZERO);
         assertThat(dbOrder.getTableId()).isNull();
         assertThat(dbOrder.getOrderSource()).isEqualTo("WEB_TAKEAWAY");
         assertThat(dbOrder.getSubtotal()).isEqualByComparingTo(BigDecimal.valueOf(210000));
@@ -171,10 +166,8 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
         mockMvc.perform(get("/orders/manage?branchId=" + branchA.getId()).with(as(managerB)))
             .andExpect(status().isForbidden());
 
-        // Accountant does NOT have operational order/takeaway view (403); reconciles via financial invoices/reports only
-        mockMvc.perform(get("/orders/manage?orderType=TAKEAWAY").with(as(accountant)))
-            .andExpect(status().isForbidden());
-        mockMvc.perform(get("/payments").with(as(accountant)))
+        // OWNER reconciles via financial invoices/reports without operational mutation
+        mockMvc.perform(get("/payments").with(as(owner)))
             .andExpect(status().isOk());
 
         // Dashboard immediately counts the newly placed takeaway in openOrders
@@ -182,8 +175,8 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.openOrders", greaterThanOrEqualTo(1)));
 
-        // TC17 + TC32: HOST and WAITER both see incoming pending takeaway of their own branch
-        mockMvc.perform(get("/orders/manage").with(as(hostA)))
+        // TC17 + TC32: CASHIER (Thu ngân & Lễ tân) and WAITER both see incoming pending takeaway of their own branch
+        mockMvc.perform(get("/orders/manage").with(as(cashierA)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.orders[*].code", hasItem(orderCode)));
 
@@ -195,14 +188,14 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.orders[*].code", hasItem(orderCode)));
 
-        // HOST cannot take payment (403)
-        mockMvc.perform(post("/payments").with(as(hostA))
+        // WAITER cannot take payment (403)
+        mockMvc.perform(post("/payments").with(as(waiterA))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"CASH\",\"cashReceived\":" + totalAmount + "}"))
             .andExpect(status().isForbidden());
 
-        // HOST confirms takeaway -> status=OPEN, takeawayStage=CONFIRMED, still paid=false
-        String confirmed = mockMvc.perform(put("/orders/" + orderId + "/takeaway/confirm").with(as(hostA)))
+        // CASHIER confirms takeaway -> status=OPEN, takeawayStage=CONFIRMED, still paid=false
+        String confirmed = mockMvc.perform(put("/orders/" + orderId + "/takeaway/confirm").with(as(cashierA)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("OPEN"))
             .andExpect(jsonPath("$.takeawayStage").value("CONFIRMED"))
@@ -244,7 +237,7 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
         mockMvc.perform(put("/orders/" + orderId + "/takeaway/pack").with(as(waiterA)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.takeawayStage").value("PACKING"))
-            .andExpect(jsonPath("$.confirmedByName").value(hostA.getFullName()))
+            .andExpect(jsonPath("$.confirmedByName").value(cashierA.getFullName()))
             .andExpect(jsonPath("$.packedByName").value(waiterA.getFullName()));
 
         mockMvc.perform(put("/orders/" + orderId + "/takeaway/ready").with(as(waiterA)))
@@ -323,7 +316,7 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
             .andExpect(jsonPath("$.status").value("CANCELLED"))
             .andExpect(jsonPath("$.takeawayStage").value("CANCELLED"));
 
-        // Order 2: HOST rejects with reason -> REJECTED; OWNER cannot reject (403)
+        // Order 2: CASHIER rejects with reason -> REJECTED; OWNER cannot reject (403)
         String order2Body = mockMvc.perform(post("/public/takeaway-orders")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branchA.getId() + ",\"guestName\":\"Khách B\",\"guestPhone\":\"0988776655\","
@@ -335,7 +328,7 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Thử quyền\"}"))
             .andExpect(status().isForbidden());
 
-        mockMvc.perform(put("/orders/" + order2Id + "/takeaway/reject").with(as(hostA))
+        mockMvc.perform(put("/orders/" + order2Id + "/takeaway/reject").with(as(cashierA))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Hết hộp đóng gói\"}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("CANCELLED"))
@@ -380,7 +373,7 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
         int cookOrderId = JsonPath.read(cookBody, "$.orderId");
         int cookTotal = ((Number) JsonPath.read(cookBody, "$.totalAmount")).intValue();
 
-        String confBody = mockMvc.perform(put("/orders/" + cookOrderId + "/takeaway/confirm").with(as(hostA)))
+        String confBody = mockMvc.perform(put("/orders/" + cookOrderId + "/takeaway/confirm").with(as(cashierA)))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         int cookItemId = JsonPath.read(confBody, "$.items[0].id");
 

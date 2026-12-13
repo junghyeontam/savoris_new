@@ -228,6 +228,16 @@ public class FloorServiceImpl implements FloorService {
         if (orderRepository.existsByTableId(tableId)) {
             throw new AppException(ErrorCode.INVALID_STATE, "Table " + table.getName() + " already has orders and cannot be removed");
         }
+        if (diningSessionRepository.findActiveByTable(tableId).isPresent()) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Bàn " + table.getName() + " đang có phiên phục vụ, không thể xóa");
+        }
+        if (reservationRepository.existsByTableIdAndStatusIn(tableId, List.of(
+            com.savoris.constant.ReservationStatus.PENDING,
+            com.savoris.constant.ReservationStatus.CONFIRMED,
+            com.savoris.constant.ReservationStatus.CHECKED_IN,
+            com.savoris.constant.ReservationStatus.SEATED))) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Bàn " + table.getName() + " đang có lịch đặt bàn hoạt động, không thể xóa");
+        }
         Integer branchId = areaRepository.findById(table.getAreaId()).map(AreaEntity::getBranchId).orElse(null);
         diningTableRepository.delete(table);
         auditLogger.log(staffId, branchId, "TABLE_DELETED", "TABLE", tableId,

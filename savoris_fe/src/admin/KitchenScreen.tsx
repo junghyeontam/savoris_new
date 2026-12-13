@@ -8,6 +8,7 @@ import { ViewOnlyBadge, clock } from './shared'
 import { promptDialog } from '../components/ui/Dialog'
 
 type Station = 'KITCHEN' | 'BAR'
+type StationFilter = 'ALL' | Station
 type IssueType = 'OUT_OF_STOCK' | 'DELAYED' | 'CANNOT_PREPARE' | 'OTHER'
 interface Ticket extends KitchenTicketResponse {
   station?: Station; tableName?: string
@@ -21,15 +22,14 @@ export const ISSUE_LABEL: Record<IssueType, string> = {
 }
 
 /**
- * Kitchen display. Kitchen and bar accounts see their own station and work the tickets with one tap each
- * ("Nhận" then "Xong"); a new ticket rings. The manager and the owner watch either station in view mode.
+ * Kitchen display. Kitchen & Bar staff see both stations by default and can switch between Tất cả / Bếp / Bar;
+ * managers and owners watch any station in view mode.
  */
 export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { branchId?: number; viewOnly?: boolean }) {
-  const { branchId: own, branches, can, role } = useAuth()
+  const { branchId: own, branches, can } = useAuth()
   const toast = useToast()
   const branchId = forBranch ?? own
-  const fixedStation: Station | null = role === 'BAR' ? 'BAR' : role === 'KITCHEN' ? 'KITCHEN' : null
-  const [station, setStation] = useState<Station>(fixedStation ?? 'KITCHEN')
+  const [station, setStation] = useState<StationFilter>('ALL')
   const works = !forcedView && can('KITCHEN_WORK')
   const soldOut = !forcedView && can('MENU_AVAILABILITY')
   const [tickets, setTickets] = useState<Ticket[]>([])
@@ -49,7 +49,7 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
     if (!branchId) return
     try {
       const [queue, l] = await Promise.all([
-        get<Ticket[]>(`/kitchen/branches/${branchId}/queue?station=${station}`),
+        get<Ticket[]>(`/kitchen/branches/${branchId}/queue${station === 'ALL' ? '' : `?station=${station}`}`),
         get<BranchLoadResponse>(`/kitchen/branches/${branchId}/load`),
       ])
       const ids = new Set(queue.map((t) => t.itemId!))
@@ -128,12 +128,12 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
   return <div className="ad-kds">
     <header className="ad-kds-head">
       <div>
-        <h1>{station === 'BAR' ? <><Martini size={22} /> Bar</> : <><UtensilsCrossed size={22} /> Bếp</>} <span>{branchName}</span>{!works && <ViewOnlyBadge />}</h1>
+        <h1>{station === 'BAR' ? <><Martini size={22} /> Bar</> : station === 'KITCHEN' ? <><UtensilsCrossed size={22} /> Bếp</> : <><UtensilsCrossed size={22} /> Bếp &amp; Bar</>} <span>{branchName}</span>{!works && <ViewOnlyBadge />}</h1>
         <p>{connected ? 'Đang đồng bộ trực tiếp' : 'Đang kết nối lại · tự làm mới'} · tải bếp {load?.loadPercent ?? 0}%</p>
       </div>
       <div className="ad-kds-tools">
-        {!fixedStation && <div className="ad-seg" role="radiogroup" aria-label="Trạm">{(['KITCHEN', 'BAR'] as Station[]).map((s) =>
-          <button key={s} role="radio" aria-checked={station === s} className={station === s ? 'is-on' : ''} onClick={() => setStation(s)}>{s === 'BAR' ? 'Bar' : 'Bếp'}</button>)}</div>}
+        <div className="ad-seg" role="radiogroup" aria-label="Trạm">{([['ALL', 'Tất cả'], ['KITCHEN', 'Bếp'], ['BAR', 'Bar']] as const).map(([s, label]) =>
+          <button key={s} role="radio" aria-checked={station === s} className={station === s ? 'is-on' : ''} onClick={() => setStation(s)}>{label}</button>)}</div>
         {works && <button className="ap-secondary" onClick={() => setSound((v) => !v)} aria-pressed={sound}>{sound ? <Bell size={15} /> : <BellOff size={15} />} Âm báo</button>}
         {soldOut && <button className="ap-secondary" onClick={() => setShowMenu((v) => !v)}><Ban size={15} /> Báo hết món</button>}
       </div>
@@ -170,6 +170,7 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
           </header>
           <ul>{items.map((t) => <li key={t.itemId} className={`is-${t.status?.toLowerCase()}${t.priority === 'LATE' ? ' is-late' : ''}${t.priority === 'ISSUE' ? ' is-issue' : ''}`}>
             <div className="ad-ticket-dish"><b>{t.quantity} ×</b> {t.itemName}
+              {station === 'ALL' && t.station && <span className="ap-status" style={{ marginLeft: 6, fontSize: 11 }}>{t.station === 'BAR' ? 'Bar' : 'Bếp'}</span>}
               {t.priority === 'LATE' && <em className="ad-void">Trễ</em>}
               {t.allergyNote && <em className="ad-void" role="note">⚠ Dị ứng: {t.allergyNote}</em>}
               {t.note && <em>{t.note}</em>}

@@ -2,6 +2,7 @@ import { Save } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { get, put } from '../api/client'
 import { useAuth } from '../auth'
+import { readDecimalInput } from '../lib/number-input'
 
 interface VatSetting { percent: number }
 interface BankAccount { bank: string; accountNumber: string; accountName: string; autoConfirm: boolean; webhookPath: string }
@@ -24,7 +25,7 @@ function Section({ title, children, action }: { title: string; children: React.R
 
 export function SystemSettings() {
   const { branches } = useAuth()
-  const [vat, setVat] = useState<number>(10)
+  const [vat, setVat] = useState<string>('10')
   const [vatSaving, setVatSaving] = useState(false)
   const [vatMsg, setVatMsg] = useState('')
 
@@ -34,7 +35,7 @@ export function SystemSettings() {
   const [bankMsg, setBankMsg] = useState('')
 
   useEffect(() => {
-    get<VatSetting>('/settings/vat').then(v => setVat(Number(v.percent))).catch(() => {})
+    get<VatSetting>('/settings/vat').then(v => setVat(String(Number(v.percent)))).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -45,9 +46,14 @@ export function SystemSettings() {
   }, [selectedBranch])
 
   async function saveVat() {
+    const parsed = vat.trim() === '' ? NaN : Number(vat)
+    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100) {
+      setVatMsg('Thuế VAT phải từ 0 đến 100%.')
+      return
+    }
     setVatSaving(true); setVatMsg('')
     try {
-      await put('/settings/vat', { percent: vat })
+      await put('/settings/vat', { percent: parsed })
       setVatMsg('Đã lưu!')
     } catch { setVatMsg('Lỗi, thử lại.') }
     finally { setVatSaving(false) }
@@ -82,7 +88,7 @@ export function SystemSettings() {
       }>
         <Field label="Thuế VAT (%)">
           <input className="cms-input" type="number" min={0} max={100} step={0.5}
-            value={vat} onChange={e => setVat(Number(e.target.value))} style={{ width: 100 }} />
+            value={vat} onChange={e => setVat(readDecimalInput(e, { max: 100 }))} style={{ width: 100 }} />
         </Field>
         <p className="sys-hint">Áp dụng cho các đơn hàng tạo sau khi thay đổi. Đơn cũ giữ nguyên thuế tại thời điểm tạo.</p>
       </Section>

@@ -67,11 +67,13 @@ describe('Admin branch editor', () => {
       return [] as never
     })
     vi.mocked(put).mockResolvedValue({} as never)
-    vi.stubGlobal('confirm', vi.fn(() => true))
 
     render(<MemoryRouter initialEntries={['/admin/staff']}><AdminRoutes /></MemoryRouter>)
     await screen.findByText('Nhân viên thử')
     fireEvent.click(screen.getByRole('button', { name: 'Mở khóa' }))
+
+    const bar = await screen.findByRole('alertdialog')
+    fireEvent.click(bar.querySelector('.confirm-bar-btn--primary')!)
 
     await waitFor(() => expect(put).toHaveBeenCalledWith('/staff/7/activate'))
     expect(await screen.findByText('Đang hoạt động')).toBeTruthy()

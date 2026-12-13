@@ -31,7 +31,7 @@ class ForcedPasswordChangeTest extends IntegrationTestSupport {
         String username = "moi" + n;
         String created = mockMvc.perform(post("/staff").with(as(manager)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"code\":\"M" + n + "\",\"fullName\":\"Nhân viên mới\",\"username\":\"" + username + "\","
-                    + "\"email\":\"moi" + n + "@savoris.vn\",\"phone\":\"0911" + n + "\",\"role\":\"CASHIER\","
+                    + "\"email\":\"moi" + n + "@savoris.vn\",\"phone\":\"0911" + String.format("%06d", n) + "\",\"role\":\"CASHIER\","
                     + "\"branchId\":" + a.getId() + ",\"hourlyRate\":30000,\"password\":\"Welcome@123\"}"))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         int staffId = JsonPath.read(created, "$.id");

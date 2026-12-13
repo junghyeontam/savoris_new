@@ -3,6 +3,7 @@ package com.savoris.dto.request;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -24,6 +25,7 @@ import java.util.List;
 @AllArgsConstructor
 public class ReceivePurchaseOrderRequest {
     private Boolean partial;
+    @Size(max = 500)
     private String note;
 
     @Valid
@@ -42,6 +44,7 @@ public class ReceivePurchaseOrderRequest {
         @DecimalMin(value = "0", message = "Received quantity must not be negative")
         private BigDecimal receivedQuantity;
 
+        @Size(max = 60, message = "Batch code must be at most 60 characters")
         private String batchCode;
         private LocalDate expiryDate;
     }

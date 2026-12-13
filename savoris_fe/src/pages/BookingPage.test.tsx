@@ -29,4 +29,24 @@ describe('Public booking page', () => {
     expect(await screen.findByText('DB-41')).toBeInTheDocument()
     expect(getMock).not.toHaveBeenCalledWith('/public/site')
   })
+
+  it('allows clearing Số khách without sticking at 0 and strips leading zeros on input', async () => {
+    render(<MemoryRouter initialEntries={['/dat-ban?chi-nhanh=hoan-kiem']}><Routes><Route path="/dat-ban" element={<BookingPage />} /></Routes></MemoryRouter>)
+    const guestsInput = (await screen.findByLabelText('Số khách')) as HTMLInputElement
+
+    fireEvent.change(guestsInput, { target: { value: '' } })
+    expect(guestsInput.value).toBe('')
+
+    fireEvent.change(guestsInput, { target: { value: '005' } })
+    expect(guestsInput.value).toBe('5')
+
+    fireEvent.click(await screen.findByRole('button', { name: '15:30' }))
+    fireEvent.change(screen.getByLabelText('Họ tên'), { target: { value: 'Nguyễn Ngọc Nam' } })
+    fireEvent.change(screen.getByLabelText('Số điện thoại'), { target: { value: '0374838483' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi yêu cầu đặt bàn' }))
+
+    await waitFor(() => expect(postMock).toHaveBeenCalledWith('/reservations/guest', expect.objectContaining({
+      branchId: 1, guestName: 'Nguyễn Ngọc Nam', guestPhone: '0374838483', numberOfGuests: 5,
+    })))
+  })
 })

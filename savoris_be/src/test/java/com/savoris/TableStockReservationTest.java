@@ -183,7 +183,7 @@ class TableStockReservationTest extends IntegrationTestSupport {
     @Test
     void reservationIsSavedWithGuestDetails_andFollowsItsLifecycle() throws Exception {
         CustomerEntity customer = new CustomerEntity();
-        customer.setPhone("0912" + unique());
+        customer.setPhone("0912" + String.format("%06d", unique()));
         customer.setFullName("Nguyen Van A");
         customer = customerRepository.save(customer);
         // Inside the default opening hours (bookings outside them are refused)
@@ -255,7 +255,7 @@ class TableStockReservationTest extends IntegrationTestSupport {
     @Test
     void reservationInThePastIsRejected() throws Exception {
         CustomerEntity customer = new CustomerEntity();
-        customer.setPhone("0913" + unique());
+        customer.setPhone("0913" + String.format("%06d", unique()));
         customer = customerRepository.save(customer);
 
         mockMvc.perform(post("/reservations").with(as(manager)).contentType(MediaType.APPLICATION_JSON)

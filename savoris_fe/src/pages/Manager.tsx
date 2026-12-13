@@ -67,7 +67,7 @@ function useAction() {
 
 // ---------------------------------------------------------------- staff
 
-const HIREABLE: CreateStaffRequest['role'][] = ['WAITER', 'KITCHEN', 'HOST', 'CASHIER', 'BAR']
+const HIREABLE: CreateStaffRequest['role'][] = ['CASHIER', 'WAITER', 'KITCHEN']
 
 function Staff({ branchId }: { branchId: number }) {
   const { role } = useAuth()

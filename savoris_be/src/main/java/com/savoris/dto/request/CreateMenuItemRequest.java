@@ -3,6 +3,7 @@ package com.savoris.dto.request;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -16,9 +17,11 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 public class CreateMenuItemRequest {
     @NotBlank(message = "Item code is required")
+    @Size(max = 50)
     private String code;
 
     @NotBlank(message = "Item name is required")
+    @Size(max = 150)
     private String name;
 
     private String description;
@@ -30,6 +33,7 @@ public class CreateMenuItemRequest {
     @DecimalMin("0")
     private BigDecimal basePrice;
 
+    @Size(max = 500)
     private String imageUrl;
     private String unit = "phần";
     private Boolean isActive = true;

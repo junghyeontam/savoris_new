@@ -43,7 +43,7 @@ class ChainScopeEndpointTest extends IntegrationTestSupport {
     @Test
     void aMenuPermissionGrantedAtOneBranchDoesNotEditTheChainMenu() throws Exception {
         BranchEntity a = createBranch(10);
-        StaffEntity staff = createStaff(StaffRole.HOST, a);
+        StaffEntity staff = createStaff(StaffRole.CASHIER, a);
         // A role configured in the database with MENU_MANAGE, held at branch A only
         assign(staff, roleWith("MENU_MANAGE"), AssignmentScopeType.BRANCH, a.getId());
 

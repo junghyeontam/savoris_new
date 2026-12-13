@@ -52,7 +52,7 @@ class SecurityRulesTest extends IntegrationTestSupport {
     private String staffJson(String role, BranchEntity at) {
         int n = unique();
         return "{\"code\":\"N" + n + "\",\"fullName\":\"New " + n + "\",\"username\":\"new" + n + "\","
-            + "\"email\":\"new" + n + "@savoris.vn\",\"phone\":\"0900" + n + "\",\"role\":\"" + role + "\","
+            + "\"email\":\"new" + n + "@savoris.vn\",\"phone\":\"0900" + String.format("%06d", n) + "\",\"role\":\"" + role + "\","
             + "\"branchId\":" + (at != null ? at.getId() : "null") + ",\"hourlyRate\":30000,\"password\":\"Welcome@123\"}";
     }
 
@@ -65,26 +65,31 @@ class SecurityRulesTest extends IntegrationTestSupport {
 
     @Test
     void managerHiresOnlyTheBranchTeam_forTheirOwnBranch() throws Exception {
-        for (String role : List.of("HOST", "WAITER", "CASHIER", "KITCHEN", "BAR")) {
+        for (String role : List.of("CASHIER", "WAITER", "KITCHEN")) {
             mockMvc.perform(post("/staff").with(as(manager)).contentType(MediaType.APPLICATION_JSON)
                     .content(staffJson(role, branch)))
                 .andExpect(status().isCreated());
         }
-        for (String role : List.of("OWNER", "BRANCH_MANAGER", "ACCOUNTANT")) {
+        for (String role : List.of("OWNER", "BRANCH_MANAGER")) {
             mockMvc.perform(post("/staff").with(as(manager)).contentType(MediaType.APPLICATION_JSON)
                     .content(staffJson(role, branch)))
                 .andExpect(status().isForbidden());
+        }
+        for (String retired : List.of("HOST", "BAR", "ACCOUNTANT")) {
+            mockMvc.perform(post("/staff").with(as(owner)).contentType(MediaType.APPLICATION_JSON)
+                    .content(staffJson(retired, branch)))
+                .andExpect(status().isBadRequest());
         }
         mockMvc.perform(post("/staff").with(as(manager)).contentType(MediaType.APPLICATION_JSON)
                 .content(staffJson("WAITER", createBranch(null))))
             .andExpect(status().isForbidden());
 
-        // The owner creates other owners, managers and accountants; chain roles carry no branch
+        // The owner creates other owners and managers; chain roles carry no branch
         mockMvc.perform(post("/staff").with(as(owner)).contentType(MediaType.APPLICATION_JSON)
                 .content(staffJson("BRANCH_MANAGER", branch)))
             .andExpect(status().isCreated());
         mockMvc.perform(post("/staff").with(as(owner)).contentType(MediaType.APPLICATION_JSON)
-                .content(staffJson("ACCOUNTANT", branch)))
+                .content(staffJson("OWNER", branch)))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.branchId").doesNotExist());
     }
@@ -111,7 +116,7 @@ class SecurityRulesTest extends IntegrationTestSupport {
         mockMvc.perform(get("/inventory/branch/" + branch.getId()).with(as(cashier))).andExpect(status().isForbidden());
         mockMvc.perform(get("/inventory/branch/" + branch.getId()).with(as(manager))).andExpect(status().isOk());
 
-        // Only kitchen and bar move dishes through the kitchen
+        // Only kitchen moves dishes through the kitchen/bar queue
         for (StaffEntity notCook : List.of(manager, cashier, waiter, owner)) {
             mockMvc.perform(put("/kitchen/items/1/start").with(as(notCook))).andExpect(status().isForbidden());
         }
@@ -271,7 +276,7 @@ class SecurityRulesTest extends IntegrationTestSupport {
 
     @Test
     void lockedAccountCannotSignIn_untilUnlocked() throws Exception {
-        StaffEntity someone = createStaff(StaffRole.HOST, branch);
+        StaffEntity someone = createStaff(StaffRole.CASHIER, branch);
         someone.setPasswordHash(passwordEncoder.encode("Right@123"));
         staffRepository.save(someone);
         String right = "{\"username\":\"" + someone.getUsername() + "\",\"password\":\"Right@123\"}";

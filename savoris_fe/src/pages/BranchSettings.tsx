@@ -21,7 +21,7 @@ async function geocode(address: string, city: string): Promise<{ lat: number; ln
 // Branch details (name, address, map position, kitchen capacity); the owner also adds and closes branches here
 export function BranchSettings({ branch }: { branch: BranchResponse }) {
   const { role, branches, setBranchId, reloadBranches } = useAuth()
-  const owner = role === 'ADMIN'
+  const owner = role === 'OWNER' || role === 'ADMIN'
   return (
     <div style={{ display: 'grid', gap: 18 }}>
       {owner && <BranchList branches={branches} current={branch.id} onPick={setBranchId} />}

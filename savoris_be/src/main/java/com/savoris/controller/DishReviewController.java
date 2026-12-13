@@ -5,6 +5,11 @@ import com.savoris.exception.ErrorCode;
 import com.savoris.security.Can;
 import com.savoris.security.CustomerPrincipal;
 import com.savoris.service.DishReviewService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -21,9 +26,13 @@ public class DishReviewController {
 
     private final DishReviewService dishReviewService;
 
-    public record SubmitReviewRequest(Integer menuItemId, Integer rating, String comment) {}
+    public record SubmitReviewRequest(
+        @NotNull(message = "Thiếu mã món ăn") Integer menuItemId,
+        @NotNull(message = "Điểm đánh giá là bắt buộc") @Min(1) @Max(5) Integer rating,
+        @Size(max = 1000, message = "Nội dung đánh giá tối đa 1000 ký tự") String comment
+    ) {}
 
-    public record ModerateReviewRequest(boolean hidden, String note) {}
+    public record ModerateReviewRequest(boolean hidden, @Size(max = 500) String note) {}
 
     /** Public: rating summary across all dishes for menu showcase badges */
     @GetMapping("/public/reviews/summary")
@@ -39,7 +48,7 @@ public class DishReviewController {
 
     /** Customer-only: create or update own review for a dish */
     @PostMapping("/customer/reviews")
-    public ResponseEntity<DishReviewService.ReviewView> upsert(@RequestBody SubmitReviewRequest req) {
+    public ResponseEntity<DishReviewService.ReviewView> upsert(@Valid @RequestBody SubmitReviewRequest req) {
         return ResponseEntity.ok(
             dishReviewService.upsertReview(currentCustomerId(), req.menuItemId(), req.rating(), req.comment())
         );
@@ -63,7 +72,7 @@ public class DishReviewController {
     @PatchMapping("/reviews/{reviewId}/visibility")
     @PreAuthorize(Can.MENU_MANAGE_CHAIN)
     public ResponseEntity<DishReviewService.ReviewView> moderate(@PathVariable Integer reviewId,
-                                                                 @RequestBody ModerateReviewRequest req) {
+                                                                 @Valid @RequestBody ModerateReviewRequest req) {
         return ResponseEntity.ok(dishReviewService.setVisibility(currentStaffId(), reviewId, req.hidden(), req.note()));
     }
 

@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Branch isolation. An account with CHAIN_SCOPE (owner, accountant) reads every branch; every other account only
+ * Branch isolation. An account with CHAIN_SCOPE (owner) reads every branch; every other account only
  * ever touches the branch it belongs to, whatever branch id the request names.
  */
 @Component

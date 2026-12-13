@@ -3,7 +3,6 @@ package com.savoris.dto.response;
 import com.savoris.constant.OrderItemStatus;
 import com.savoris.constant.OrderType;
 import com.savoris.constant.TakeawayStage;
-import com.savoris.constant.VoidResolution;
 import com.savoris.entity.OrderEntity;
 import com.savoris.entity.OrderItemEntity;
 import lombok.AllArgsConstructor;
@@ -33,7 +32,6 @@ public class KitchenTicketResponse {
     private LocalDateTime orderedAt;
     private long waitingMinutes;
     private String voidReason;
-    private VoidResolution voidResolution;
     // Kitchen or bar: each screen shows its own tickets
     private com.savoris.constant.KitchenStation station;
     // Name of the table, so the ticket reads "Bàn 5" without another lookup
@@ -64,7 +62,6 @@ public class KitchenTicketResponse {
             item.getOrderedAt(),
             Duration.between(item.getOrderedAt(), now).toMinutes(),
             item.getVoidReason(),
-            item.getVoidResolution(),
             item.getStation(),
             null, null, null, null, null, "NORMAL",
             order.getPickupAt(),

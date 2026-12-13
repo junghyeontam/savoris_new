@@ -6,6 +6,7 @@ import { useAuth } from '../auth'
 import { ErrorNotice } from '../components/Feedback'
 import { useToast } from '../components/Toast'
 import { PageHeading } from './shared'
+import { readIntInput } from '../lib/number-input'
 
 const DAYS = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật']
 
@@ -38,6 +39,12 @@ export function BranchSchedulePage() {
   const [days, setDays] = useState<string[]>(Array(7).fill(''))
   const [closures, setClosures] = useState<BranchClosure[]>([])
   const [policy, setPolicy] = useState<ReservationPolicy | null>(null)
+  const [policyForm, setPolicyForm] = useState({
+    slotMinutes: '',
+    durationMinutes: '',
+    pendingHoldMinutes: '',
+    noShowGraceMinutes: '',
+  })
   const [closureDate, setClosureDate] = useState('')
   const [closureReason, setClosureReason] = useState('')
   const [error, setError] = useState('')
@@ -52,7 +59,14 @@ export function BranchSchedulePage() {
         get<BranchClosure[]>(`/branches/${branchId}/closures`),
         get<ReservationPolicy>(`/branches/${branchId}/reservation-policy`),
       ])
-      setHours(h); setDays(DAYS.map((_, i) => formatDay(h.windows, i + 1))); setClosures(c); setPolicy(p); setError('')
+      setHours(h); setDays(DAYS.map((_, i) => formatDay(h.windows, i + 1))); setClosures(c); setPolicy(p)
+      setPolicyForm({
+        slotMinutes: String(p.slotMinutes),
+        durationMinutes: String(p.durationMinutes),
+        pendingHoldMinutes: String(p.pendingHoldMinutes),
+        noShowGraceMinutes: String(p.noShowGraceMinutes),
+      })
+      setError('')
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Không tải được lịch của chi nhánh') }
   }, [branchId])
   useEffect(() => { void load() }, [load])
@@ -77,10 +91,28 @@ export function BranchSchedulePage() {
   const savePolicy = (e: FormEvent) => {
     e.preventDefault()
     if (!policy) return
+    const slotMinutes = Number(policyForm.slotMinutes)
+    const durationMinutes = Number(policyForm.durationMinutes)
+    const pendingHoldMinutes = Number(policyForm.pendingHoldMinutes)
+    const noShowGraceMinutes = Number(policyForm.noShowGraceMinutes)
+    if (!policyForm.slotMinutes || !Number.isInteger(slotMinutes) || slotMinutes < 5 || slotMinutes > 240) {
+      toast('Bước khung giờ phải từ 5 đến 240 phút', true); return
+    }
+    if (!policyForm.durationMinutes || !Number.isInteger(durationMinutes) || durationMinutes < 15 || durationMinutes > 720) {
+      toast('Thời lượng giữ bàn phải từ 15 đến 720 phút', true); return
+    }
+    if (!policyForm.pendingHoldMinutes || !Number.isInteger(pendingHoldMinutes) || pendingHoldMinutes < 5 || pendingHoldMinutes > 10080) {
+      toast('Thời gian giữ yêu cầu chưa xác nhận phải từ 5 đến 10080 phút', true); return
+    }
+    if (!policyForm.noShowGraceMinutes || !Number.isInteger(noShowGraceMinutes) || noShowGraceMinutes < 0 || noShowGraceMinutes > 240) {
+      toast('Thời gian chờ khách trễ phải từ 0 đến 240 phút', true); return
+    }
     void run('Đã lưu chính sách đặt bàn', () => put(`/branches/${branchId}/reservation-policy`, {
-      slotMinutes: policy.slotMinutes, durationMinutes: policy.durationMinutes,
+      slotMinutes,
+      durationMinutes,
       capacity: null,
-      pendingHoldMinutes: policy.pendingHoldMinutes, noShowGraceMinutes: policy.noShowGraceMinutes,
+      pendingHoldMinutes,
+      noShowGraceMinutes,
     }))
   }
 
@@ -125,14 +157,14 @@ export function BranchSchedulePage() {
     {policy && <section className="ap-panel" aria-labelledby="policy-title">
       <h2 id="policy-title">Chính sách đặt bàn</h2>
       <form className="ap-form" onSubmit={savePolicy}>
-        <label>Bước khung giờ (phút)<input type="number" min={5} max={240} required value={policy.slotMinutes}
-          onChange={(e) => setPolicy({ ...policy, slotMinutes: Number(e.target.value) })} /></label>
-        <label>Thời lượng giữ bàn cho một lượt (phút)<input type="number" min={15} max={720} required value={policy.durationMinutes}
-          onChange={(e) => setPolicy({ ...policy, durationMinutes: Number(e.target.value) })} /></label>
-        <label>Giữ yêu cầu chưa xác nhận tối đa (phút)<input type="number" min={5} max={10080} required value={policy.pendingHoldMinutes}
-          onChange={(e) => setPolicy({ ...policy, pendingHoldMinutes: Number(e.target.value) })} /></label>
-        <label>Chờ khách đến trễ trước khi tính không đến (phút)<input type="number" min={0} max={240} required value={policy.noShowGraceMinutes}
-          onChange={(e) => setPolicy({ ...policy, noShowGraceMinutes: Number(e.target.value) })} /></label>
+        <label>Bước khung giờ (phút)<input type="number" min={5} max={240} required value={policyForm.slotMinutes}
+          onChange={(e) => setPolicyForm({ ...policyForm, slotMinutes: readIntInput(e, { max: 240 }) })} /></label>
+        <label>Thời lượng giữ bàn cho một lượt (phút)<input type="number" min={15} max={720} required value={policyForm.durationMinutes}
+          onChange={(e) => setPolicyForm({ ...policyForm, durationMinutes: readIntInput(e, { max: 720 }) })} /></label>
+        <label>Giữ yêu cầu chưa xác nhận tối đa (phút)<input type="number" min={5} max={10080} required value={policyForm.pendingHoldMinutes}
+          onChange={(e) => setPolicyForm({ ...policyForm, pendingHoldMinutes: readIntInput(e, { max: 10080 }) })} /></label>
+        <label>Chờ khách đến trễ trước khi tính không đến (phút)<input type="number" min={0} max={240} required value={policyForm.noShowGraceMinutes}
+          onChange={(e) => setPolicyForm({ ...policyForm, noShowGraceMinutes: readIntInput(e, { max: 240 }) })} /></label>
         <button disabled={busy}>Lưu chính sách</button>
       </form>
     </section>}

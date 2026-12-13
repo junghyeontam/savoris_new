@@ -2,6 +2,7 @@ import { ArrowLeft, BellRing, Check, Clock, Copy, ExternalLink, Landmark, Packag
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError, get, post } from '../api/client'
+import { formatBranchAddress, mediaUrl, publicBranchDisplayName } from '../api/site'
 import type { TakeawayStage, WebTakeawayResponse } from '../api/types'
 import { Counter } from '../components/Counter'
 import { DishThumb } from '../components/DishThumb'
@@ -147,8 +148,8 @@ export function TakeawayTrack() {
         <div className="guest-table">Đơn mang về</div>
         <div className="guest-code"><Counter value={o.code!.split('-').pop()!} label={`Mã đơn ${o.code}`} size="lg" /></div>
         <div className="guest-where">
-          {o.code} · {o.branchName}
-          {o.branchAddress && o.branchAddress !== 'Chưa cập nhật' ? ` · ${o.branchAddress}` : ''}
+          {o.code} · {publicBranchDisplayName(o.branchName)}
+          {formatBranchAddress(o.branchAddress) ? ` · ${formatBranchAddress(o.branchAddress)}` : ''}
           {o.pickupAt && (
             <> · <Clock size={13} style={{ verticalAlign: '-2px' }} /> Hẹn nhận {new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(o.pickupAt))}</>
           )}
@@ -192,7 +193,7 @@ export function TakeawayTrack() {
           <section className="panel pay-transfer">
             <h2><Landmark size={18} aria-hidden="true" /> Chuyển khoản VietQR</h2>
             {o.transferQrUrl
-              ? <img src={o.transferQrUrl} alt="Mã QR chuyển khoản của quán" className="transfer-qr" />
+              ? <img src={mediaUrl(o.transferQrUrl) ?? o.transferQrUrl} alt="Mã QR chuyển khoản của quán" className="transfer-qr" />
               : <p className="muted">Quán chưa cài mã QR, vui lòng trả tiền mặt hoặc thẻ tại quầy.</p>}
             <div className="transfer-facts">
               {o.bankAccount && <>
@@ -207,7 +208,7 @@ export function TakeawayTrack() {
                 <button className="btn btn-sm btn-ghost" onClick={() => copy(o.code!)}><Copy size={14} aria-hidden="true" /> Chép</button></div>
             </div>
             {o.transferQrUrl && (
-              <a className="btn btn-block" href={o.transferQrUrl} target="_blank" rel="noreferrer">
+              <a className="btn btn-block" href={mediaUrl(o.transferQrUrl) ?? o.transferQrUrl} target="_blank" rel="noreferrer">
                 <ExternalLink size={16} aria-hidden="true" /> Mở ảnh mã QR để lưu / quét
               </a>
             )}

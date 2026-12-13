@@ -23,8 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
  * screen) and one login per role so the first people can sign in. No menu, tables, stock, customers or
  * promotions are created: that is real data the chain enters itself.
  *
- * Accounts (all with savoris.bootstrap.password), one per role: admin (owner) and ketoan (accountant) for the whole chain;
- * quanly, letan, phucvu, thungan, daubep, phache at CN01.
+ * Accounts (all with savoris.bootstrap.password), one per role: admin (owner) for the whole chain;
+ * quanly, thungan, phucvu, daubep at CN01.
  */
 @Slf4j
 @Component
@@ -67,14 +67,11 @@ public class BootstrapDataSeeder implements ApplicationRunner {
             Integer firstBranch = branchRepository.findByCode("CN01").map(BranchEntity::getId).orElseThrow();
             String hash = passwordEncoder.encode(password);
             account("admin", "Chủ chuỗi", StaffRole.OWNER, null, hash);
-            account("ketoan", "Kế toán chuỗi", StaffRole.ACCOUNTANT, null, hash);
             account("quanly", "Quản lý CN01", StaffRole.BRANCH_MANAGER, firstBranch, hash);
-            account("letan", "Lễ tân CN01", StaffRole.HOST, firstBranch, hash);
+            account("thungan", "Thu ngân & Lễ tân CN01", StaffRole.CASHIER, firstBranch, hash);
             account("phucvu", "Phục vụ CN01", StaffRole.WAITER, firstBranch, hash);
-            account("thungan", "Thu ngân CN01", StaffRole.CASHIER, firstBranch, hash);
-            account("daubep", "Bếp CN01", StaffRole.KITCHEN, firstBranch, hash);
-            account("phache", "Bar CN01", StaffRole.BAR, firstBranch, hash);
-            log.info("Created one account per role: admin, ketoan, quanly, letan, phucvu, thungan, daubep, phache");
+            account("daubep", "Bếp & Bar CN01", StaffRole.KITCHEN, firstBranch, hash);
+            log.info("Created one account per role: admin, quanly, thungan, phucvu, daubep");
         }
     }
 

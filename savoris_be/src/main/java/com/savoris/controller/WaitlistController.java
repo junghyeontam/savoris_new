@@ -6,6 +6,7 @@ import com.savoris.service.WaitlistService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -27,7 +28,7 @@ public class WaitlistController {
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<WaitlistService.WaitlistEntryResponse> add(@CurrentUser Integer staffId,
                                                                      @PathVariable Integer branchId,
-                                                                     @RequestBody WaitlistService.CreateWaitlistRequest request) {
+                                                                     @Valid @RequestBody WaitlistService.CreateWaitlistRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(waitlistService.add(staffId, branchId, request));
     }
 
@@ -47,7 +48,7 @@ public class WaitlistController {
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<WaitlistService.WaitlistEntryResponse> updateStatus(@CurrentUser Integer staffId,
                                                                               @PathVariable Integer waitlistId,
-                                                                              @RequestBody WaitlistService.UpdateStatusRequest request) {
+                                                                              @Valid @RequestBody WaitlistService.UpdateStatusRequest request) {
         return ResponseEntity.ok(waitlistService.updateStatus(staffId, waitlistId, request != null ? request.status() : null));
     }
 }

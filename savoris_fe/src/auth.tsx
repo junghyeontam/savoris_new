@@ -11,11 +11,11 @@ interface AuthState {
   role?: string
   /** Permissions of the signed-in account (from the server) */
   can: Can
-  /** Owner and accountant: the whole chain */
+  /** Owner: the whole chain */
   chainWide: boolean
   /**
-   * The branch the screen works on: always the account's own branch for branch staff; for the owner and the
-   * accountant the branch picked in the header, or undefined for the whole chain.
+   * The branch the screen works on: always the account's own branch for branch staff; for the owner
+   * the branch picked in the header, or undefined for the whole chain.
    */
   branchId?: number
   branches: BranchResponse[]
@@ -146,7 +146,7 @@ export const can = {
   owner: (r?: string) => r === 'OWNER' || r === 'ADMIN',
   branchAdmin: (r?: string) => r === 'OWNER' || r === 'ADMIN',
   pos: (r?: string) => r === 'OWNER' || r === 'ADMIN' || r === 'BRANCH_MANAGER' || r === 'MANAGER' || r === 'WAITER' || r === 'CASHIER' || r === 'STAFF',
-  kitchen: (r?: string) => r === 'OWNER' || r === 'ADMIN' || r === 'BRANCH_MANAGER' || r === 'MANAGER' || r === 'CHEF' || r === 'KITCHEN' || r === 'BAR',
+  kitchen: (r?: string) => r === 'OWNER' || r === 'ADMIN' || r === 'BRANCH_MANAGER' || r === 'MANAGER' || r === 'CHEF' || r === 'KITCHEN',
   stock: (r?: string) => r === 'OWNER' || r === 'ADMIN' || r === 'BRANCH_MANAGER' || r === 'MANAGER' || r === 'WAREHOUSE',
   shifts: () => true,
   manage: (r?: string) => r === 'OWNER' || r === 'ADMIN' || r === 'BRANCH_MANAGER' || r === 'MANAGER',
@@ -157,11 +157,9 @@ export const can = {
 export function homeFor(role?: string): string {
   if (role === 'OWNER' || role === 'ADMIN') return '/admin/overview'
   if (role === 'BRANCH_MANAGER' || role === 'MANAGER') return '/admin/reservations'
-  if (role === 'WAITER' || role === 'STAFF') return '/admin/floor'
+  if (role === 'WAITER' || role === 'STAFF') return '/phuc-vu'
   if (role === 'CASHIER') return '/admin/billing'
-  if (role === 'CHEF' || role === 'KITCHEN' || role === 'BAR') return '/admin/kitchen'
-  if (role === 'HOST') return '/admin/reservations'
-  if (role === 'ACCOUNTANT') return '/admin/reports'
+  if (role === 'CHEF' || role === 'KITCHEN') return '/admin/kitchen'
   return `${STAFF}/chi-nhanh`
 }
 

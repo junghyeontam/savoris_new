@@ -7,6 +7,7 @@ import com.savoris.service.DiningSessionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
@@ -52,7 +53,7 @@ public class DiningSessionController {
     @Operation(summary = "Xếp khách vãng lai vào bàn", description = "Không mở được khi bàn đang có phiên khác hoặc đang bảo trì")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<DiningSessionResponse> seatWalkIn(@CurrentUser Integer staffId, @PathVariable Integer tableId,
-                                                            @RequestBody(required = false) SeatWalkInRequest request) {
+                                                            @Valid @RequestBody(required = false) SeatWalkInRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(diningSessionService.seatWalkIn(staffId, tableId, request != null ? request.guestCount() : null));
     }
@@ -62,7 +63,7 @@ public class DiningSessionController {
     @Operation(summary = "Kết thúc phiên (khách rời bàn)", description = "Từ chối khi bàn còn hóa đơn chưa thanh toán")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<DiningSessionResponse> close(@CurrentUser Integer staffId, @PathVariable Integer sessionId,
-                                                       @RequestBody(required = false) CloseSessionRequest request) {
+                                                       @Valid @RequestBody(required = false) CloseSessionRequest request) {
         return ResponseEntity.ok(diningSessionService.closeByStaff(staffId, sessionId, request != null ? request.reason() : null));
     }
 }

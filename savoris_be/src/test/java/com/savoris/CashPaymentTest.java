@@ -172,11 +172,11 @@ class CashPaymentTest extends IntegrationTestSupport {
             .andExpect(jsonPath("$.totalCash").value(110000))
             .andExpect(jsonPath("$.expectedCash").value(610000))
             .andExpect(jsonPath("$.difference").value(0));
-        // The accountant reads the bill, never takes money
-        StaffEntity accountant = createStaff(StaffRole.ACCOUNTANT, null);
-        mockMvc.perform(get("/payments").with(as(accountant)))
+        // The owner reads the bill, never takes money
+        StaffEntity owner = createStaff(StaffRole.OWNER, null);
+        mockMvc.perform(get("/payments").with(as(owner)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[?(@.orderId == " + orderId + ")].amount").value(110000));
-        mockMvc.perform(post("/payments/cash-session").with(as(accountant))).andExpect(status().isForbidden());
+        mockMvc.perform(post("/payments/cash-session").with(as(owner))).andExpect(status().isForbidden());
     }
 }

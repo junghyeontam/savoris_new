@@ -38,7 +38,7 @@ public class LiveController {
 
     @GetMapping(path = "/orders/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @Operation(summary = "Luồng cập nhật đơn hàng toàn chuỗi (SSE)",
-        description = "Chỉ dành cho vai trò có CHAIN_SCOPE (Chủ chuỗi / Kế toán) theo dõi đơn toàn chuỗi trực tiếp")
+        description = "Chỉ dành cho vai trò có CHAIN_SCOPE (Chủ chuỗi) theo dõi đơn toàn chuỗi trực tiếp")
     @SecurityRequirement(name = "bearerAuth")
     public SseEmitter chainOrders(@CurrentUser Integer staffId) {
         if (!branchAccessGuard.hasGlobal(staffId, Permission.CHAIN_SCOPE)

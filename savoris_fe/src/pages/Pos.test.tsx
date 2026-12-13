@@ -160,7 +160,7 @@ describe('Pos', () => {
       if (path === '/kitchen/branches/2/load') return { status: 'NORMAL', loadPercent: 35, acceptingTakeaway: true } as never
       if (path === '/orders/branch/2/refunds-due') return [] as never
       if (path === '/payments/order/99') return null as never
-      if (path === '/public/branches/2/transfer-qr?amount=85000&reference=SV-100') return { url: 'https://cdn.example/qr.png' } as never
+      if (path === '/payments/orders/99/vietqr') return { qrUrl: 'https://cdn.example/qr.png' } as never
       return [] as never
     })
     vi.mocked(post).mockResolvedValue({ status: 'PENDING', method: 'BANK_TRANSFER', amount: 85000 } as never)
@@ -169,7 +169,7 @@ describe('Pos', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Thanh toán hóa đơn/ }))
     fireEvent.click(screen.getByRole('button', { name: /Chuyển khoản/ }))
     expect(await screen.findByRole('img', { name: /Mã QR chuyển 85\.000 ₫ cho đơn SV-100/ })).toBeInTheDocument()
-    expect(get).toHaveBeenCalledWith('/public/branches/2/transfer-qr?amount=85000&reference=SV-100')
+    expect(get).toHaveBeenCalledWith('/payments/orders/99/vietqr')
     fireEvent.click(screen.getByRole('button', { name: /Xác nhận đã nhận chuyển khoản/ }))
     await waitFor(() => expect(post).toHaveBeenCalledWith('/payments', { orderId: 99, paymentMethod: 'BANK_TRANSFER' }))
   })

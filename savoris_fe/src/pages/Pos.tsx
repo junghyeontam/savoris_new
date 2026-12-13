@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ApiError, get, post, put } from '../api/client'
 import type {
   AreaResponse, BranchLoadResponse, BranchMenuItemResponse, CustomerResponse, MenuCategoryResponse, OrderItemResponse,
-  OrderResponse, PaymentResponse, PromotionCheckResponse, TableResponse, TransferQrSetting,
+  OrderResponse, PaymentResponse, PromotionCheckResponse, TableResponse,
 } from '../api/types'
 import { mediaUrl } from '../api/site'
 import { useLiveBranch } from '../admin/shared'
@@ -20,6 +20,7 @@ import { ITEM_STATUS_LABEL, ORDER_TYPE_LABEL, money, time } from '../lib/format'
 import { useData } from '../lib/useData'
 import { Counter } from '../components/Counter'
 import { confirmDialog } from '../components/ui/Dialog'
+import { readIntInput } from '../lib/number-input'
 import { countPosTableStates, filterPosMenu, filterPosTables, getOverdueReadyDishes, getPosTableState, type PosTableFilter } from '../lib/pos-logic'
 import './pos.css'
 
@@ -709,7 +710,8 @@ function OrderColumn(props: {
   const [customer, setCustomer] = useState<CustomerResponse | null>(null)
   const [newName, setNewName] = useState('')
   const [notFound, setNotFound] = useState(false)
-  const [points, setPoints] = useState(0)
+  const [pointsText, setPointsText] = useState('')
+  const points = Math.max(0, Math.min(customer?.points ?? 0, Number(pointsText) || 0))
   const [promo, setPromo] = useState('')
   const [promoCheck, setPromoCheck] = useState<PromotionCheckResponse | null>(null)
 
@@ -1020,7 +1022,7 @@ function OrderColumn(props: {
                 <button className="btn btn-sm" onClick={lookupCustomer} disabled={!phone.trim()}><Search size={15} aria-hidden="true" /> Tra</button>
               </>
             )}
-            {customer && <button className="btn btn-sm btn-ghost" onClick={() => { setCustomer(null); setPoints(0) }}>Đổi</button>}
+            {customer && <button className="btn btn-sm btn-ghost" onClick={() => { setCustomer(null); setPointsText('') }}>Đổi</button>}
           </div>}
           {canManageCustomer && notFound && (
             <div className="row">
@@ -1031,8 +1033,8 @@ function OrderColumn(props: {
           {canManageCustomer && customer && (customer.points ?? 0) > 0 && (
             <label className="row" style={{ fontSize: 'var(--fs-14)' }}>
               Dùng điểm
-              <input className="input num" type="number" min={0} max={customer.points} value={points}
-                onChange={(e) => setPoints(Math.max(0, Math.min(customer.points ?? 0, Number(e.target.value))))}
+              <input className="input num" type="number" min={0} max={customer.points} placeholder="0" value={pointsText}
+                onChange={(e) => setPointsText(readIntInput(e, { max: customer.points ?? 0 }))}
                 style={{ width: 100, flex: 'none' }} />
               <span className="muted">= {money(points * 1000)}</span>
             </label>
@@ -1053,7 +1055,7 @@ function OrderColumn(props: {
       {paying && order && !paid ? (
         <PayPanel
           total={order.totalAmount ?? 0}
-          branchId={branchId}
+          orderId={order.id!}
           orderCode={order.code ?? String(order.id)}
           allowTransfer={order.orderType === 'DINE_IN' || order.orderType === 'TAKEAWAY'}
           busy={busy}
@@ -1187,9 +1189,9 @@ function MoneyProof({ order, draftSubtotal, draftDiscount, draftPoints }: {
   )
 }
 
-function PayPanel({ total, branchId, orderCode, allowTransfer, busy, onPay, onCancel }: {
+function PayPanel({ total, orderId, orderCode, allowTransfer, busy, onPay, onCancel }: {
   total: number
-  branchId: number
+  orderId: number
   orderCode: string
   allowTransfer: boolean
   busy: boolean
@@ -1197,23 +1199,24 @@ function PayPanel({ total, branchId, orderCode, allowTransfer, busy, onPay, onCa
   onCancel: () => void
 }) {
   const [method, setMethod] = useState<'CASH' | 'BANK_TRANSFER'>('CASH')
-  const [cash, setCash] = useState<number>(0)
+  const [cashText, setCashText] = useState('')
+  const cash = Number(cashText) || 0
   const [transferQrUrl, setTransferQrUrl] = useState('')
   const [qrLoading, setQrLoading] = useState(false)
   const change = cash - total
   const suggestions = [total, ...QUICK_CASH.filter((v) => v > total)].slice(0, 6)
 
   useEffect(() => {
-    if (method !== 'BANK_TRANSFER') return
+    if (method !== 'BANK_TRANSFER' || !orderId) return
     let current = true
     setQrLoading(true)
     setTransferQrUrl('')
-    get<TransferQrSetting>(`/public/branches/${branchId}/transfer-qr?amount=${total}&reference=${encodeURIComponent(orderCode)}`)
-      .then((result) => { if (current) setTransferQrUrl(mediaUrl(result.url)) })
+    get<{ qrUrl?: string | null }>(`/payments/orders/${orderId}/vietqr`)
+      .then((result) => { if (current) setTransferQrUrl(result.qrUrl ? (mediaUrl(result.qrUrl) ?? result.qrUrl) : '') })
       .catch(() => { if (current) setTransferQrUrl('') })
       .finally(() => { if (current) setQrLoading(false) })
     return () => { current = false }
-  }, [method, branchId, total, orderCode])
+  }, [method, orderId, total])
 
   return (
     <div className="pay">
@@ -1231,11 +1234,11 @@ function PayPanel({ total, branchId, orderCode, allowTransfer, busy, onPay, onCa
         <>
           <label className="field">
             Khách đưa (tiền mặt)
-            <input className="input num" type="number" min={0} step={1000} autoFocus value={cash || ''} onChange={(e) => setCash(Number(e.target.value))} />
+            <input className="input num" type="number" min={0} step={1000} autoFocus placeholder="0" value={cashText} onChange={(e) => setCashText(readIntInput(e))} />
           </label>
           <div className="quick-cash">
             {suggestions.map((v, i) => (
-              <button key={i} className="btn" aria-pressed={cash === v} onClick={() => setCash(v)}>{i === 0 ? 'Vừa đủ' : money(v)}</button>
+              <button key={i} className="btn" aria-pressed={cash === v} onClick={() => setCashText(String(v))}>{i === 0 ? 'Vừa đủ' : money(v)}</button>
             ))}
           </div>
           <div className={`change${change < 0 ? ' short' : ''}`} aria-live="polite">

@@ -43,4 +43,8 @@ public interface ReservationRepository extends JpaRepository<ReservationEntity, 
     /** Active (non-cancelled) reservations for a branch within a time window — used for slot capacity. */
     List<ReservationEntity> findByBranchIdAndReservedAtBetweenAndStatusNot(
             Integer branchId, LocalDateTime start, LocalDateTime end, ReservationStatus excludeStatus);
+
+    boolean existsByTableIdAndStatusIn(Integer tableId, java.util.Collection<ReservationStatus> statuses);
+
+    long countByBranchIdAndStatusIn(Integer branchId, java.util.Collection<ReservationStatus> statuses);
 }

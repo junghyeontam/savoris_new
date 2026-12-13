@@ -48,8 +48,8 @@ class ServiceChargeSplitTenderModifierWaitlistTest extends IntegrationTestSuppor
         otherBranch = createBranch(null);
         owner = createStaff(StaffRole.OWNER, null);
         manager = createStaff(StaffRole.BRANCH_MANAGER, branch);
-        host = createStaff(StaffRole.HOST, branch);
-        otherHost = createStaff(StaffRole.HOST, otherBranch);
+        host = createStaff(StaffRole.CASHIER, branch);
+        otherHost = createStaff(StaffRole.CASHIER, otherBranch);
         waiter = createStaff(StaffRole.WAITER, branch);
         cashier = createStaff(StaffRole.CASHIER, branch);
         tableId = table(branch, 1);

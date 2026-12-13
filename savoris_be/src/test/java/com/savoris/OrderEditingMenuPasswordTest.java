@@ -196,7 +196,7 @@ class OrderEditingMenuPasswordTest extends IntegrationTestSupport {
         promotion.setIsActive(true);
         promotion = promotionRepository.save(promotion);
         CustomerEntity customer = new CustomerEntity();
-        customer.setPhone("0966" + unique());
+        customer.setPhone("0966" + String.format("%06d", unique()));
         customer.setPoints(80);
         customer = customerRepository.save(customer);
 

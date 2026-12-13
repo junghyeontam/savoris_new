@@ -83,8 +83,4 @@ public class ApprovalRequestEntity {
 
     @Column(name = "refund_id")
     private Integer refundId;
-
-    // Reserved for delegated approvals: the manager this decision was made for
-    @Column(name = "decided_on_behalf_of")
-    private Integer decidedOnBehalfOf;
 }

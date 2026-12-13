@@ -1,5 +1,6 @@
 package com.savoris.service.impl;
 
+import com.savoris.constant.PhoneNumbers;
 import com.savoris.constant.WaitlistStatus;
 import com.savoris.entity.ReservationWaitlistEntity;
 import com.savoris.exception.AppException;
@@ -45,10 +46,11 @@ public class WaitlistServiceImpl implements WaitlistService {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Guest count must be at least 1");
         }
 
+        String cleanPhone = PhoneNumbers.normalizeRequired(request.guestPhone());
         ReservationWaitlistEntity entry = new ReservationWaitlistEntity();
         entry.setBranchId(branchId);
         entry.setGuestName(request.guestName().trim());
-        entry.setGuestPhone(request.guestPhone().trim());
+        entry.setGuestPhone(cleanPhone);
         entry.setGuestCount(request.guestCount());
         entry.setNote(request.note() == null ? null : request.note().trim());
         entry.setStatus(WaitlistStatus.WAITING);

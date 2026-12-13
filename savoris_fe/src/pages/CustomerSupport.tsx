@@ -11,6 +11,8 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { ApiError, get, post, getWithHeaders, postWithHeaders } from '../api/client'
+import { branchLabel, resolvePublicBranches } from '../api/site'
+import { VN_PHONE_ERROR, isValidVnPhone, normalizeVnPhone } from '../lib/phone'
 import './customer-support.css'
 
 type Ticket = { referenceCode: string; accessToken: string; status: string }
@@ -62,7 +64,9 @@ export function CustomerSupport() {
   const prevMsgCountRef = useRef(0)
 
   useEffect(() => {
-    void get<Branch[]>('/public/branches').then(setBranches).catch(() => setBranches([]))
+    void get<Branch[]>('/public/branches')
+      .then((rows) => setBranches(resolvePublicBranches(Array.isArray(rows) ? rows : [])))
+      .catch(() => setBranches([]))
   }, [])
 
   useEffect(() => {
@@ -101,12 +105,17 @@ export function CustomerSupport() {
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (busy) return
+    if (!isValidVnPhone(phone)) {
+      setError(VN_PHONE_ERROR)
+      return
+    }
     setBusy(true)
     setError('')
     try {
       const result = await post<Ticket>('/public/support-tickets', {
-        customerName: name,
-        customerPhone: phone,
+        customerName: name.trim(),
+        customerPhone: normalizeVnPhone(phone),
         branchId: branchId ? Number(branchId) : null,
         issue,
         conversationContext: handoff.answer ? `Trả lời của trợ lý: ${handoff.answer}` : null,
@@ -390,9 +399,10 @@ export function CustomerSupport() {
                   <span>Số điện thoại</span>
                   <input
                     required
-                    minLength={8}
-                    maxLength={20}
-                    placeholder="Ví dụ: 0912 345 678"
+                    type="tel"
+                    inputMode="tel"
+                    maxLength={15}
+                    placeholder="Ví dụ: 0912345678"
                     value={phone}
                     onChange={e => setPhone(e.target.value)}
                   />
@@ -405,7 +415,7 @@ export function CustomerSupport() {
                   <option value="">Chưa chọn</option>
                   {branches.map(branch => (
                     <option key={branch.id} value={branch.id}>
-                      {branch.code} · {branch.name}
+                      {branchLabel(branch)}
                     </option>
                   ))}
                 </select>

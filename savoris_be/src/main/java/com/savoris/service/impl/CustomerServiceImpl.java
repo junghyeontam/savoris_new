@@ -1,5 +1,6 @@
 package com.savoris.service.impl;
 
+import com.savoris.constant.PhoneNumbers;
 import com.savoris.dto.request.CreateCustomerRequest;
 import com.savoris.dto.response.CustomerResponse;
 import com.savoris.entity.CustomerEntity;
@@ -29,14 +30,15 @@ public class CustomerServiceImpl implements CustomerService {
     @Override
     @Transactional
     public CustomerResponse createCustomer(Integer actorId, CreateCustomerRequest request) {
-        if (customerRepository.findByPhone(request.getPhone()).isPresent()) {
+        String phone = PhoneNumbers.normalizeRequired(request.getPhone());
+        if (customerRepository.findByPhone(phone).isPresent()) {
             throw new AppException(ErrorCode.CONFLICT, "Phone already registered");
         }
 
         CustomerEntity customer = new CustomerEntity();
-        customer.setFullName(request.getFullName());
-        customer.setPhone(request.getPhone());
-        customer.setEmail(request.getEmail());
+        customer.setFullName(request.getFullName().trim());
+        customer.setPhone(phone);
+        customer.setEmail(request.getEmail() != null && !request.getEmail().isBlank() ? request.getEmail().trim().toLowerCase() : null);
         customer.setBirthDate(request.getBirthDate());
         customer.setPoints(0);
 
@@ -105,8 +107,9 @@ public class CustomerServiceImpl implements CustomerService {
 
     @Override
     public CustomerResponse findByPhone(String phone) {
-        return customerRepository.findByPhone(phone.trim())
+        String normalized = PhoneNumbers.normalizeRequired(phone);
+        return customerRepository.findByPhone(normalized)
             .map(CustomerResponse::from)
-            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "No customer with phone " + phone));
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "No customer with phone " + normalized));
     }
 }

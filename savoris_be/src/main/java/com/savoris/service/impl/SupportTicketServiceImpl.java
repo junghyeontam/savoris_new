@@ -1,6 +1,7 @@
 package com.savoris.service.impl;
 
 import com.savoris.constant.BranchStatus;
+import com.savoris.constant.PhoneNumbers;
 import com.savoris.constant.SupportSenderType;
 import com.savoris.constant.SupportTicketStatus;
 import com.savoris.dto.request.CreateSupportTicketRequest;
@@ -344,11 +345,9 @@ public class SupportTicketServiceImpl implements SupportTicketService {
         }
     }
 
-    /** One spelling per number, so the per-phone limit and the customer match cannot be dodged with spaces */
+    /** One spelling per number, so the per-phone limit and the customer match cannot be dodged with spaces or +84 */
     static String normalizePhone(String phone) {
-        String trimmed = phone.trim();
-        String digits = trimmed.replaceAll("[^0-9]", "");
-        return trimmed.startsWith("+") ? "+" + digits : digits;
+        return PhoneNumbers.normalizeRequired(phone);
     }
 
     private static String blankToNull(String value) {

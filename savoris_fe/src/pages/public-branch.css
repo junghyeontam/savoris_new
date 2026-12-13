@@ -13,7 +13,7 @@
 .venue-menu-item img{width:56px;height:56px;object-fit:cover;border-radius:4px;flex:0 0 56px}
 .venue-menu-item-info{flex:1}
 .venue-menu-item-info strong{color:var(--venue-ink);font-weight:500;font-size:14px}
-.venue-menu-item-price{color:var(--bronze);font:400 14px var(--font-display);white-space:nowrap}
+.venue-menu-item-price{color:var(--bronze);font:600 14px var(--font-ui);font-variant-numeric:tabular-nums lining-nums;white-space:nowrap}
 .venue-live-status{display:inline-flex!important;align-items:center;gap:8px;color:#c5a978!important;font-size:10px!important;letter-spacing:.12em;text-transform:uppercase;margin:0 0 18px}.venue-live-status i{width:6px;height:6px;border-radius:50%;background:#9f9b69}.venue-hours p.is-today{color:#d8be8d;border-color:#b89b6a55}.venue-hours p.is-today span:last-child{color:#f0dfbe}
 
 .venue-hero{height:100svh;min-height:620px;background-position:center;background-size:cover;background-repeat:no-repeat}

@@ -1,8 +1,9 @@
 package com.savoris.dto.request;
 
+import com.savoris.constant.VietnamesePhone;
 import jakarta.validation.constraints.Future;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -29,7 +30,7 @@ public class CreateReservationRequest {
     @Size(max = 255)
     private String customerName;
 
-    @Pattern(regexp = "^\\+?[0-9 .()-]{8,20}$", message = "Số điện thoại không hợp lệ")
+    @VietnamesePhone
     private String customerPhone;
 
     @NotNull(message = "Reservation date is required")
@@ -38,8 +39,10 @@ public class CreateReservationRequest {
 
     @NotNull(message = "Number of guests is required")
     @Positive(message = "Number of guests must be positive")
+    @Max(value = 200, message = "Number of guests must be at most 200")
     private Integer numberOfGuests;
 
+    @Size(max = 500)
     private String notes;
 
     /** Optional: hold this table for the booking right away */

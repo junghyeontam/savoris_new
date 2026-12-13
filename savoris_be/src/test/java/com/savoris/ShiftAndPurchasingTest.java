@@ -56,7 +56,7 @@ class ShiftAndPurchasingTest extends IntegrationTestSupport {
         cashier.setHourlyRate(BigDecimal.valueOf(30000));
         staffRepository.save(cashier);
         waiter = createStaff(StaffRole.WAITER, branch);
-        warehouse = createStaff(StaffRole.HOST, branch);
+        warehouse = createStaff(StaffRole.KITCHEN, branch);
     }
 
     // ---------------------------------------------------------------- shifts

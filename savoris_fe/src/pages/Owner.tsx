@@ -9,6 +9,7 @@ import { useAuth } from '../auth'
 import { Empty, ErrorNotice, Loading } from '../components/Feedback'
 import { Chip, LoadState, loadColor } from '../components/State'
 import { useToast } from '../components/Toast'
+import { confirmDialog, promptDialog } from '../components/ui/Dialog'
 import { dateTime, money, time } from '../lib/format'
 import { useData } from '../lib/useData'
 
@@ -210,7 +211,11 @@ function BankTransfer() {
           </button>
           {saved && (
             <button type="button" className="btn btn-danger" disabled={busy}
-              onClick={() => window.confirm('Bỏ tài khoản? Khách sẽ thấy ảnh QR cố định bên dưới, nếu có.') && save({ bank: '', accountNumber: '', accountName: '' }, 'Đã bỏ tài khoản')}>
+              onClick={async () => {
+                if (await confirmDialog({ title: 'Bỏ tài khoản ngân hàng?', message: 'Khách sẽ thấy ảnh QR cố định bên dưới, nếu có.', confirmLabel: 'Bỏ tài khoản', danger: true })) {
+                  void save({ bank: '', accountNumber: '', accountName: '' }, 'Đã bỏ tài khoản')
+                }
+              }}>
               Bỏ tài khoản
             </button>
           )}
@@ -315,7 +320,11 @@ function TransferQr() {
           <p className="muted" style={{ margin: 0, fontSize: 13 }}>Ảnh PNG, JPG hoặc WebP, tối đa 2MB. Ảnh chụp màn hình mã QR từ app ngân hàng là được.</p>
           {current && (
             <button type="button" className="btn btn-sm btn-danger" disabled={busy}
-              onClick={() => window.confirm('Tắt chuyển khoản? Khách mang về sẽ chỉ trả được tiền mặt.') && act(() => put('/settings/transfer-qr', { url: '' }), 'Đã tắt chuyển khoản')}>
+              onClick={async () => {
+                if (await confirmDialog({ title: 'Tắt chuyển khoản?', message: 'Khách mang về sẽ chỉ trả được tiền mặt.', confirmLabel: 'Tắt chuyển khoản', danger: true })) {
+                  void act(() => put('/settings/transfer-qr', { url: '' }), 'Đã tắt chuyển khoản')
+                }
+              }}>
               Tắt chuyển khoản
             </button>
           )}
@@ -357,8 +366,8 @@ function Branches() {
     }, 'Đã tạo chi nhánh')
   }
 
-  function close(b: BranchResponse) {
-    if (!window.confirm(`Đóng cửa ${b.name}? Thao tác này đánh dấu chi nhánh KHÔNG hoạt động.`)) return
+  async function close(b: BranchResponse) {
+    if (!(await confirmDialog({ title: `Đóng cửa ${b.name}?`, message: 'Thao tác này đánh dấu chi nhánh KHÔNG hoạt động.', confirmLabel: 'Đóng cửa', danger: true }))) return
     act(async () => {
       await del(`/branches/${b.id}`)
       await list.reload()
@@ -526,14 +535,14 @@ function ManagerAccounts() {
     }, 'Đã tạo tài khoản Quản lý')
   }
 
-  function resetPw(s: StaffDetailResponse) {
-    const pw = window.prompt(`Mật khẩu mới cho ${s.fullName} (ít nhất 5 ký tự):`)
+  async function resetPw(s: StaffDetailResponse) {
+    const pw = await promptDialog({ title: `Đặt lại mật khẩu cho ${s.fullName}`, label: 'Mật khẩu mới (ít nhất 5 ký tự)', minLength: 5, type: 'password', confirmLabel: 'Đặt lại' })
     if (!pw) return
     act(() => put(`/staff/${s.id}/password`, { newPassword: pw }), `Đã đặt lại mật khẩu cho ${s.fullName}`)
   }
 
-  function revoke(s: StaffDetailResponse) {
-    if (!window.confirm(`Khoá tài khoản ${s.fullName}? Họ sẽ không đăng nhập được nữa.`)) return
+  async function revoke(s: StaffDetailResponse) {
+    if (!(await confirmDialog({ title: `Khoá tài khoản ${s.fullName}?`, message: 'Họ sẽ không đăng nhập được nữa.', confirmLabel: 'Khoá tài khoản', danger: true }))) return
     act(async () => {
       await del(`/staff/${s.id}`)
       await staff.reload()

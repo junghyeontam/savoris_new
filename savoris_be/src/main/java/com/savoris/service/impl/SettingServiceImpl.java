@@ -9,6 +9,8 @@ import com.savoris.image.ImageFiles;
 import com.savoris.repository.BranchRepository;
 import com.savoris.repository.SettingRepository;
 import com.savoris.repository.StoredImageRepository;
+import com.savoris.security.BranchAccessGuard;
+import com.savoris.security.Permission;
 import com.savoris.service.AuditLogger;
 import com.savoris.service.SettingService;
 import lombok.RequiredArgsConstructor;
@@ -47,6 +49,7 @@ public class SettingServiceImpl implements SettingService {
     private final StoredImageRepository storedImageRepository;
     private final Cloudinary cloudinary;
     private final BranchRepository branchRepository;
+    private final BranchAccessGuard branchAccessGuard;
     private final AuditLogger auditLogger;
 
     @Value("${savoris.vat-percent:8}")
@@ -102,6 +105,7 @@ public class SettingServiceImpl implements SettingService {
     @Override
     @Transactional
     public String updateTransferQrUrl(Integer staffId, Integer branchId, String url) {
+        branchAccessGuard.check(staffId, branchId, Permission.PAYMENT_SETTINGS);
         checkBranch(branchId);
         String value = url == null ? "" : url.trim();
         save(staffId, branchId, TRANSFER_QR_URL, "Image of the bank QR code web takeaway guests transfer to", value);
@@ -112,6 +116,7 @@ public class SettingServiceImpl implements SettingService {
     @Override
     @Transactional
     public String uploadTransferQr(Integer staffId, Integer branchId, String contentType, byte[] data) {
+        branchAccessGuard.check(staffId, branchId, Permission.PAYMENT_SETTINGS);
         checkBranch(branchId);
         String type = ImageFiles.check(data, MAX_IMAGE_BYTES);
         if (cloudinary.enabled()) {
@@ -157,6 +162,7 @@ public class SettingServiceImpl implements SettingService {
     @Override
     @Transactional
     public BankAccount updateBankAccount(Integer staffId, Integer branchId, BankAccount account) {
+        branchAccessGuard.check(staffId, branchId, Permission.PAYMENT_SETTINGS);
         checkBranch(branchId);
         String bank = account == null || account.bank() == null ? "" : account.bank().trim();
         String number = account == null || account.accountNumber() == null ? "" : account.accountNumber().trim();

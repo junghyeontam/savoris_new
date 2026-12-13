@@ -4,6 +4,7 @@ import { ApiError, get, post } from '../api/client'
 import type { CustomerProfile } from '../api/customer-client'
 import { ErrorNotice } from '../components/Feedback'
 import { useToast } from '../components/Toast'
+import { VN_PHONE_ERROR, isValidVnPhone, normalizeVnPhone } from '../lib/phone'
 import { PageHeading, dayTime, vnd } from './shared'
 
 interface PointTx {
@@ -61,10 +62,14 @@ export function CustomersAdminPage() {
 
   async function createCustomer(e: FormEvent) {
     e.preventDefault()
-    if (!newName.trim() || !newPhone.trim()) return
+    if (creating || !newName.trim() || !newPhone.trim()) return
+    if (!isValidVnPhone(newPhone)) {
+      setError(VN_PHONE_ERROR)
+      return
+    }
     setCreating(true); setError('')
     try {
-      await post('/customers', { fullName: newName.trim(), phone: newPhone.trim(), email: newEmail.trim() || undefined })
+      await post('/customers', { fullName: newName.trim(), phone: normalizeVnPhone(newPhone), email: newEmail.trim() || undefined })
       setNewName(''); setNewPhone(''); setNewEmail('')
       toast('Đã tạo hồ sơ khách hàng')
       await search(q)
@@ -93,7 +98,7 @@ export function CustomersAdminPage() {
           </label>
           <label className="ad-field">
             Số điện thoại
-            <input required value={newPhone} onChange={(e) => setNewPhone(e.target.value)} placeholder="0901234567" />
+            <input required type="tel" maxLength={15} value={newPhone} onChange={(e) => setNewPhone(e.target.value)} placeholder="0901234567" />
           </label>
           <label className="ad-field">
             Email (tùy chọn)

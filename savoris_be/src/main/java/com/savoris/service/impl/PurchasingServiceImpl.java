@@ -1,6 +1,7 @@
 package com.savoris.service.impl;
 
 import com.savoris.constant.PayableStatus;
+import com.savoris.constant.PhoneNumbers;
 import com.savoris.constant.PurchaseOrderStatus;
 import com.savoris.constant.StockMovementType;
 import com.savoris.dto.request.CreateIngredientRequest;
@@ -103,8 +104,8 @@ public class PurchasingServiceImpl implements PurchasingService {
     }
 
     private SupplierResponse saveSupplier(SupplierEntity supplier, CreateSupplierRequest request) {
-        supplier.setName(request.getName());
-        supplier.setPhone(request.getPhone());
+        supplier.setName(request.getName().trim());
+        supplier.setPhone(PhoneNumbers.normalizeOptional(request.getPhone()));
         supplier.setEmail(request.getEmail());
         supplier.setAddress(request.getAddress());
         supplier.setTaxCode(request.getTaxCode());

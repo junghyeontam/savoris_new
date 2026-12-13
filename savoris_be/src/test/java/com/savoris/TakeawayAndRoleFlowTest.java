@@ -116,8 +116,7 @@ class TakeawayAndRoleFlowTest extends IntegrationTestSupport {
     @Test
     void cashierCannotServeDineInItems_waiterOnly() throws Exception {
         // Assign table to waiter
-        StaffEntity host = createStaff(StaffRole.HOST, branch);
-        mockMvc.perform(put("/tables/" + tableId + "/assignee").with(as(host))
+        mockMvc.perform(put("/tables/" + tableId + "/assignee").with(as(cashier))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"staffId\":" + waiter.getId() + "}"))
             .andExpect(status().isOk());
 

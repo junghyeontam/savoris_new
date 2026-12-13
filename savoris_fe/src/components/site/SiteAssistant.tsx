@@ -1,7 +1,8 @@
 import { ArrowUpRight, LoaderCircle, Send, Sparkles, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { findWebsiteBranch, type WebsiteBranch } from '../../content/website'
+import { matchWebsiteBranch } from '../../api/site'
+import { websiteBranches, type WebsiteBranch } from '../../content/website'
 import { answerQuestion, assistantFallback, mentionedBranch, type AssistantAnswer } from './assistant-knowledge'
 import { AssistantUnavailable, requestAssistant } from './assistant-api'
 import './site-assistant.css'
@@ -14,7 +15,8 @@ const TOPICS = [
   { label: 'Mang về & thanh toán', message: 'Cách đặt món mang về và thanh toán' },
 ]
 
-export function SiteAssistant() {
+export function SiteAssistant({ branches, currentBranch }: { branches?: WebsiteBranch[]; currentBranch?: WebsiteBranch } = {}) {
+  const branchList = branches && branches.length > 0 ? branches : websiteBranches
   const [open, setOpen] = useState(false)
   const [turns, setTurns] = useState<Turn[]>([{ role: 'assistant', content: 'Xin chào, mình là alibibee. Bạn đang tìm một bàn ăn, một món ngon hay một chi nhánh gần mình?' }])
   const [draft, setDraft] = useState('')
@@ -31,9 +33,9 @@ export function SiteAssistant() {
   const topicRef = useRef<AssistantAnswer['topic']>(undefined)
 
   useEffect(() => {
-    branchRef.current = findWebsiteBranch(location.pathname.split('/chi-nhanh/')[1]?.split('/')[0] ?? '')
+    branchRef.current = currentBranch ?? matchWebsiteBranch(branchList, location.pathname.split('/chi-nhanh/')[1]?.split('/')[0] ?? '')
     topicRef.current = undefined
-  }, [location.pathname])
+  }, [location.pathname, currentBranch, branchList])
   useEffect(() => () => requestRef.current?.abort(), [])
   useEffect(() => { if (open) closeRef.current?.focus({ preventScroll: true }) }, [open])
   useEffect(() => {
@@ -47,9 +49,9 @@ export function SiteAssistant() {
     const message = text.trim().slice(0, 1500)
     if (!message || requestRef.current) return
     setDraft(''); setShowTopics(false)
-    const branch = mentionedBranch(message) ?? branchRef.current
+    const branch = mentionedBranch(message, branchList) ?? branchRef.current
     branchRef.current = branch
-    const local = answerQuestion(message, branch, topicRef.current)
+    const local = answerQuestion(message, branch, topicRef.current, branchList)
     setTurns(current => [...current, { role: 'user', content: message }])
     if (local) {
       topicRef.current = local.topic ?? topicRef.current

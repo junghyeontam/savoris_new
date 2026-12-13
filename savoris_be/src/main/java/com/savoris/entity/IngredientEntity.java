@@ -28,10 +28,4 @@ public class IngredientEntity {
 
     @Column(name = "min_stock", nullable = false, precision = 12, scale = 3)
     private BigDecimal minStock = BigDecimal.ZERO;
-
-    @Column(name = "lead_time_days", nullable = false)
-    private Integer leadTimeDays = 1;
-
-    @Column(name = "safety_days", nullable = false)
-    private Integer safetyDays = 1;
 }

@@ -103,8 +103,49 @@ export function promptDialog(o: { title: string; message?: ReactNode; label: str
   })
 }
 
+/** Compact floating top bar confirmation (no dimmed modal overlay). */
+function ConfirmBar({ options, onResolve }: { options: ConfirmOptions; onResolve: (ok: boolean) => void }) {
+  const panel = useRef<HTMLDivElement>(null)
+  useModalFocus(panel, () => onResolve(false))
+  return (
+    <div className="confirm-bar-layer" onMouseDown={(e) => e.target === e.currentTarget && onResolve(false)}>
+      <div
+        ref={panel}
+        className={`confirm-bar${options.danger ? ' confirm-bar--danger' : ''}`}
+        role="alertdialog"
+        aria-modal="false"
+        aria-labelledby="confirm-bar-title"
+      >
+        <div className="confirm-bar-icon">
+          <Icon icon={options.danger ? AlertTriangle : HelpCircle} size={18} />
+        </div>
+        <div className="confirm-bar-copy">
+          <strong id="confirm-bar-title">{options.title}</strong>
+          {options.message && <span>{options.message}</span>}
+        </div>
+        <div className="confirm-bar-actions">
+          <button type="button" className="confirm-bar-btn confirm-bar-btn--cancel" onClick={() => onResolve(false)}>
+            {options.cancelLabel ?? 'Huỷ'}
+          </button>
+          <button
+            type="button"
+            className={`confirm-bar-btn ${options.danger ? 'confirm-bar-btn--danger' : 'confirm-bar-btn--primary'}`}
+            data-autofocus
+            onClick={() => onResolve(true)}
+          >
+            {options.confirmLabel ?? 'Đồng ý'}
+          </button>
+          <button type="button" className="confirm-bar-close" aria-label="Đóng" onClick={() => onResolve(false)}>
+            <Icon icon={X} size={15} />
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /**
- * Promise-based replacement for window.confirm, drawn as a glass dialog:
+ * Promise-based replacement for window.confirm, drawn as a compact top floating confirmation bar:
  *   if (!(await confirmDialog({ title: 'Cho Lan nghỉ việc?', danger: true }))) return
  */
 export function confirmDialog(opts: ConfirmOptions | string): Promise<boolean> {
@@ -113,28 +154,14 @@ export function confirmDialog(opts: ConfirmOptions | string): Promise<boolean> {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
+    let settled = false
     const done = (ok: boolean) => {
+      if (settled) return
+      settled = true
       resolve(ok)
       root.unmount()
       host.remove()
     }
-    root.render(
-      <Dialog
-        title={o.title}
-        danger={o.danger}
-        icon={o.danger ? AlertTriangle : HelpCircle}
-        onClose={() => done(false)}
-        actions={
-          <>
-            <button type="button" className="btn" onClick={() => done(false)}>{o.cancelLabel ?? 'Huỷ'}</button>
-            <button type="button" className={`btn ${o.danger ? 'btn-danger' : 'btn-primary'}`} data-autofocus onClick={() => done(true)}>
-              {o.confirmLabel ?? 'Đồng ý'}
-            </button>
-          </>
-        }
-      >
-        {o.message && <p>{o.message}</p>}
-      </Dialog>,
-    )
+    root.render(<ConfirmBar options={o} onResolve={done} />)
   })
 }

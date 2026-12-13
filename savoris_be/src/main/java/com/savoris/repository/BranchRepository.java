@@ -16,6 +16,7 @@ import java.util.Optional;
 public interface BranchRepository extends JpaRepository<BranchEntity, Integer> {
     Optional<BranchEntity> findByCode(String code);
     List<BranchEntity> findByStatus(BranchStatus status);
+    List<BranchEntity> findByManagerId(Integer managerId);
     List<BranchEntity> findByNameContainingIgnoreCase(String name);
 
     // Serializes the "is the kitchen full?" check of a branch so concurrent takeaway orders cannot overshoot capacity

@@ -1,8 +1,10 @@
 package com.savoris.dto.request;
 
+import com.savoris.constant.VietnamesePhone;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Past;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -16,14 +18,17 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class CreateCustomerRequest {
     @NotBlank(message = "Full name is required")
+    @Size(max = 255)
     private String fullName;
 
     @NotBlank(message = "Phone is required")
-    @Pattern(regexp = "^[0-9\\-+\\s()]+$")
+    @VietnamesePhone
     private String phone;
 
     @Email
+    @Size(max = 255)
     private String email;
 
+    @Past(message = "Birth date must be in the past")
     private LocalDateTime birthDate;
 }

@@ -4,6 +4,7 @@ import com.savoris.constant.PaymentMethod;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -28,6 +29,7 @@ public class CreatePaymentRequest {
     private BigDecimal cashReceived;
 
     // Card slip or transfer reference, optional
+    @Size(max = 100, message = "Reference code must be at most 100 characters")
     private String referenceCode;
 
     // Optional split tender: pay one bill across multiple payment methods (sum must equal order total)
@@ -49,6 +51,7 @@ public class CreatePaymentRequest {
         @DecimalMin(value = "0", message = "Cash received must not be negative")
         private BigDecimal cashReceived;
 
+        @Size(max = 100, message = "Reference code must be at most 100 characters")
         private String referenceCode;
     }
 }

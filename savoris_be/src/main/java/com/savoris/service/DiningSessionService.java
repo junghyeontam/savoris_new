@@ -69,6 +69,9 @@ public class DiningSessionService {
         if (reservationId == null) {
             requireNotHeld(table, branchId);
         }
+        if (guestCount != null && guestCount < 1) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Số lượng khách phải ít nhất là 1");
+        }
         if (guestCount != null && guestCount > table.getCapacity()) {
             throw new AppException(ErrorCode.INVALID_REQUEST,
                 "Bàn " + table.getName() + " chỉ có " + table.getCapacity() + " chỗ cho " + guestCount + " khách");
@@ -159,13 +162,31 @@ public class DiningSessionService {
     @Transactional(readOnly = true)
     public List<DiningSessionResponse> active(Integer staffId, Integer branchId) {
         branchAccessGuard.checkAny(staffId, branchId, Permission.FLOOR_VIEW, Permission.FLOOR_VIEW_OWN);
-        return sessionRepository.findActiveByBranch(branchId).stream().map(this::view).toList();
+        boolean canSeeAll = branchAccessGuard.hasAtBranch(staffId, branchId, Permission.FLOOR_VIEW);
+        List<DiningSessionEntity> sessions = sessionRepository.findActiveByBranch(branchId);
+        if (canSeeAll) {
+            return sessions.stream().map(this::view).toList();
+        }
+        java.util.Set<Integer> ownTableIds = tableRepository.findByBranchId(branchId).stream()
+            .filter(t -> Objects.equals(t.getAssignedWaiterId(), staffId))
+            .map(DiningTableEntity::getId)
+            .collect(java.util.stream.Collectors.toSet());
+        return sessions.stream()
+            .filter(s -> ownTableIds.contains(s.getTableId()))
+            .map(this::view)
+            .toList();
     }
 
     @Transactional(readOnly = true)
     public DiningSessionResponse get(Integer staffId, Integer sessionId) {
         DiningSessionEntity session = find(sessionId);
         branchAccessGuard.checkAny(staffId, session.getBranchId(), Permission.FLOOR_VIEW, Permission.FLOOR_VIEW_OWN);
+        if (!branchAccessGuard.hasAtBranch(staffId, session.getBranchId(), Permission.FLOOR_VIEW)) {
+            DiningTableEntity table = tableRepository.findById(session.getTableId()).orElse(null);
+            if (table == null || !Objects.equals(table.getAssignedWaiterId(), staffId)) {
+                throw new AppException(ErrorCode.FORBIDDEN, "Bạn không được phân công phục vụ bàn của phiên này");
+            }
+        }
         return view(session);
     }
 

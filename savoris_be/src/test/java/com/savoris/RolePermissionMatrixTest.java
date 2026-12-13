@@ -30,8 +30,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * What each of the eight roles may reach, branch isolation, the waiter's own tables, the bar station, the approval
- * flow and the revenue report. Mirrors the role table of the admin spec.
+ * What each of the five roles may reach, branch isolation, the waiter's own tables, the kitchen/bar stations,
+ * the approval flow and the revenue report. Mirrors the consolidated role table of the admin spec.
  */
 class RolePermissionMatrixTest extends IntegrationTestSupport {
 
@@ -40,7 +40,7 @@ class RolePermissionMatrixTest extends IntegrationTestSupport {
 
     private BranchEntity a;
     private BranchEntity b;
-    private StaffEntity owner, accountant, manager, host, waiter, cashier, kitchen, bar;
+    private StaffEntity owner, manager, waiter, cashier, kitchen;
     private StaffEntity managerB;
     private MenuItemEntity pho;
     private MenuItemEntity coffee;
@@ -50,13 +50,10 @@ class RolePermissionMatrixTest extends IntegrationTestSupport {
         a = createBranch(null);
         b = createBranch(null);
         owner = createStaff(StaffRole.OWNER, null);
-        accountant = createStaff(StaffRole.ACCOUNTANT, null);
         manager = createStaff(StaffRole.BRANCH_MANAGER, a);
-        host = createStaff(StaffRole.HOST, a);
         waiter = createStaff(StaffRole.WAITER, a);
         cashier = createStaff(StaffRole.CASHIER, a);
         kitchen = createStaff(StaffRole.KITCHEN, a);
-        bar = createStaff(StaffRole.BAR, a);
         managerB = createStaff(StaffRole.BRANCH_MANAGER, b);
         pho = createMenuItem("Pho bo", 50000);
         coffee = createMenuItem("Ca phe", 30000);
@@ -92,13 +89,6 @@ class RolePermissionMatrixTest extends IntegrationTestSupport {
         expect(manager, "/reservations?date=" + today, status().isForbidden());
         expect(manager, "/dashboard/chain", status().isForbidden());
 
-        // Host: bookings and the floor only
-        expect(host, reservations, status().isOk());
-        expect(host, tables, status().isOk());
-        for (String url : List.of("/payments", "/reports/revenue", "/dashboard/overview", kitchenQueue, "/orders/branch/" + a.getId())) {
-            expect(host, url, status().isForbidden());
-        }
-
         // Waiter: own tables, bookings (read), menu (read)
         expect(waiter, tables, status().isOk());
         expect(waiter, reservations, status().isOk());
@@ -111,29 +101,20 @@ class RolePermissionMatrixTest extends IntegrationTestSupport {
                     + "T19:00:00\",\"numberOfGuests\":2}"))
             .andExpect(status().isForbidden());
 
-        // Cashier: payments and the floor (read)
+        // Cashier (Thu ngân & Lễ tân): payments, orders, bookings, and floor; no reports, overview, approvals, or kitchen
         expect(cashier, "/payments", status().isOk());
         expect(cashier, tables, status().isOk());
-        for (String url : List.of("/reports/revenue", "/dashboard/overview", kitchenQueue, reservations)) {
+        expect(cashier, reservations, status().isOk());
+        expect(cashier, "/orders/branch/" + a.getId(), status().isOk());
+        for (String url : List.of("/reports/revenue", "/dashboard/overview", kitchenQueue, "/approvals")) {
             expect(cashier, url, status().isForbidden());
         }
 
-        // Kitchen and bar: the kitchen screen only
-        for (StaffEntity cook : List.of(kitchen, bar)) {
-            expect(cook, kitchenQueue, status().isOk());
-            for (String url : List.of("/payments", "/reports/revenue", tables, reservations, "/orders/branch/" + a.getId())) {
-                expect(cook, url, status().isForbidden());
-            }
+        // Kitchen & Bar: the kitchen/bar screen only
+        expect(kitchen, kitchenQueue, status().isOk());
+        for (String url : List.of("/payments", "/reports/revenue", tables, reservations, "/orders/branch/" + a.getId())) {
+            expect(kitchen, url, status().isForbidden());
         }
-
-        // Accountant: reports and bills across the chain, read only
-        expect(accountant, "/reports/revenue", status().isOk());
-        expect(accountant, "/payments", status().isOk());
-        for (String url : List.of("/dashboard/overview", tables, kitchenQueue, reservations, "/staff", "/approvals")) {
-            expect(accountant, url, status().isForbidden());
-        }
-        mockMvc.perform(post("/payments").with(as(accountant)).contentType(MediaType.APPLICATION_JSON)
-            .content("{\"orderId\":1,\"cashReceived\":1}")).andExpect(status().isForbidden());
     }
 
     @Test
@@ -168,8 +149,8 @@ class RolePermissionMatrixTest extends IntegrationTestSupport {
     @Test
     void waiterSeesAndWorksOnlyTheTablesAssignedToThem() throws Exception {
         StaffEntity second = createStaff(StaffRole.WAITER, a);
-        // The host hands table 5 to the second waiter
-        mockMvc.perform(put("/tables/" + table(a, 5) + "/assignee").with(as(host))
+        // The cashier/host hands table 5 to the second waiter
+        mockMvc.perform(put("/tables/" + table(a, 5) + "/assignee").with(as(cashier))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"staffId\":" + second.getId() + "}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.assignedWaiterId").value(second.getId()));
@@ -205,28 +186,29 @@ class RolePermissionMatrixTest extends IntegrationTestSupport {
     }
 
     @Test
-    void barSeesOnlyDrinks_kitchenOnlyFood_andNeitherSeesPrices() throws Exception {
+    void kitchenSeesBothStations_canFilterByStation_andNeverSeesPrices() throws Exception {
         mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(a, "DINE_IN", table(a, 1), dish(pho, 1), dish(coffee, 2))))
             .andExpect(status().isCreated());
 
-        String barQueue = mockMvc.perform(get("/kitchen/branches/" + a.getId() + "/queue").with(as(bar)))
+        // Consolidated KITCHEN account sees both food and drink tickets by default
+        String allQueue = mockMvc.perform(get("/kitchen/branches/" + a.getId() + "/queue").with(as(kitchen)))
+            .andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<List<String>>read(allQueue, "$[*].itemName")).containsExactlyInAnyOrder("Pho bo", "Ca phe");
+        // ...and can switch/filter by BAR or KITCHEN station
+        String barQueue = mockMvc.perform(get("/kitchen/branches/" + a.getId() + "/queue?station=BAR").with(as(kitchen)))
             .andReturn().getResponse().getContentAsString();
         assertThat(JsonPath.<List<String>>read(barQueue, "$[*].itemName")).containsExactly("Ca phe");
-        // Asking for the kitchen station does not change what the bar account sees
-        String barAsks = mockMvc.perform(get("/kitchen/branches/" + a.getId() + "/queue?station=KITCHEN").with(as(bar)))
+        String foodQueue = mockMvc.perform(get("/kitchen/branches/" + a.getId() + "/queue?station=KITCHEN").with(as(kitchen)))
             .andReturn().getResponse().getContentAsString();
-        assertThat(JsonPath.<List<String>>read(barAsks, "$[*].itemName")).containsExactly("Ca phe");
-        String kitchenQueue = mockMvc.perform(get("/kitchen/branches/" + a.getId() + "/queue").with(as(kitchen)))
-            .andReturn().getResponse().getContentAsString();
-        assertThat(JsonPath.<List<String>>read(kitchenQueue, "$[*].itemName")).containsExactly("Pho bo");
+        assertThat(JsonPath.<List<String>>read(foodQueue, "$[*].itemName")).containsExactly("Pho bo");
         // The manager watches both
         String all = mockMvc.perform(get("/kitchen/branches/" + a.getId() + "/queue").with(as(manager)))
             .andReturn().getResponse().getContentAsString();
         assertThat(JsonPath.<List<String>>read(all, "$[*].itemName")).containsExactlyInAnyOrder("Pho bo", "Ca phe");
 
-        // The bar marks a drink sold out: it disappears from what the waiter may order
-        mockMvc.perform(put("/branches/" + a.getId() + "/menu/" + coffee.getId() + "/availability").with(as(bar))
+        // The kitchen/bar account marks a drink sold out: it disappears from what the waiter may order
+        mockMvc.perform(put("/branches/" + a.getId() + "/menu/" + coffee.getId() + "/availability").with(as(kitchen))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"available\":false}"))
             .andExpect(status().isOk());
         mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
@@ -288,7 +270,7 @@ class RolePermissionMatrixTest extends IntegrationTestSupport {
 
     @Test
     void theActivityLogCannotBeChangedOrDeleted() throws Exception {
-        mockMvc.perform(put("/staff/" + host.getId() + "/lock").with(as(manager))).andExpect(status().isOk());
+        mockMvc.perform(put("/staff/" + cashier.getId() + "/lock").with(as(manager))).andExpect(status().isOk());
         Integer id = jdbc.queryForObject("select max(id) from audit_logs where action = 'STAFF_LOCKED'", Integer.class);
         assertThat(id).isNotNull();
         assertThatThrownBy(() -> jdbc.update("update audit_logs set action = 'X' where id = ?", id))
@@ -348,7 +330,7 @@ class RolePermissionMatrixTest extends IntegrationTestSupport {
         PaymentEntity refunded = paymentRepository.findById(refundedPayment).orElseThrow();
 
         String report = mockMvc.perform(get("/reports/revenue?from=" + today.minusDays(3) + "&to=" + today + "&compare=true")
-                .with(as(accountant)))
+                .with(as(owner)))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 
         BigDecimal net = new BigDecimal(JsonPath.read(report, "$.totals.net").toString());
@@ -376,7 +358,7 @@ class RolePermissionMatrixTest extends IntegrationTestSupport {
         List<Map<String, Object>> methods = JsonPath.read(report, "$.byPaymentMethod");
         assertThat(methods.stream().map(m -> new BigDecimal(m.get("amount").toString())).reduce(BigDecimal.ZERO, BigDecimal::add))
             .isEqualByComparingTo(paidTotal);
-        String invoices = mockMvc.perform(get("/payments?from=" + today.minusDays(3) + "&to=" + today).with(as(accountant)))
+        String invoices = mockMvc.perform(get("/payments?from=" + today.minusDays(3) + "&to=" + today).with(as(owner)))
             .andReturn().getResponse().getContentAsString();
         assertThat(JsonPath.<List<Object>>read(invoices, "$[*].amount").stream()
             .map(v -> new BigDecimal(v.toString())).reduce(BigDecimal.ZERO, BigDecimal::add)).isEqualByComparingTo(paidTotal);
@@ -409,18 +391,18 @@ class RolePermissionMatrixTest extends IntegrationTestSupport {
         mockMvc.perform(post("/staff").with(as(owner)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"code\":\"QL" + u + "\",\"fullName\":\"Trùng mã\",\"username\":\"qlbdup" + u + "\","
                     + "\"email\":\"qlbdup" + u + "@savoris.vn\",\"phone\":\"0901234568\",\"password\":\"Savoris99!\","
-                    + "\"role\":\"HOST\",\"branchId\":" + b.getId() + ",\"hourlyRate\":30000}"))
+                    + "\"role\":\"CASHIER\",\"branchId\":" + b.getId() + ",\"hourlyRate\":30000}"))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("DUPLICATE_CODE"));
 
-        // 2. OWNER creates ACCOUNTANT -> branchId automatically null (chain-wide)
+        // 2. OWNER creates OWNER -> branchId automatically null (chain-wide)
         mockMvc.perform(post("/staff").with(as(owner)).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"code\":\"KT" + u + "\",\"fullName\":\"Kế toán mới\",\"username\":\"kt" + u + "\","
-                    + "\"email\":\"kt" + u + "@savoris.vn\",\"phone\":\"0901234569\",\"password\":\"Savoris99!\","
-                    + "\"role\":\"ACCOUNTANT\",\"branchId\":" + a.getId() + ",\"hourlyRate\":45000}"))
+                .content("{\"code\":\"AD" + u + "\",\"fullName\":\"Chủ chuỗi phụ\",\"username\":\"ad" + u + "\","
+                    + "\"email\":\"ad" + u + "@savoris.vn\",\"phone\":\"0901234569\",\"password\":\"Savoris99!\","
+                    + "\"role\":\"OWNER\",\"branchId\":" + a.getId() + ",\"hourlyRate\":45000}"))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.branchId").doesNotExist())
-            .andExpect(jsonPath("$.role").value("ACCOUNTANT"));
+            .andExpect(jsonPath("$.role").value("OWNER"));
 
         // 3. Branch role without branchId -> 400
         mockMvc.perform(post("/staff").with(as(owner)).contentType(MediaType.APPLICATION_JSON)
@@ -429,7 +411,7 @@ class RolePermissionMatrixTest extends IntegrationTestSupport {
                     + "\"role\":\"CASHIER\",\"hourlyRate\":30000}"))
             .andExpect(status().isBadRequest());
 
-        // 4. BRANCH_MANAGER creates WAITER in own branch A -> 201; creating in branch B or creating BRANCH_MANAGER/ACCOUNTANT -> 403
+        // 4. BRANCH_MANAGER creates WAITER in own branch A -> 201; creating in branch B or creating BRANCH_MANAGER/OWNER -> 403
         mockMvc.perform(post("/staff").with(as(manager)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"code\":\"PV" + u + "\",\"fullName\":\"Phục vụ mới\",\"username\":\"pva" + u + "\","
                     + "\"email\":\"pva" + u + "@savoris.vn\",\"phone\":\"0901234571\",\"password\":\"Savoris99!\","
@@ -449,9 +431,9 @@ class RolePermissionMatrixTest extends IntegrationTestSupport {
             .andExpect(status().isForbidden());
 
         mockMvc.perform(post("/staff").with(as(manager)).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"code\":\"KTX" + u + "\",\"fullName\":\"Thử tạo KT\",\"username\":\"ktx" + u + "\","
-                    + "\"email\":\"ktx" + u + "@savoris.vn\",\"phone\":\"0901234574\",\"password\":\"Savoris99!\","
-                    + "\"role\":\"ACCOUNTANT\",\"hourlyRate\":45000}"))
+                .content("{\"code\":\"ADX" + u + "\",\"fullName\":\"Thử tạo Chủ\",\"username\":\"adx" + u + "\","
+                    + "\"email\":\"adx" + u + "@savoris.vn\",\"phone\":\"0901234574\",\"password\":\"Savoris99!\","
+                    + "\"role\":\"OWNER\",\"hourlyRate\":45000}"))
             .andExpect(status().isForbidden());
     }
 }

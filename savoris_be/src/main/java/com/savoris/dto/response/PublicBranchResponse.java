@@ -19,7 +19,8 @@ public record PublicBranchResponse(
     Double longitude,
     boolean onlineBookingEnabled,
     Integer reservationSlotMinutes,
-    List<OpeningHoursLine> hours
+    List<OpeningHoursLine> hours,
+    String phone
 ) {
     public record OpeningHoursLine(String days, String time) {
     }

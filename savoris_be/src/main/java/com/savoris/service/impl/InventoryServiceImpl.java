@@ -304,6 +304,13 @@ public class InventoryServiceImpl implements InventoryService {
             if (inventoryRepository.add(branchId, recipe.getIngredientId(), amount, now) == 0) {
                 continue;
             }
+            List<InventoryBatchEntity> batches = batchRepository.findLatestNonExpiredForUpdate(
+                branchId, recipe.getIngredientId(), LocalDate.now());
+            if (!batches.isEmpty()) {
+                InventoryBatchEntity targetBatch = batches.get(0);
+                targetBatch.setRemainingQuantity(targetBatch.getRemainingQuantity().add(amount));
+                batchRepository.save(targetBatch);
+            }
             StockMovementEntity movement = new StockMovementEntity();
             movement.setBranchId(branchId);
             movement.setIngredientId(recipe.getIngredientId());

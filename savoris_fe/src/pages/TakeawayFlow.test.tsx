@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { get, post } from '../api/client'
+import { ApiError, get, post } from '../api/client'
 import { SiteMenuShowcase } from '../components/site/SiteMenuShowcase'
 import { Takeaway } from './Takeaway'
 import {
@@ -14,7 +14,15 @@ import {
 } from '../lib/takeaway-cart'
 
 vi.mock('../api/client', () => ({
-  ApiError: class ApiError extends Error {},
+  ApiError: class ApiError extends Error {
+    status: number
+    code?: string
+    constructor(status: number, body?: { code?: string; message?: string }) {
+      super(body?.message ?? `Lỗi ${status}`)
+      this.status = status
+      this.code = body?.code
+    }
+  },
   get: vi.fn(),
   post: vi.fn(),
 }))
@@ -195,7 +203,59 @@ describe('Takeaway Menu Modal & Persistent Cart Flow (TC01-TC09, TC36)', () => {
     fireEvent.change(screen.getByLabelText('Họ và tên người nhận'), { target: { value: 'Nguyễn Test' } })
     fireEvent.change(screen.getByLabelText('Số điện thoại liên hệ'), { target: { value: '12345' } })
     fireEvent.click(screen.getByRole('button', { name: /Xác nhận đặt món mang về/i }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Số điện thoại phải gồm 10–11 chữ số/)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Số điện thoại phải gồm đúng 10 chữ số/)
+  })
+
+  it('TC11: Voucher shows specific server rejection reason, applies discount cleanly, and supports Bỏ mã', async () => {
+    vi.mocked(post).mockResolvedValue({
+      estimatedMinutes: 15,
+      pickupAt: '2026-12-13T12:00:00',
+      closingTime: '22:00',
+      canAccept: true,
+      message: 'Sẵn sàng sau ~15 phút',
+    } as never)
+    const baseGet = vi.mocked(get).getMockImplementation()!
+    vi.mocked(get).mockImplementation(async (path: string) => {
+      if (path.startsWith('/public/promotions/check')) {
+        if (path.includes('code=SAVORIS')) {
+          throw new ApiError(409, {
+            code: 'PROMOTION_NOT_APPLICABLE',
+            message: 'Mã khuyến mãi SAVORIS yêu cầu đơn tối thiểu 100.000 ₫ (đơn hiện tại 99.000 ₫)',
+          })
+        }
+        return { code: 'SALE10', name: 'Giảm 10%', orderAmount: 99000, discount: 9900 } as never
+      }
+      return baseGet(path)
+    })
+
+    addItemToCart(
+      { id: 1, code: 'CN01', slug: 'hoan-kiem', name: 'Hoàn Kiếm', transferAvailable: true, acceptingTakeaway: true },
+      { menuItemId: 10, name: 'Bún đậu mắm tôm', price: 99000, quantity: 1, notes: '' },
+    )
+
+    render(
+      <MemoryRouter initialEntries={['/mang-ve/cn01']}>
+        <Routes>
+          <Route path="/mang-ve/:branchSlug" element={<Takeaway />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const promoInput = await screen.findByPlaceholderText('Nhập mã khuyến mãi')
+    const applyBtn = screen.getByRole('button', { name: 'Áp dụng' })
+
+    fireEvent.change(promoInput, { target: { value: 'savoris' } })
+    fireEvent.click(applyBtn)
+    expect(await screen.findByText(/yêu cầu đơn tối thiểu 100\.000/)).toBeInTheDocument()
+
+    fireEvent.change(promoInput, { target: { value: 'sale10' } })
+    fireEvent.click(applyBtn)
+    expect(await screen.findByText(/Đã áp mã/)).toBeInTheDocument()
+    expect(screen.getByText(/Giảm giá mã SALE10/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ mã' }))
+    expect(screen.queryByText(/Giảm giá mã SALE10/)).not.toBeInTheDocument()
+    expect(getTakeawayCart().promotionCode).toBe('')
   })
 })
 

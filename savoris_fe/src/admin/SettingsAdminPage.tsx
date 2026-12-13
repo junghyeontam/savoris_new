@@ -5,6 +5,7 @@ import { useAuth } from '../auth'
 import { useToast } from '../components/Toast'
 import { ErrorNotice } from '../components/Feedback'
 import { VIETQR_BANKS, bankDisplayName, findVietQrBank, sepayPreviewQrUrl } from '../lib/vietqr-banks'
+import { readDecimalInput } from '../lib/number-input'
 import { PageHeading } from './shared'
 
 interface PercentSetting { percent: number }
@@ -67,9 +68,14 @@ export function SettingsAdminPage() {
   }, [bank?.bank, bank?.accountNumber])
 
   async function saveVat() {
+    const num = Number(vat)
+    if (!Number.isFinite(num) || num < 0 || num > 100) {
+      setError('Thuế VAT phải nằm trong khoảng 0% đến 100%.')
+      return
+    }
     setVatBusy(true); setError('')
     try {
-      const saved = await put<PercentSetting>('/settings/vat', { percent: Number(vat) })
+      const saved = await put<PercentSetting>('/settings/vat', { percent: num })
       setVat(String(saved.percent))
       toast(`Đã cập nhật thuế VAT thành ${saved.percent}%`)
     } catch (e) {
@@ -80,9 +86,14 @@ export function SettingsAdminPage() {
   }
 
   async function saveServiceCharge() {
+    const num = Number(sc)
+    if (!Number.isFinite(num) || num < 0 || num > 30) {
+      setError('Phí dịch vụ phải nằm trong khoảng 0% đến 30%.')
+      return
+    }
     setScBusy(true); setError('')
     try {
-      const saved = await put<PercentSetting>('/settings/service-charge', { percent: Number(sc) })
+      const saved = await put<PercentSetting>('/settings/service-charge', { percent: num })
       setSc(String(saved.percent))
       toast(`Đã cập nhật phí dịch vụ (tại bàn) thành ${saved.percent}%`)
     } catch (e) {
@@ -156,7 +167,7 @@ export function SettingsAdminPage() {
           <div className="ad-row" style={{ alignItems: 'flex-end' }}>
             <label className="ad-field">
               Thuế suất VAT (%)
-              <input type="number" min={0} max={100} step={0.5} value={vat} onChange={(e) => setVat(e.target.value)} />
+              <input type="number" min={0} max={100} step={0.5} value={vat} onChange={(e) => setVat(readDecimalInput(e, { max: 100 }))} />
             </label>
             <button className="ap-primary" disabled={vatBusy} onClick={() => void saveVat()}>
               <Save size={15} /> {vatBusy ? 'Đang lưu…' : 'Lưu VAT'}
@@ -173,7 +184,7 @@ export function SettingsAdminPage() {
           <div className="ad-row" style={{ alignItems: 'flex-end' }}>
             <label className="ad-field">
               Phí dịch vụ (0 – 30%)
-              <input type="number" min={0} max={30} step={0.5} value={sc} onChange={(e) => setSc(e.target.value)} />
+              <input type="number" min={0} max={30} step={0.5} value={sc} onChange={(e) => setSc(readDecimalInput(e, { max: 30 }))} />
             </label>
             <button className="ap-primary" disabled={scBusy} onClick={() => void saveServiceCharge()}>
               <Save size={15} /> {scBusy ? 'Đang lưu…' : 'Lưu phí dịch vụ'}
@@ -222,6 +233,7 @@ export function SettingsAdminPage() {
                   <label className="ad-field">
                     Mã ngân hàng SePay (chữ &amp; số)
                     <input
+                      maxLength={30}
                       value={bank.bank ?? ''}
                       onChange={(e) => setBank({ ...bank, bank: e.target.value.replace(/[^A-Za-z0-9]/g, '') })}
                       placeholder="VD: MBBank, KienLongBank…"
@@ -232,6 +244,7 @@ export function SettingsAdminPage() {
                   Số tài khoản
                   <input
                     inputMode="numeric"
+                    maxLength={20}
                     value={bank.accountNumber ?? ''}
                     onChange={(e) => setBank({ ...bank, accountNumber: e.target.value.replace(/\D/g, '') })}
                     placeholder="Chỉ nhập chữ số"
@@ -240,6 +253,7 @@ export function SettingsAdminPage() {
                 <label className="ad-field">
                   Chủ tài khoản
                   <input
+                    maxLength={100}
                     value={bank.accountName ?? ''}
                     onChange={(e) => setBank({ ...bank, accountName: e.target.value.toUpperCase() })}
                     placeholder="CONG TY SAVORIS"

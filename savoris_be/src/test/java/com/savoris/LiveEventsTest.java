@@ -77,7 +77,7 @@ class LiveEventsTest extends IntegrationTestSupport {
         BranchEntity otherBranch = createBranch(null);
         StaffEntity cashier = createStaff(StaffRole.CASHIER, branch);
         StaffEntity kitchen = createStaff(StaffRole.KITCHEN, branch);
-        StaffEntity accountant = createStaff(StaffRole.ACCOUNTANT, null);
+        StaffEntity owner = createStaff(StaffRole.OWNER, null);
 
         // CASHIER and WAITER need approval decisions for their own branch
         mockMvc.perform(get("/approvals/events").param("branchId", String.valueOf(branch.getId()))
@@ -87,9 +87,9 @@ class LiveEventsTest extends IntegrationTestSupport {
                 .accept(MediaType.TEXT_EVENT_STREAM).with(as(waiter)))
             .andExpect(request().asyncStarted());
 
-        // ACCOUNTANT viewing a branch billing screen can subscribe to branch live updates
+        // OWNER viewing a branch billing screen can subscribe to branch live updates
         mockMvc.perform(get("/live/branches/" + branch.getId() + "/events")
-                .accept(MediaType.TEXT_EVENT_STREAM).with(as(accountant)))
+                .accept(MediaType.TEXT_EVENT_STREAM).with(as(owner)))
             .andExpect(request().asyncStarted());
 
         // Denied SSE subscriptions must stay 403 Forbidden (never 406 Not Acceptable -> /error -> 401)

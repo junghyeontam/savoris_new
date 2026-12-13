@@ -2,6 +2,7 @@ import { Award, CalendarDays, ExternalLink, LockKeyhole, LogOut, Mail, Phone, Re
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
+import { publicBranchDisplayName } from '../api/site'
 import {
   cancelMyOrder,
   cancelMyReservation,
@@ -22,6 +23,7 @@ import {
 import { WebsiteFooter, WebsiteHeader } from '../components/site/RestaurantWebsite'
 import { RESERVATION_STATUS_LABEL } from '../lib/access'
 import { money, ORDER_TYPE_LABEL } from '../lib/format'
+import { VN_PHONE_ERROR, isValidVnPhone, normalizeVnPhone } from '../lib/phone'
 import { applySeo } from '../lib/seo'
 import './customer-account.css'
 
@@ -95,11 +97,13 @@ export function CustomerAccountPage() {
   const [editEmail, setEditEmail] = useState('')
   const [profileMsg, setProfileMsg] = useState('')
   const [profileErr, setProfileErr] = useState('')
+  const [profileBusy, setProfileBusy] = useState(false)
 
   const [curPass, setCurPass] = useState('')
   const [newPass, setNewPass] = useState('')
   const [passMsg, setPassMsg] = useState('')
   const [passErr, setPassErr] = useState('')
+  const [passBusy, setPassBusy] = useState(false)
 
   useEffect(() => onCustomerSessionChange(setSession), [])
 
@@ -160,13 +164,19 @@ export function CustomerAccountPage() {
 
   async function submitAuth(e: FormEvent) {
     e.preventDefault()
+    if (authBusy) return
     setAuthError('')
+    if (!isValidVnPhone(phone)) {
+      setAuthError(VN_PHONE_ERROR)
+      return
+    }
+    const cleanPhone = normalizeVnPhone(phone)
     setAuthBusy(true)
     try {
       if (authMode === 'login') {
-        await customerLogin({ phone: phone.trim(), password })
+        await customerLogin({ phone: cleanPhone, password })
       } else {
-        await customerRegister({ phone: phone.trim(), fullName: fullName.trim(), email: email.trim() || undefined, password })
+        await customerRegister({ phone: cleanPhone, fullName: fullName.trim(), email: email.trim() || undefined, password })
       }
       setPassword('')
       if (nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//')) {
@@ -181,24 +191,32 @@ export function CustomerAccountPage() {
 
   async function saveProfile(e: FormEvent) {
     e.preventDefault()
+    if (profileBusy) return
     setProfileErr(''); setProfileMsg('')
+    setProfileBusy(true)
     try {
       await updateCustomerMe({ fullName: editName.trim(), email: editEmail.trim() })
       setProfileMsg('Đã cập nhật thông tin cá nhân.')
     } catch (err) {
       setProfileErr(err instanceof ApiError ? err.message : 'Không cập nhật được thông tin')
+    } finally {
+      setProfileBusy(false)
     }
   }
 
   async function savePassword(e: FormEvent) {
     e.preventDefault()
+    if (passBusy) return
     setPassErr(''); setPassMsg('')
+    setPassBusy(true)
     try {
       await changeCustomerPassword({ currentPassword: curPass, newPassword: newPass })
       setCurPass(''); setNewPass('')
       setPassMsg('Đã đổi mật khẩu thành công.')
     } catch (err) {
       setPassErr(err instanceof ApiError ? err.message : 'Không đổi được mật khẩu')
+    } finally {
+      setPassBusy(false)
     }
   }
 
@@ -235,7 +253,7 @@ export function CustomerAccountPage() {
                 )}
                 <label className="svc-field">
                   <span>Số điện thoại</span>
-                  <input required type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0901234567" />
+                  <input required type="tel" maxLength={15} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0901234567" />
                 </label>
                 {authMode === 'register' && (
                   <label className="svc-field">
@@ -245,7 +263,7 @@ export function CustomerAccountPage() {
                 )}
                 <label className="svc-field">
                   <span>Mật khẩu</span>
-                  <input required type="password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={authMode === 'register' ? 'Ít nhất 8 ký tự, gồm chữ và số' : 'Nhập mật khẩu'} />
+                  <input required type="password" minLength={authMode === 'register' ? 8 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={authMode === 'register' ? 'Ít nhất 8 ký tự, gồm chữ và số' : 'Nhập mật khẩu'} />
                 </label>
                 <button type="submit" className="svc-btn svc-btn--primary svc-btn--full" disabled={authBusy}>
                   {authBusy ? 'Đang xử lý…' : authMode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản hội viên'}
@@ -356,7 +374,7 @@ export function CustomerAccountPage() {
                           <article key={r.id} className="svc-card">
                             <div className="svc-card-main">
                               <div className="svc-card-code">MÃ ĐẶT BÀN · DB-{r.id}{r.tableName ? ` · BÀN ${r.tableName}` : ''}</div>
-                              <h3>{r.branchName}</h3>
+                              <h3>{publicBranchDisplayName(r.branchName)}</h3>
                               <p>{formatDateTime(r.reservedAt)} · {r.guestCount} khách</p>
                               {r.note && <p className="svc-card-note">Ghi chú: {r.note}</p>}
                               {r.statusReason && (
@@ -412,7 +430,7 @@ export function CustomerAccountPage() {
                         return (
                           <article key={o.id} className="svc-card">
                             <div className="svc-card-main">
-                              <h3>Hóa đơn {o.code} · {o.branchName}</h3>
+                              <h3>Hóa đơn {o.code} · {publicBranchDisplayName(o.branchName)}</h3>
                               <p>
                                 {ORDER_TYPE_LABEL[o.orderType] ?? o.orderType} · {formatDateTime(o.openedAt)}
                                 {o.pickupAt ? ` · Nhận món: ${formatDateTime(o.pickupAt)}` : ''}
@@ -481,7 +499,7 @@ export function CustomerAccountPage() {
                       <input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} placeholder="ban@email.com" />
                     </label>
                     <div className="svc-form-foot">
-                      <button type="submit" className="svc-btn svc-btn--primary">Lưu thay đổi</button>
+                      <button type="submit" className="svc-btn svc-btn--primary" disabled={profileBusy}>{profileBusy ? 'Đang lưu…' : 'Lưu thay đổi'}</button>
                     </div>
                   </form>
 
@@ -504,7 +522,7 @@ export function CustomerAccountPage() {
                       <input required type="password" minLength={8} value={newPass} onChange={(e) => setNewPass(e.target.value)} placeholder="Ít nhất 8 ký tự, gồm chữ và số" />
                     </label>
                     <div className="svc-form-foot">
-                      <button type="submit" className="svc-btn svc-btn--outline">Cập nhật mật khẩu</button>
+                      <button type="submit" className="svc-btn svc-btn--outline" disabled={passBusy}>{passBusy ? 'Đang cập nhật…' : 'Cập nhật mật khẩu'}</button>
                     </div>
                   </form>
                 </div>

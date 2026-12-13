@@ -1,7 +1,6 @@
 package com.savoris.entity;
 
 import com.savoris.constant.OrderItemStatus;
-import com.savoris.constant.VoidResolution;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -89,10 +88,6 @@ public class OrderItemEntity {
     @Column(name = "void_reason", length = 255)
     private String voidReason;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "void_resolution", length = 20)
-    private VoidResolution voidResolution;
-
     @Column(name = "void_requested_by")
     private Integer voidRequestedBy;
 
@@ -108,10 +103,6 @@ public class OrderItemEntity {
     // When the kitchen finished the dish; used to measure kitchen throughput
     @Column(name = "ready_at")
     private LocalDateTime readyAt;
-
-    // Ordered by the guest through the table QR, not by a member of staff
-    @Column(name = "ordered_by_guest", nullable = false)
-    private Boolean orderedByGuest = false;
 
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)

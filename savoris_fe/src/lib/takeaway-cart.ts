@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { resolvePublicBranch } from '../api/site'
 import type { BranchMenuItemResponse, PublicBranchResponse } from '../api/types'
 
 export interface TakeawayCartBranch {
@@ -59,15 +60,16 @@ export function branchSlugOf(branch: Pick<PublicBranchResponse, 'slug' | 'code'>
 }
 
 export function toCartBranch(b: PublicBranchResponse): TakeawayCartBranch {
+  const clean = resolvePublicBranch(b)
   return {
-    id: b.id!,
-    code: b.code ?? '',
-    slug: branchSlugOf(b),
-    name: b.name ?? '',
-    address: b.address,
-    city: b.city,
-    transferAvailable: b.transferAvailable,
-    acceptingTakeaway: b.acceptingTakeaway,
+    id: clean.id!,
+    code: clean.code ?? '',
+    slug: branchSlugOf(clean),
+    name: clean.name ?? '',
+    address: clean.address,
+    city: clean.city,
+    transferAvailable: clean.transferAvailable,
+    acceptingTakeaway: clean.acceptingTakeaway,
   }
 }
 
@@ -77,7 +79,7 @@ function readFromStorage(): TakeawayCartState {
     if (!raw) return { ...EMPTY_CART, items: [] }
     const parsed = JSON.parse(raw) as Partial<TakeawayCartState>
     return {
-      branch: parsed.branch && parsed.branch.id ? parsed.branch : null,
+      branch: parsed.branch && parsed.branch.id ? resolvePublicBranch(parsed.branch) : null,
       items: Array.isArray(parsed.items)
         ? parsed.items
             .filter((i) => i && typeof i.menuItemId === 'number' && Number(i.quantity) > 0)

@@ -100,8 +100,7 @@ class MenuCrudSyncAndOrderingTest extends IntegrationTestSupport {
             .andExpect(status().isConflict());
 
         // Dine-in order succeeds at the NEW price (95,000) and keeps snapshot after further edits/deletion
-        StaffEntity host = createStaff(StaffRole.HOST, branch);
-        mockMvc.perform(put("/tables/" + tableId + "/assignee").with(as(host))
+        mockMvc.perform(put("/tables/" + tableId + "/assignee").with(as(cashier))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"staffId\":" + waiter.getId() + "}"))
             .andExpect(status().isOk());
 

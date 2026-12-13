@@ -77,10 +77,10 @@ class RoleAssignmentApiTest extends IntegrationTestSupport {
 
         grant(manager, waiter, "CASHIER", a.getId()).andExpect(status().isCreated());
         // Another branch, a role at or above their own, a chain role, or an account above the branch team
-        grant(manager, waiter, "HOST", b.getId()).andExpect(status().isForbidden());
+        grant(manager, waiter, "KITCHEN", b.getId()).andExpect(status().isForbidden());
         grant(manager, waiter, "BRANCH_MANAGER", a.getId()).andExpect(status().isForbidden());
-        grant(manager, waiter, "ACCOUNTANT", null).andExpect(status().isForbidden());
-        grant(manager, otherManager, "HOST", a.getId()).andExpect(status().isForbidden());
+        grant(manager, waiter, "OWNER", null).andExpect(status().isForbidden());
+        grant(manager, otherManager, "KITCHEN", a.getId()).andExpect(status().isForbidden());
     }
 
     @Test
@@ -91,12 +91,12 @@ class RoleAssignmentApiTest extends IntegrationTestSupport {
         StaffEntity cashier = createStaff(StaffRole.CASHIER, a);
 
         grant(owner, owner, "CASHIER", a.getId()).andExpect(status().isForbidden());   // self-grant
-        grant(waiter, cashier, "HOST", a.getId()).andExpect(status().isForbidden());   // no STAFF_MANAGE
-        grant(owner, waiter, "ACCOUNTANT", a.getId()).andExpect(status().isBadRequest()); // chain role + branch
-        grant(owner, waiter, "HOST", null).andExpect(status().isBadRequest());         // branch role, no branch
+        grant(waiter, cashier, "KITCHEN", a.getId()).andExpect(status().isForbidden()); // no STAFF_MANAGE
+        grant(owner, waiter, "OWNER", a.getId()).andExpect(status().isBadRequest());    // chain role + branch
+        grant(owner, waiter, "CASHIER", null).andExpect(status().isBadRequest());      // branch role, no branch
 
-        grant(owner, waiter, "HOST", a.getId()).andExpect(status().isCreated());
-        grant(owner, waiter, "HOST", a.getId()).andExpect(status().isConflict());      // overlapping duplicate
+        grant(owner, waiter, "KITCHEN", a.getId()).andExpect(status().isCreated());
+        grant(owner, waiter, "KITCHEN", a.getId()).andExpect(status().isConflict());  // overlapping duplicate
 
         // The primary assignment follows the staff form and cannot be revoked here
         String list = mockMvc.perform(get("/staff/" + waiter.getId() + "/assignments").with(as(owner)))

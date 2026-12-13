@@ -30,6 +30,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -191,6 +192,91 @@ class PricingLoyaltyTest extends IntegrationTestSupport {
             .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void updatingPromotionBranchesMinOrderUsageAndReactivationWorkCorrectly() throws Exception {
+        BranchEntity second = createBranch(null);
+        String code = "EDIT" + unique();
+        String start = LocalDateTime.now().minusHours(1).withNano(0).toString();
+        String end = LocalDateTime.now().plusDays(7).withNano(0).toString();
+        String createBody = "{\"code\":\"" + code + "\",\"name\":\"Giảm 10%\",\"discountType\":\"PERCENT\",\"discountValue\":10,"
+            + "\"maxDiscount\":50000,\"minOrderAmount\":100000,\"usageLimit\":100,"
+            + "\"startAt\":\"" + start + "\",\"endAt\":\"" + end + "\",\"branchIds\":[" + branch.getId() + "," + second.getId() + "]}";
+
+        String created = mockMvc.perform(post("/promotions").with(as(owner)).contentType(MediaType.APPLICATION_JSON).content(createBody))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        int promoId = JsonPath.read(created, "$.id");
+
+        // Order below 100.000 fails public check with exact Vietnamese min-order message
+        mockMvc.perform(get("/public/promotions/check")
+                .param("code", code).param("branchId", branch.getId().toString()).param("orderAmount", "95000"))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("PROMOTION_NOT_APPLICABLE"))
+            .andExpect(jsonPath("$.message", containsString("100.000")));
+
+        // Lower minOrderAmount to 1000 while keeping overlapping branchIds — must update cleanly (no 409)
+        String updateBody = "{\"code\":\"" + code + "\",\"name\":\"Giảm 10% mới\",\"discountType\":\"PERCENT\",\"discountValue\":10,"
+            + "\"maxDiscount\":50000,\"minOrderAmount\":1000,\"usageLimit\":100,"
+            + "\"startAt\":\"" + start + "\",\"endAt\":\"" + end + "\",\"branchIds\":[" + branch.getId() + "," + second.getId() + "]}";
+        mockMvc.perform(put("/promotions/" + promoId).with(as(owner)).contentType(MediaType.APPLICATION_JSON).content(updateBody))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.minOrderAmount").value(1000))
+            .andExpect(jsonPath("$.branchIds", hasSize(2)));
+
+        // Switching to FIXED_AMOUNT clears maxDiscount even if caller sends one
+        String fixedBody = "{\"code\":\"" + code + "\",\"name\":\"Giảm 20k\",\"discountType\":\"FIXED_AMOUNT\",\"discountValue\":20000,"
+            + "\"maxDiscount\":5000,\"minOrderAmount\":1000,\"usageLimit\":100,"
+            + "\"startAt\":\"" + start + "\",\"endAt\":\"" + end + "\",\"branchIds\":[" + branch.getId() + "]}";
+        mockMvc.perform(put("/promotions/" + promoId).with(as(owner)).contentType(MediaType.APPLICATION_JSON).content(fixedBody))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.maxDiscount").doesNotExist())
+            .andExpect(jsonPath("$.branchIds", hasSize(1)));
+        assertThat(promotionRepository.findById(promoId).orElseThrow().getMaxDiscount()).isNull();
+
+        mockMvc.perform(get("/public/promotions/check")
+                .param("code", code).param("branchId", branch.getId().toString()).param("orderAmount", "95000"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.discount").value(20000));
+
+        // Deactivate -> check fails; Activate -> check works again
+        mockMvc.perform(put("/promotions/" + promoId + "/deactivate").with(as(owner)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.isActive").value(false));
+        mockMvc.perform(get("/public/promotions/check")
+                .param("code", code).param("branchId", branch.getId().toString()).param("orderAmount", "95000"))
+            .andExpect(status().isConflict());
+
+        mockMvc.perform(put("/promotions/" + promoId + "/activate").with(as(owner)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.isActive").value(true));
+        mockMvc.perform(get("/public/promotions/check")
+                .param("code", code).param("branchId", branch.getId().toString()).param("orderAmount", "95000"))
+            .andExpect(status().isOk());
+
+        // Redeem 1 use on an order, then re-applying the same code works at usageLimit=1, while lowering limit below usedCount=1 fails
+        String oneUseBody = "{\"code\":\"" + code + "\",\"name\":\"Giảm 20k\",\"discountType\":\"FIXED_AMOUNT\",\"discountValue\":20000,"
+            + "\"minOrderAmount\":1000,\"usageLimit\":1,"
+            + "\"startAt\":\"" + start + "\",\"endAt\":\"" + end + "\",\"branchIds\":[" + branch.getId() + "]}";
+        mockMvc.perform(put("/promotions/" + promoId).with(as(owner)).contentType(MediaType.APPLICATION_JSON).content(oneUseBody))
+            .andExpect(status().isOk());
+
+        int orderId = JsonPath.read(order(body(2, null, code, null)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        mockMvc.perform(put("/orders/" + orderId + "/promotion").with(as(cashierOf(branch.getId())))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"" + code + "\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.discountAmount").value(20000));
+        assertThat(promotionRepository.findById(promoId).orElseThrow().getUsedCount()).isEqualTo(1);
+
+        // Trying to edit usageLimit below usedCount? Create another promo with usedCount=2, try setting usageLimit=1 -> 400
+        PromotionEntity usedTwice = promotion("USED2_" + unique(), DiscountType.FIXED_AMOUNT, 10000, null, 0, 5, null);
+        usedTwice.setUsedCount(2);
+        promotionRepository.save(usedTwice);
+        String shrinkBody = "{\"code\":\"" + usedTwice.getCode() + "\",\"name\":\"Shrink\",\"discountType\":\"FIXED_AMOUNT\",\"discountValue\":10000,"
+            + "\"minOrderAmount\":0,\"usageLimit\":1,\"startAt\":\"" + start + "\",\"endAt\":\"" + end + "\",\"branchIds\":[]}";
+        mockMvc.perform(put("/promotions/" + usedTwice.getId()).with(as(owner)).contentType(MediaType.APPLICATION_JSON).content(shrinkBody))
+            .andExpect(status().isBadRequest());
+    }
+
     // ---------------------------------------------------------------- loyalty points
 
     @Test
@@ -295,7 +381,7 @@ class PricingLoyaltyTest extends IntegrationTestSupport {
 
     private CustomerEntity customer(int points) {
         CustomerEntity customer = new CustomerEntity();
-        customer.setPhone("0977" + unique());
+        customer.setPhone("0977" + String.format("%06d", unique()));
         customer.setFullName("Customer");
         customer.setPoints(points);
         return customerRepository.save(customer);

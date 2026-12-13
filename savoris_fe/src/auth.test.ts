@@ -5,7 +5,7 @@ describe('role routes and capabilities', () => {
   it('routes each role to its own landing page', () => {
     expect(homeFor('ADMIN')).toBe('/admin/overview')
     expect(homeFor('MANAGER')).toBe('/admin/reservations')
-    expect(homeFor('STAFF')).toBe('/admin/floor')
+    expect(homeFor('STAFF')).toBe('/phuc-vu')
     expect(homeFor('CHEF')).toBe('/admin/kitchen')
   })
 

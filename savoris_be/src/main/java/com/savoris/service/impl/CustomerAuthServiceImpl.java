@@ -2,6 +2,7 @@ package com.savoris.service.impl;
 
 import com.savoris.constant.LoyaltyTier;
 import com.savoris.constant.OrderItemStatus;
+import com.savoris.constant.PhoneNumbers;
 import com.savoris.dto.response.CustomerResponse;
 import com.savoris.entity.BranchEntity;
 import com.savoris.entity.CustomerEntity;
@@ -15,6 +16,7 @@ import com.savoris.repository.CustomerRepository;
 import com.savoris.repository.OrderItemRepository;
 import com.savoris.repository.OrderRepository;
 import com.savoris.repository.ReservationRepository;
+import com.savoris.security.LoginAttemptGuard;
 import com.savoris.security.PasswordPolicy;
 import com.savoris.security.jwt.JwtService;
 import com.savoris.service.CustomerAuthService;
@@ -28,11 +30,14 @@ import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class CustomerAuthServiceImpl implements CustomerAuthService {
+
+    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
 
     private final CustomerRepository customerRepository;
     private final ReservationRepository reservationRepository;
@@ -45,6 +50,7 @@ public class CustomerAuthServiceImpl implements CustomerAuthService {
     private final com.savoris.service.ReservationTransitions reservationTransitions;
     private final PasswordEncoder passwordEncoder;
     private final PasswordPolicy passwordPolicy;
+    private final LoginAttemptGuard loginAttemptGuard;
     private final JwtService jwtService;
 
     @Override
@@ -99,18 +105,25 @@ public class CustomerAuthServiceImpl implements CustomerAuthService {
 
     @Override
     @Transactional
-    public AuthResult login(String rawPhone, String password) {
+    public AuthResult login(String rawPhone, String password, String clientAddress) {
         String phone = normalizePhone(rawPhone);
+        String guardKey = "customer:" + phone;
+        String address = (clientAddress != null && !clientAddress.isBlank()) ? clientAddress : "unknown";
+        loginAttemptGuard.checkAllowed(guardKey, address);
+
         if (password == null || password.isBlank()) {
+            loginAttemptGuard.recordFailure(guardKey, address);
             throw new AppException(ErrorCode.INVALID_CREDENTIALS, "Số điện thoại hoặc mật khẩu không đúng");
         }
         CustomerEntity customer = customerRepository.findByPhone(phone)
             .filter(c -> c.getPasswordHash() != null)
-            .orElseThrow(() -> new AppException(ErrorCode.INVALID_CREDENTIALS, "Số điện thoại hoặc mật khẩu không đúng"));
+            .orElse(null);
 
-        if (!passwordEncoder.matches(password, customer.getPasswordHash())) {
+        if (customer == null || !passwordEncoder.matches(password, customer.getPasswordHash())) {
+            loginAttemptGuard.recordFailure(guardKey, address);
             throw new AppException(ErrorCode.INVALID_CREDENTIALS, "Số điện thoại hoặc mật khẩu không đúng");
         }
+        loginAttemptGuard.recordSuccess(guardKey, address);
         customer.setLastLoginAt(LocalDateTime.now());
         customerRepository.save(customer);
         return new AuthResult(jwtService.generateCustomerAccessToken(customer), CustomerResponse.from(customer));
@@ -155,6 +168,9 @@ public class CustomerAuthServiceImpl implements CustomerAuthService {
             || !passwordEncoder.matches(currentPassword, customer.getPasswordHash())) {
             throw new AppException(ErrorCode.INVALID_CREDENTIALS, "Mật khẩu hiện tại không đúng");
         }
+        if (newPassword != null && newPassword.equals(currentPassword)) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Mật khẩu mới phải khác mật khẩu hiện tại");
+        }
         passwordPolicy.check(newPassword, customer.getPhone());
         customer.setPasswordHash(passwordEncoder.encode(newPassword));
         customerRepository.save(customer);
@@ -184,11 +200,9 @@ public class CustomerAuthServiceImpl implements CustomerAuthService {
         CustomerEntity customer = requireCustomer(customerId);
         ReservationEntity reservation = reservationRepository.findByIdForUpdate(reservationId)
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Không tìm thấy lịch đặt bàn"));
-        String bookingPhone = reservation.getCustomerPhone() != null
-            ? reservation.getCustomerPhone().replaceAll("[\\s\\-.()]", "").trim()
-            : "";
+        String bookingPhone = PhoneNumbers.normalize(reservation.getCustomerPhone());
         boolean owns = customerId.equals(reservation.getCustomerId())
-            || (!bookingPhone.isEmpty() && bookingPhone.equals(customer.getPhone()));
+            || (bookingPhone != null && bookingPhone.equals(customer.getPhone()));
         if (!owns) {
             throw new AppException(ErrorCode.FORBIDDEN, "Bạn không có quyền thao tác lịch đặt bàn này");
         }
@@ -299,14 +313,7 @@ public class CustomerAuthServiceImpl implements CustomerAuthService {
     }
 
     private static String normalizePhone(String raw) {
-        if (raw == null) {
-            throw new AppException(ErrorCode.VALIDATION_ERROR, "Vui lòng nhập số điện thoại");
-        }
-        String digits = raw.replaceAll("[\\s\\-.()]", "").trim();
-        if (!digits.matches("^\\+?[0-9]{8,15}$")) {
-            throw new AppException(ErrorCode.VALIDATION_ERROR, "Số điện thoại không hợp lệ (8–15 chữ số)");
-        }
-        return digits;
+        return PhoneNumbers.normalizeRequired(raw);
     }
 
     private static String normalizeEmail(String raw) {
@@ -314,7 +321,7 @@ public class CustomerAuthServiceImpl implements CustomerAuthService {
             return null;
         }
         String email = raw.trim().toLowerCase();
-        if (!email.contains("@") || email.length() > 255) {
+        if (email.length() > 255 || !EMAIL_PATTERN.matcher(email).matches()) {
             throw new AppException(ErrorCode.VALIDATION_ERROR, "Địa chỉ email không hợp lệ");
         }
         return email;

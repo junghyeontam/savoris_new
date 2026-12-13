@@ -13,6 +13,7 @@ import type { RefundResponse } from '../api/admin-types'
 import { chime, unlockSound } from '../lib/chime'
 import { ITEM_STATUS_LABEL, ORDER_TYPE_LABEL } from '../lib/format'
 import { bankDisplayName } from '../lib/vietqr-banks'
+import { readDecimalInput, readIntInput } from '../lib/number-input'
 import { PageHeading, clock, dayTime, downloadCsv, downloadExcel, todayIso, useLiveBranch, vnd } from './shared'
 import { CounterOrderComposer } from './CounterOrderComposer'
 
@@ -33,18 +34,19 @@ export function BillingPage({ branchId: forBranch, viewOnly: forcedView }: { bra
     ...(cashier ? [['mine', 'Yêu cầu của tôi'] as [Tab, string]] : []),
   ]
   const [tab, setTab] = useState<Tab>(tabs[0][0])
+  const activeTab = tabs.some(([k]) => k === tab) ? tab : tabs[0][0]
 
   return <div className={forBranch ? 'ad-embedded' : 'ap-page ad-billing'}>
     {!forBranch && <PageHeading kicker="SAVORIS · VẬN HÀNH" title="Thanh toán" viewOnly={viewOnly}
       subtitle={cashier ? 'Thu tiền mặt / Thẻ / VietQR tại quầy, tạo đơn mang về, tách hóa đơn, giảm giá, hoàn tiền và chốt ca.' : decides ? 'Duyệt yêu cầu và theo dõi hóa đơn của chi nhánh.' : 'Hóa đơn đã thanh toán, ca thu ngân và đối soát.'} />}
     <div className="ad-tabs" role="tablist" aria-label="Thanh toán">{tabs.map(([key, label]) =>
-      <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? 'is-on' : ''} onClick={() => setTab(key)}>{label}</button>)}
+      <button key={key} role="tab" aria-selected={activeTab === key} className={activeTab === key ? 'is-on' : ''} onClick={() => setTab(key)}>{label}</button>)}
     </div>
-    {tab === 'till' && branchId && <Till branchId={branchId} />}
-    {tab === 'approvals' && <ApprovalQueue branchId={branchId} decide={decides} />}
-    {tab === 'invoices' && <Invoices branchId={branchId} canRefund={!viewOnly && can('REFUND_REQUEST')} canSettle={!viewOnly && can('PAYMENT_TAKE')} />}
-    {tab === 'sessions' && branchId && <CashSessions branchId={branchId} />}
-    {tab === 'mine' && <MyRequests />}
+    {activeTab === 'till' && branchId && <Till branchId={branchId} />}
+    {activeTab === 'approvals' && <ApprovalQueue branchId={branchId} decide={decides} />}
+    {activeTab === 'invoices' && <Invoices branchId={branchId} canRefund={!viewOnly && can('REFUND_REQUEST')} canSettle={!viewOnly && can('PAYMENT_TAKE')} />}
+    {activeTab === 'sessions' && branchId && <CashSessions branchId={branchId} />}
+    {activeTab === 'mine' && <MyRequests />}
   </div>
 }
 
@@ -209,7 +211,6 @@ function newIdempotencyKey(orderId?: number) {
 
 function BillDetail({ order, onChanged }: { order: OrderResponse; onChanged: () => Promise<void> }) {
   const toast = useToast()
-  const [code, setCode] = useState('')
   const [percent, setPercent] = useState('')
   const [reason, setReason] = useState('')
   const [method, setMethod] = useState<'CASH' | 'CARD' | 'BANK_TRANSFER'>(order.payMethod === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : 'CASH')
@@ -445,9 +446,7 @@ function BillDetail({ order, onChanged }: { order: OrderResponse; onChanged: () 
         </div>
       )}
       <div className="ad-row">
-        <label className="ad-field">Mã giảm giá<span><input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Nhập mã" />
-          <button className="ap-secondary" disabled={!code} onClick={() => void run('Đã áp mã', () => put(`/orders/${order.id}/promotion`, { code }))}>Áp mã</button></span></label>
-        <label className="ad-field">Giảm thủ công (%)<span><input type="number" min={0} max={100} value={percent} onChange={(e) => setPercent(e.target.value)} placeholder="0–10% tự áp" />
+        <label className="ad-field">Giảm thủ công (%)<span><input type="number" min={0} max={100} value={percent} onChange={(e) => setPercent(readDecimalInput(e, { max: 100 }))} placeholder="0–10% tự áp" />
           <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Lý do" />
           <button className="ap-secondary" disabled={!percent || !reason || discountPending} onClick={() => void discount()}>Giảm</button></span></label>
       </div>
@@ -458,7 +457,7 @@ function BillDetail({ order, onChanged }: { order: OrderResponse; onChanged: () 
         <label className="ad-check"><input type="checkbox" checked={splitMode} onChange={(e) => { setSplitMode(e.target.checked); if (e.target.checked && !splitAmount1) setSplitAmount1(String(Math.floor(total / 2))) }} /> Chia nhiều phương thức</label>
       </div>
       {splitMode && <div className="ad-row">
-        <label className="ad-field">Phần 1 ({PAYMENT_METHOD_LABEL[method]})<input type="number" min={1} max={Math.max(1, total - 1)} value={splitAmount1} onChange={(e) => setSplitAmount1(e.target.value)} /></label>
+        <label className="ad-field">Phần 1 ({PAYMENT_METHOD_LABEL[method]})<input type="number" min={1} max={Math.max(1, total - 1)} value={splitAmount1} onChange={(e) => setSplitAmount1(readIntInput(e, { max: Math.max(1, total - 1) }))} /></label>
         <label className="ad-field">Phần 2 · {vnd(part2)}<select value={splitMethod2} onChange={(e) => setSplitMethod2(e.target.value as 'CASH' | 'CARD' | 'BANK_TRANSFER')}>
           {(['CASH', 'CARD', 'BANK_TRANSFER'] as const).map((m) => <option key={m} value={m}>{PAYMENT_METHOD_LABEL[m]}</option>)}
         </select></label>
@@ -576,7 +575,7 @@ function BillDetail({ order, onChanged }: { order: OrderResponse; onChanged: () 
         </div>
       )}
       <div className="ad-row">
-        {cashTarget > 0 && <label className="ad-field">Khách đưa tiền mặt (cần {vnd(cashTarget)})<input type="number" min={0} value={cash} onChange={(e) => setCash(e.target.value)} />
+        {cashTarget > 0 && <label className="ad-field">Khách đưa tiền mặt (cần {vnd(cashTarget)})<input type="number" min={0} value={cash} onChange={(e) => setCash(readIntInput(e))} />
           <div className="ad-row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
             {cashQuickOptions.map((amt, i) => (
               <button key={amt} type="button" className="ap-secondary" onClick={() => setCash(String(amt))}>
@@ -837,18 +836,18 @@ function Invoices({ branchId, canRefund, canSettle }: { branchId?: number; canRe
       {byMethod.map(([m, v]) => <span key={m}>{PAYMENT_METHOD_LABEL[m] ?? m}: <b>{vnd(v.amount)}</b> ({v.count})</span>)}
     </div>
     <div className="ap-table-wrap"><table className="ap-table ad-num">
-      <thead><tr><th>Hóa đơn</th>{!branchId && <th>CN</th>}<th>Bàn / loại</th><th>Giảm giá</th><th>Thanh toán</th><th>Phương thức</th><th>Thu ngân</th><th>Lúc</th><th /></tr></thead>
+      <thead><tr><th>Hóa đơn</th>{!branchId && <th className="is-left">CN</th>}<th className="is-left">Bàn / loại</th><th>Giảm giá</th><th>Thanh toán</th><th className="is-left">Phương thức</th><th className="is-left">Thu ngân</th><th className="is-left">Lúc</th><th /></tr></thead>
       <tbody>{visibleRows.map((r) => <tr key={r.paymentId}>
         <td><strong>{r.orderCode}</strong>{r.status === 'REFUNDED' && <small className="ad-down">Đã hoàn {dayTime(r.refundedAt)}</small>}
           {r.status === 'PAID' && (r.refundedAmount ?? 0) > 0 && <small className="ad-down">Đã hoàn {vnd(r.refundedAmount)}</small>}
           {(r.refundPendingAmount ?? 0) > 0 && <small className="ad-hint">Đang hoàn {vnd(r.refundPendingAmount)}</small>}</td>
-        {!branchId && <td>{r.branchCode}</td>}
-        <td>{r.tableName ? `Bàn ${r.tableName}` : ORDER_TYPE_LABEL[r.orderType]}</td>
+        {!branchId && <td className="is-left">{r.branchCode}</td>}
+        <td className="is-left">{r.tableName ? `Bàn ${r.tableName}` : ORDER_TYPE_LABEL[r.orderType]}</td>
         <td>{r.discount ? vnd(r.discount) : '—'}</td>
         <td><b>{vnd(r.amount)}</b></td>
-        <td>{PAYMENT_METHOD_LABEL[r.method] ?? r.method}</td>
-        <td>{r.cashierName ?? (r.referenceCode?.startsWith('SEPAY-') ? 'SePay (Tự động)' : '—')}</td>
-        <td>{dayTime(r.paidAt)}</td>
+        <td className="is-left">{PAYMENT_METHOD_LABEL[r.method] ?? r.method}</td>
+        <td className="is-left">{r.cashierName ?? (r.referenceCode?.startsWith('SEPAY-') ? 'SePay (Tự động)' : '—')}</td>
+        <td className="is-left">{dayTime(r.paidAt)}</td>
         <td>{canRefund && refundableOf(r) > 0 && <button className="ap-text-button" onClick={() => void refund(r)}><Undo2 size={14} /> Hoàn tiền</button>}
           {((r.refundedAmount ?? 0) > 0 || (r.refundPendingAmount ?? 0) > 0) && <button className="ap-text-button" onClick={() => void showRefunds(r)}>{open === r.paymentId ? 'Ẩn' : 'Các lần hoàn'}</button>}</td>
       </tr>)}
@@ -866,8 +865,8 @@ function CashSessions({ branchId }: { branchId: number }) {
   useEffect(() => { get<CashSessionResponse[]>(`/payments/cash-sessions?branchId=${branchId}`).then(setRows).catch(() => setRows([])) }, [branchId])
   return <section className="ad-panel"><h2>Ca thu ngân 7 ngày qua</h2>
     <div className="ap-table-wrap"><table className="ap-table ad-num">
-      <thead><tr><th>Thu ngân</th><th>Mở</th><th>Chốt</th><th>Hóa đơn</th><th>Tiền mặt</th><th>Thẻ</th><th>Chuyển khoản</th><th>Tiền mặt dự kiến</th><th>Đếm được</th><th>Chênh lệch</th></tr></thead>
-      <tbody>{rows.map((s) => <tr key={s.id}><td>{s.cashierName}</td><td>{dayTime(s.openedAt)}</td><td>{s.closedAt ? dayTime(s.closedAt) : <span className="ap-status pending">Đang mở</span>}</td>
+      <thead><tr><th>Thu ngân</th><th className="is-left">Mở</th><th className="is-left">Chốt</th><th>Hóa đơn</th><th>Tiền mặt</th><th>Thẻ</th><th>Chuyển khoản</th><th>Tiền mặt dự kiến</th><th>Đếm được</th><th>Chênh lệch</th></tr></thead>
+      <tbody>{rows.map((s) => <tr key={s.id}><td>{s.cashierName}</td><td className="is-left">{dayTime(s.openedAt)}</td><td className="is-left">{s.closedAt ? dayTime(s.closedAt) : <span className="ap-status pending">Đang mở</span>}</td>
         <td>{s.invoiceCount}</td><td>{vnd(s.totalCash)}</td><td>{vnd(s.totalCard)}</td><td>{vnd(s.totalTransfer)}</td><td>{vnd(s.expectedCash)}</td>
         <td>{s.countedCash != null ? vnd(s.countedCash) : '—'}</td><td className={(s.difference ?? 0) < 0 ? 'ad-down' : ''}>{s.difference != null ? vnd(s.difference) : '—'}</td></tr>)}
         {rows.length === 0 && <tr><td colSpan={10} className="ad-muted">Chưa có ca nào.</td></tr>}</tbody>

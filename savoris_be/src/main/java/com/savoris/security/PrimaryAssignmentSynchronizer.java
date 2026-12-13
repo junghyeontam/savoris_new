@@ -2,7 +2,6 @@ package com.savoris.security;
 
 import com.savoris.constant.AssignmentScopeType;
 import com.savoris.constant.AssignmentStatus;
-import com.savoris.constant.StaffRole;
 import com.savoris.entity.StaffEntity;
 import com.savoris.entity.StaffRoleAssignmentEntity;
 import com.savoris.exception.AppException;
@@ -40,7 +39,7 @@ public class PrimaryAssignmentSynchronizer {
         assignment.setRole(roleRepository.findByCodeAndActiveTrue(staff.getRole().name())
             .orElseThrow(() -> new AppException(ErrorCode.INVALID_STATE,
                 "Active role is not configured: " + staff.getRole())));
-        boolean global = staff.getRole() == StaffRole.OWNER || staff.getRole() == StaffRole.ACCOUNTANT;
+        boolean global = RolePermissions.CHAIN_ROLES.contains(staff.getRole());
         assignment.setScopeType(global ? AssignmentScopeType.GLOBAL : AssignmentScopeType.BRANCH);
         assignment.setBranchId(global ? null : staff.getBranchId());
         assignment.setSource(SOURCE);

@@ -45,10 +45,10 @@ describe('RoleAssignmentsModal', () => {
   it('sends a chain role without a branch', async () => {
     render(<RoleAssignmentsModal staff={{ id: 7, username: 'waiter7' }} branches={branches} chainManager onClose={vi.fn()} />)
     await screen.findByText('Vai trò chính')
-    fireEvent.change(screen.getByLabelText('Vai trò'), { target: { value: 'ACCOUNTANT' } })
+    fireEvent.change(screen.getByLabelText('Vai trò'), { target: { value: 'OWNER' } })
     fireEvent.click(screen.getByRole('button', { name: 'Cấp vai trò' }))
     await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/7/assignments',
-      { role: 'ACCOUNTANT', branchId: null, validTo: null }))
+      { role: 'OWNER', branchId: null, validTo: null }))
   })
 
   it('limits a branch manager to branch-team roles at their own branch', async () => {
@@ -56,11 +56,11 @@ describe('RoleAssignmentsModal', () => {
       manageableBranchId={1} onClose={vi.fn()} />)
     await screen.findByText('Vai trò chính')
     const roles = Array.from((screen.getByLabelText('Vai trò') as HTMLSelectElement).options).map((o) => o.value)
-    expect(roles).toEqual(['HOST', 'WAITER', 'CASHIER', 'KITCHEN', 'BAR'])
+    expect(roles).toEqual(['CASHIER', 'WAITER', 'KITCHEN'])
     const branchOptions = Array.from((screen.getByLabelText('Chi nhánh') as HTMLSelectElement).options).map((o) => o.value)
     expect(branchOptions).toEqual(['1'])
     fireEvent.click(screen.getByRole('button', { name: 'Cấp vai trò' }))
     await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/7/assignments',
-      { role: 'HOST', branchId: 1, validTo: null }))
+      { role: 'CASHIER', branchId: 1, validTo: null }))
   })
 })

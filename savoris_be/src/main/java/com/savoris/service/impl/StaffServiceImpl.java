@@ -1,10 +1,13 @@
 package com.savoris.service.impl;
 
+import com.savoris.constant.BranchStatus;
+import com.savoris.constant.PhoneNumbers;
 import com.savoris.constant.StaffRole;
 import com.savoris.constant.StaffStatus;
 import com.savoris.dto.request.CreateStaffRequest;
 import com.savoris.dto.request.UpdateStaffRequest;
 import com.savoris.dto.response.StaffDetailResponse;
+import com.savoris.entity.BranchEntity;
 import com.savoris.entity.StaffEntity;
 import com.savoris.exception.AppException;
 import com.savoris.exception.ErrorCode;
@@ -33,7 +36,7 @@ import java.util.Objects;
 
 /**
  * Accounts are never deleted: they are locked (can come back) or marked as resigned.
- * The owner manages every account. A branch manager manages host, waiter, cashier, kitchen and bar accounts of their
+ * The owner manages every account. A branch manager manages cashier, waiter and kitchen accounts of their
  * own branch only, so nobody creates or promotes an account to their own level or above.
  */
 @Slf4j
@@ -58,7 +61,7 @@ public class StaffServiceImpl implements StaffService {
         String code = request.getCode().trim().toUpperCase(java.util.Locale.ROOT);
         String username = request.getUsername().trim();
         String email = request.getEmail().trim();
-        String phone = request.getPhone().trim();
+        String phone = PhoneNumbers.normalizeRequired(request.getPhone());
         if (staffRepository.findByCode(code).isPresent()) {
             throw new AppException(ErrorCode.DUPLICATE_CODE, "Mã nhân viên đã tồn tại: " + code);
         }
@@ -89,6 +92,7 @@ public class StaffServiceImpl implements StaffService {
 
         StaffEntity saved = staffRepository.save(staff);
         primaryAssignmentSynchronizer.sync(saved, actorId);
+        syncBranchManagerLink(saved);
         auditLogger.log(actorId, branchId, "STAFF_CREATED", "STAFF", saved.getId(), null, auditLogger.json(snapshot(saved)));
         log.info("Created staff: {} ({})", saved.getFullName(), saved.getCode());
         return StaffDetailResponse.from(saved);
@@ -130,7 +134,7 @@ public class StaffServiceImpl implements StaffService {
 
         staff.setFullName(request.getFullName().trim());
         staff.setEmail(cleanEmail);
-        staff.setPhone(request.getPhone().trim());
+        staff.setPhone(PhoneNumbers.normalizeRequired(request.getPhone()));
         staff.setRole(request.getRole());
         staff.setBranchId(branchId);
         if (request.getHourlyRate() != null) {
@@ -144,6 +148,7 @@ public class StaffServiceImpl implements StaffService {
         if (roleChanged) {
             primaryAssignmentSynchronizer.sync(updated, actorId);
         }
+        syncBranchManagerLink(updated);
         auditLogger.log(actorId, updated.getBranchId(), roleChanged ? "STAFF_ROLE_CHANGED" : "STAFF_UPDATED", "STAFF",
             staffId, auditLogger.json(before), auditLogger.json(snapshot(updated)));
         log.info("Updated staff: {} ({})", updated.getFullName(), updated.getCode());
@@ -156,7 +161,9 @@ public class StaffServiceImpl implements StaffService {
         StaffEntity staff = findStaff(staffId);
         checkCanManage(actorId, staff.getBranchId(), staff.getRole());
         notSelf(actorId, staffId);
-        setStatus(actorId, staff, StaffStatus.RESIGNED, "STAFF_RESIGNED");
+        staff.setDeletedAt(LocalDateTime.now());
+        StaffEntity saved = setStatus(actorId, staff, StaffStatus.RESIGNED, "STAFF_RESIGNED");
+        syncBranchManagerLink(saved);
     }
 
     @Override
@@ -224,6 +231,7 @@ public class StaffServiceImpl implements StaffService {
         List<StaffEntity> rows = scope != null ? staffRepository.findByBranchId(scope) : staffRepository.findAll();
         String q = query == null ? "" : query.trim().toLowerCase();
         return rows.stream()
+            .filter(s -> s.getDeletedAt() == null)
             .filter(s -> role == null || s.getRole() == role)
             .filter(s -> q.isEmpty() || (s.getFullName() + " " + s.getUsername()).toLowerCase().contains(q))
             .sorted(ORDER)
@@ -254,7 +262,7 @@ public class StaffServiceImpl implements StaffService {
         }
     }
 
-    // Owner and accountant are not tied to a branch; every other role is
+    // Owner is not tied to a branch; every other role is
     private Integer branchFor(StaffRole role, Integer requested) {
         if (RolePermissions.CHAIN_ROLES.contains(role)) {
             return null;
@@ -275,6 +283,30 @@ public class StaffServiceImpl implements StaffService {
         branchAccessGuard.check(actorId, branchId, Permission.STAFF_MANAGE);
         if (!RolePermissions.BRANCH_TEAM.contains(role)) {
             throw new AppException(ErrorCode.FORBIDDEN, "A branch manager cannot manage " + role + " accounts");
+        }
+    }
+
+    private void syncBranchManagerLink(StaffEntity staff) {
+        for (BranchEntity linked : branchRepository.findByManagerId(staff.getId())) {
+            boolean keep = staff.getRole() == StaffRole.BRANCH_MANAGER
+                && staff.getStatus() != StaffStatus.RESIGNED
+                && Objects.equals(linked.getId(), staff.getBranchId());
+            if (!keep) {
+                linked.setManagerId(null);
+                linked.setUpdatedAt(LocalDateTime.now());
+                branchRepository.save(linked);
+            }
+        }
+        if (staff.getRole() == StaffRole.BRANCH_MANAGER
+            && staff.getStatus() != StaffStatus.RESIGNED
+            && staff.getBranchId() != null) {
+            branchRepository.findById(staff.getBranchId()).ifPresent(target -> {
+                if (target.getStatus() != BranchStatus.CLOSED && target.getManagerId() == null) {
+                    target.setManagerId(staff.getId());
+                    target.setUpdatedAt(LocalDateTime.now());
+                    branchRepository.save(target);
+                }
+            });
         }
     }
 

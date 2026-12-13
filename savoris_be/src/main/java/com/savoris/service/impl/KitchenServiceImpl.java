@@ -1,8 +1,6 @@
 package com.savoris.service.impl;
 
 import com.savoris.constant.KitchenStation;
-import com.savoris.constant.StaffRole;
-import com.savoris.entity.StaffEntity;
 
 import com.savoris.constant.KitchenLoadStatus;
 import com.savoris.constant.OrderItemStatus;
@@ -55,7 +53,6 @@ public class KitchenServiceImpl implements KitchenService {
     private final OrderRepository orderRepository;
     private final BranchRepository branchRepository;
     private final BranchAccessGuard branchAccessGuard;
-    private final com.savoris.security.AssignmentPermissionResolver permissionResolver;
     private final InventoryService inventoryService;
     private final TakeawayNotifier takeawayNotifier;
     private final com.savoris.repository.DiningTableRepository diningTableRepository;
@@ -71,10 +68,8 @@ public class KitchenServiceImpl implements KitchenService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<KitchenTicketResponse> getQueue(Integer staffId, Integer branchId, KitchenStation requested) {
-        StaffEntity staff = branchAccessGuard.check(staffId, branchId, Permission.KITCHEN_VIEW);
-        // Resolve the station from the staff's active role assignments at this branch (multi-role safe)
-        KitchenStation station = resolveStation(staff, branchId, requested);
+    public List<KitchenTicketResponse> getQueue(Integer staffId, Integer branchId, KitchenStation station) {
+        branchAccessGuard.check(staffId, branchId, Permission.KITCHEN_VIEW);
 
         List<OrderItemEntity> items = station == null
             ? orderItemRepository.findKitchenQueue(branchId, QUEUE_STATUSES)
@@ -94,29 +89,6 @@ public class KitchenServiceImpl implements KitchenService {
                 return withPriority(ticket);
             })
             .toList();
-    }
-
-    private KitchenStation resolveStation(StaffEntity staff, Integer branchId, KitchenStation requested) {
-        List<String> rolesAtBranch = permissionResolver.rolesAtBranch(staff.getId(), branchId);
-        if (!rolesAtBranch.isEmpty()) {
-            boolean hasManagerOrOwner = rolesAtBranch.contains(StaffRole.OWNER.name())
-                || rolesAtBranch.contains(StaffRole.BRANCH_MANAGER.name());
-            if (hasManagerOrOwner) {
-                return requested;
-            }
-            boolean isKitchen = rolesAtBranch.contains(StaffRole.KITCHEN.name());
-            boolean isBar = rolesAtBranch.contains(StaffRole.BAR.name());
-            if (isBar && !isKitchen) {
-                return KitchenStation.BAR;
-            }
-            if (isKitchen && !isBar) {
-                return KitchenStation.KITCHEN;
-            }
-            return requested;
-        }
-        return staff.getRole() == StaffRole.BAR ? KitchenStation.BAR
-            : staff.getRole() == StaffRole.KITCHEN ? KitchenStation.KITCHEN
-            : requested;
     }
 
     @Override
@@ -217,7 +189,7 @@ public class KitchenServiceImpl implements KitchenService {
     private KitchenTicketResponse move(Integer staffId, Integer itemId, OrderItemStatus from, OrderItemStatus to) {
         OrderItemEntity item = orderItemRepository.findById(itemId)
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Order item not found: " + itemId));
-        OrderEntity order = orderRepository.findById(item.getOrderId())
+        OrderEntity order = orderRepository.findByIdForUpdate(item.getOrderId())
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Order not found: " + item.getOrderId()));
         if (to == OrderItemStatus.SERVED) {
             if (order.getType() == com.savoris.constant.OrderType.DINE_IN) {

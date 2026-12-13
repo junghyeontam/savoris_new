@@ -2,6 +2,7 @@ package com.savoris.exception;
 
 import com.savoris.dto.response.ErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -56,6 +58,12 @@ public class GlobalExceptionHandler {
                 error.getDefaultMessage()
             ))
         );
+        ex.getBindingResult().getGlobalErrors().forEach(error ->
+            errors.add(new ErrorResponse.FieldError(
+                error.getObjectName(),
+                error.getDefaultMessage()
+            ))
+        );
 
         ErrorResponse response = new ErrorResponse(
             ErrorCode.VALIDATION_ERROR.getCode(),
@@ -66,6 +74,33 @@ public class GlobalExceptionHandler {
         return ResponseEntity
             .status(HttpStatus.BAD_REQUEST)
             .body(response);
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException ex) {
+        List<ErrorResponse.FieldError> errors = ex.getConstraintViolations().stream()
+            .map(v -> new ErrorResponse.FieldError(
+                v.getPropertyPath() != null ? v.getPropertyPath().toString() : "parameter",
+                v.getMessage()
+            ))
+            .toList();
+        return ResponseEntity
+            .status(HttpStatus.BAD_REQUEST)
+            .body(new ErrorResponse(ErrorCode.VALIDATION_ERROR.getCode(), ErrorCode.VALIDATION_ERROR.getMessage(), errors));
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<ErrorResponse> handleHandlerMethodValidation(HandlerMethodValidationException ex) {
+        List<ErrorResponse.FieldError> errors = new ArrayList<>();
+        ex.getParameterValidationResults().forEach(result -> {
+            String field = result.getMethodParameter().getParameterName();
+            result.getResolvableErrors().forEach(err ->
+                errors.add(new ErrorResponse.FieldError(field != null ? field : "parameter", err.getDefaultMessage()))
+            );
+        });
+        return ResponseEntity
+            .status(HttpStatus.BAD_REQUEST)
+            .body(new ErrorResponse(ErrorCode.VALIDATION_ERROR.getCode(), ErrorCode.VALIDATION_ERROR.getMessage(), errors));
     }
 
     @ExceptionHandler(AuthenticationException.class)

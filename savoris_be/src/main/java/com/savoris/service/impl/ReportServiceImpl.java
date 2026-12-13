@@ -52,7 +52,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Revenue reports by day, week or month. The owner and the accountant read the whole chain or any branch,
+ * Revenue reports by day, week or month. The owner reads the whole chain or any branch,
  * a branch manager always their own branch. Counting rules are in {@link Revenue}.
  */
 @Service

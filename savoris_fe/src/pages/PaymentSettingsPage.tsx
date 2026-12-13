@@ -6,6 +6,7 @@ import { useAuth } from '../auth'
 import { ErrorNotice } from '../components/Feedback'
 import { useToast } from '../components/Toast'
 import { mediaUrl } from '../api/site'
+import { confirmDialog } from '../components/ui/Dialog'
 import './payment-settings.css'
 
 const emptyBank: BankAccountSetting = { bank: '', accountNumber: '', accountName: '', autoConfirm: false, webhookPath: '' }
@@ -73,7 +74,7 @@ export function PaymentSettingsPage() {
   }
 
   async function removeQr() {
-    if (!activeBranchId || !window.confirm('Xóa ảnh mã QR của chi nhánh này?')) return
+    if (!activeBranchId || !(await confirmDialog({ title: 'Xóa ảnh mã QR của chi nhánh này?', confirmLabel: 'Xóa ảnh', danger: true }))) return
     setSaving(true); setError('')
     try {
       setQr(await put<TransferQrSetting>(`/settings/branches/${activeBranchId}/transfer-qr`, { url: '' }))

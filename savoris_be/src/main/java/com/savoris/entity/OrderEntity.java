@@ -60,15 +60,6 @@ public class OrderEntity {
     @Column(nullable = false)
     private OrderStatus status = OrderStatus.OPEN;
 
-    @Column(name = "delivery_address", length = 500)
-    private String deliveryAddress;
-
-    @Column(name = "delivery_phone", length = 20)
-    private String deliveryPhone;
-
-    @Column(name = "delivery_fee", nullable = false, precision = 12, scale = 0)
-    private BigDecimal deliveryFee = BigDecimal.ZERO;
-
     @Column(nullable = false, precision = 14, scale = 0)
     private BigDecimal subtotal = BigDecimal.ZERO;
 

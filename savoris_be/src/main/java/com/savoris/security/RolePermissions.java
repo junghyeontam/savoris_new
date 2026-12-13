@@ -39,29 +39,19 @@ public final class RolePermissions {
             STAFF_VIEW, STAFF_MANAGE, SHIFT_MANAGE, AUDIT_VIEW,
             CUSTOMER_MANAGE, SUPPORT_HANDLE, STOCK_MANAGE, BRANCH_SETTINGS));
 
-        // Host: bookings, seating, takeaway reception, and table assignment. No payment or price edits.
-        GRANTS.put(StaffRole.HOST, EnumSet.of(
-            RESERVATION_VIEW, RESERVATION_MANAGE,
-            FLOOR_VIEW, FLOOR_MANAGE, TABLE_ASSIGN, CUSTOMER_MANAGE, SUPPORT_HANDLE, MENU_VIEW,
-            TAKEAWAY_VIEW, TAKEAWAY_MANAGE));
-
         // Waiter: their own tables plus confirmed takeaway packing/handover
         GRANTS.put(StaffRole.WAITER, EnumSet.of(
             RESERVATION_VIEW, FLOOR_VIEW_OWN, ORDER_VIEW_OWN, TAKEAWAY_VIEW, ORDER_TAKE, BILL_REQUEST, VOID_REQUEST, SERVE,
             MENU_VIEW, PRICE_VIEW));
 
-        // Cashier: bills, takeaway orders, discounts up to the threshold, payments, closing the till
+        // Cashier & Front-desk: bookings, seating, table assignment, bills, takeaway orders, discounts up to the threshold, payments, closing the till
         GRANTS.put(StaffRole.CASHIER, EnumSet.of(
-            FLOOR_VIEW, ORDER_VIEW, TAKEAWAY_VIEW, TAKEAWAY_MANAGE, MENU_VIEW, PRICE_VIEW,
+            RESERVATION_VIEW, RESERVATION_MANAGE, FLOOR_VIEW, FLOOR_MANAGE, TABLE_ASSIGN,
+            ORDER_VIEW, TAKEAWAY_VIEW, TAKEAWAY_MANAGE, MENU_VIEW, PRICE_VIEW,
             PAYMENT_VIEW, PAYMENT_TAKE, DISCOUNT_APPLY, REFUND_REQUEST, CASH_SESSION, CUSTOMER_MANAGE, SUPPORT_HANDLE));
 
-        // Kitchen and bar: tickets of their station, sold-out dishes; never prices or revenue
+        // Kitchen & Bar: tickets of both stations (filterable), sold-out dishes; never prices or revenue
         GRANTS.put(StaffRole.KITCHEN, EnumSet.of(KITCHEN_VIEW, KITCHEN_WORK, MENU_VIEW, MENU_AVAILABILITY));
-        GRANTS.put(StaffRole.BAR, EnumSet.of(KITCHEN_VIEW, KITCHEN_WORK, MENU_VIEW, MENU_AVAILABILITY));
-
-        // Accountant: reads money (invoices, cash sessions, reports) across the chain, changes nothing
-        GRANTS.put(StaffRole.ACCOUNTANT, EnumSet.of(
-            CHAIN_SCOPE, REPORT_VIEW, REPORT_EXPORT, PAYMENT_VIEW, PRICE_VIEW, MENU_VIEW));
     }
 
     private RolePermissions() {
@@ -87,8 +77,8 @@ public final class RolePermissions {
 
     /** Roles a branch manager may create and edit inside their own branch */
     public static final Set<StaffRole> BRANCH_TEAM =
-        EnumSet.of(StaffRole.HOST, StaffRole.WAITER, StaffRole.CASHIER, StaffRole.KITCHEN, StaffRole.BAR);
+        EnumSet.of(StaffRole.CASHIER, StaffRole.WAITER, StaffRole.KITCHEN);
 
     /** Roles that are not tied to a branch */
-    public static final Set<StaffRole> CHAIN_ROLES = EnumSet.of(StaffRole.OWNER, StaffRole.ACCOUNTANT);
+    public static final Set<StaffRole> CHAIN_ROLES = EnumSet.of(StaffRole.OWNER);
 }

@@ -3,10 +3,7 @@ import { AlertCircle, ShieldCheck, X } from 'lucide-react'
 import { ApiError, del, get, post } from '../api/client'
 import type { BranchResponse, StaffResponse } from '../api/types'
 import type { RoleAssignmentResponse } from '../api/admin-types'
-import { ROLE_NAME, ROLES, type Role } from '../lib/access'
-
-const CHAIN_ROLES: readonly Role[] = ['OWNER', 'ACCOUNTANT']
-const BRANCH_TEAM: readonly Role[] = ['HOST', 'WAITER', 'CASHIER', 'KITCHEN', 'BAR']
+import { BRANCH_TEAM, CHAIN_ROLES, ROLE_NAME, ROLES, type Role } from '../lib/access'
 
 function shortDate(value?: string | null) {
   if (!value) return '—'

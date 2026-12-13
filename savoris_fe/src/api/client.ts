@@ -26,7 +26,6 @@ const MESSAGES: Record<string, string> = {
   ALREADY_PAID: 'Đơn đã thanh toán',
   ORDER_NOT_PAID: 'Đơn chưa thanh toán',
   NOT_ENOUGH_POINTS: 'Khách không đủ điểm',
-  PROMOTION_NOT_APPLICABLE: 'Mã khuyến mãi không dùng được cho đơn này',
   PAYMENT_METHOD_NOT_SUPPORTED: 'Phương thức thanh toán này chưa được hỗ trợ cho đơn hàng',
   DUPLICATE_TABLE_NAME: 'Chi nhánh đã có bàn tên này, đặt tên khác',
   PASSWORD_CHANGE_REQUIRED: 'Bạn cần đổi mật khẩu trước khi tiếp tục',

@@ -44,20 +44,14 @@ const MANAGER_PERMS: Permission[] = [
   'CUSTOMER_MANAGE', 'SUPPORT_HANDLE', 'STOCK_MANAGE', 'BRANCH_SETTINGS',
 ]
 
-const HOST_PERMS: Permission[] = [
-  'RESERVATION_VIEW', 'RESERVATION_MANAGE', 'FLOOR_VIEW', 'FLOOR_MANAGE',
-  'TABLE_ASSIGN', 'CUSTOMER_MANAGE', 'SUPPORT_HANDLE', 'MENU_VIEW',
-  'TAKEAWAY_VIEW', 'TAKEAWAY_MANAGE',
-]
-
 const CASHIER_PERMS: Permission[] = [
-  'FLOOR_VIEW', 'ORDER_VIEW', 'TAKEAWAY_VIEW', 'TAKEAWAY_MANAGE', 'MENU_VIEW', 'PRICE_VIEW',
+  'RESERVATION_VIEW', 'RESERVATION_MANAGE', 'FLOOR_VIEW', 'FLOOR_MANAGE', 'TABLE_ASSIGN',
+  'ORDER_VIEW', 'TAKEAWAY_VIEW', 'TAKEAWAY_MANAGE', 'MENU_VIEW', 'PRICE_VIEW',
   'PAYMENT_VIEW', 'PAYMENT_TAKE', 'DISCOUNT_APPLY', 'REFUND_REQUEST',
   'CASH_SESSION', 'CUSTOMER_MANAGE', 'SUPPORT_HANDLE',
 ]
 
 const KITCHEN_PERMS: Permission[] = ['KITCHEN_VIEW', 'KITCHEN_WORK', 'MENU_VIEW', 'MENU_AVAILABILITY']
-const ACCOUNTANT_PERMS: Permission[] = ['CHAIN_SCOPE', 'REPORT_VIEW', 'REPORT_EXPORT', 'PAYMENT_VIEW', 'PRICE_VIEW', 'MENU_VIEW']
 
 function routesFor(perms: Permission[]) {
   const can = canFrom(perms)
@@ -72,9 +66,9 @@ describe('Admin role sidebar matrix & new management pages', () => {
     vi.mocked(patch).mockResolvedValue({} as never)
   })
 
-  it('shows exact permission-matched menu entries for every role', () => {
+  it('shows exact permission-matched menu entries for every consolidated role', () => {
     expect(routesFor(OWNER_PERMS)).toEqual([
-      '/admin/overview', '/admin/orders', '/admin/reservations', '/admin/reports', '/admin/menu',
+      '/admin/overview', '/admin/orders', '/admin/reservations', '/admin/billing', '/admin/reports', '/admin/menu',
       '/admin/promotions', '/admin/reviews', '/admin/branch-schedule',
       '/admin/branches', '/admin/staff', '/admin/audit', '/admin/settings',
     ])
@@ -86,16 +80,11 @@ describe('Admin role sidebar matrix & new management pages', () => {
       '/admin/branch-schedule', '/admin/staff', '/admin/audit',
     ])
 
-    expect(routesFor(HOST_PERMS)).toEqual([
-      '/admin/orders', '/admin/reservations', '/admin/floor', '/admin/my-shifts', '/admin/support', '/admin/customers',
-    ])
-
     expect(routesFor(CASHIER_PERMS)).toEqual([
-      '/admin/orders', '/admin/floor', '/admin/billing', '/admin/my-shifts', '/admin/support', '/admin/customers',
+      '/admin/orders', '/admin/reservations', '/admin/floor', '/admin/billing', '/admin/my-shifts', '/admin/support', '/admin/customers',
     ])
 
     expect(routesFor(KITCHEN_PERMS)).toEqual(['/admin/kitchen', '/admin/my-shifts'])
-    expect(routesFor(ACCOUNTANT_PERMS)).toEqual(['/admin/billing', '/admin/reports'])
   })
 
   it('SettingsAdminPage loads and saves Service Charge (V32) and VAT', async () => {
@@ -201,5 +190,44 @@ describe('Admin role sidebar matrix & new management pages', () => {
         }),
       ),
     )
+  })
+
+  it('PromotionsAdminPage updates an existing promotion and reactivates an inactive one', async () => {
+    vi.mocked(get).mockResolvedValue([
+      {
+        id: 5, code: 'SAVORIS', name: 'giảm 10%', discountType: 'PERCENT', discountValue: 10, maxDiscount: 50000,
+        minOrderAmount: 100000, startAt: '2026-11-26T20:49:00', endAt: '2026-12-26T23:59:00',
+        isActive: true, branchIds: [1],
+      },
+      {
+        id: 6, code: 'OLD50', name: 'Tạm tắt', discountType: 'FIXED_AMOUNT', discountValue: 50000,
+        minOrderAmount: 200000, startAt: '2026-11-01T00:00:00', endAt: '2026-12-31T23:59:00',
+        isActive: false, branchIds: [],
+      },
+    ] as never)
+
+    render(<PromotionsAdminPage />)
+    expect(await screen.findByText('SAVORIS')).toBeInTheDocument()
+
+    // Edit SAVORIS: lower minOrderAmount to 1000
+    const editButtons = screen.getAllByRole('button', { name: 'Sửa' })
+    fireEvent.click(editButtons[0])
+    fireEvent.change(screen.getByLabelText('Đơn tối thiểu (VND)'), { target: { value: '1000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu mã' }))
+
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith(
+        '/promotions/5',
+        expect.objectContaining({
+          code: 'SAVORIS',
+          minOrderAmount: 1000,
+          branchIds: [1],
+        }),
+      ),
+    )
+
+    // Reactivate inactive OLD50
+    fireEvent.click(screen.getByRole('button', { name: 'Bật lại' }))
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/promotions/6/activate', {}))
   })
 })

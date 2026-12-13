@@ -270,7 +270,7 @@ export interface CreateStaffRequest {
   email: string;
   phone: string;
   password: string;
-  role: 'OWNER' | 'BRANCH_MANAGER' | 'HOST' | 'WAITER' | 'CASHIER' | 'KITCHEN' | 'BAR' | 'ACCOUNTANT';
+  role: 'OWNER' | 'BRANCH_MANAGER' | 'CASHIER' | 'WAITER' | 'KITCHEN';
   branchId: number | null;
   hourlyRate: number;
 }
@@ -338,6 +338,8 @@ export interface GuestOrderResponse {
   subtotal?: number;
   discountAmount?: number;
   vatAmount?: number;
+  serviceChargePercent?: number;
+  serviceChargeAmount?: number;
   totalAmount?: number;
   items?: GuestOrderItem[];
 }
@@ -386,7 +388,6 @@ export interface KitchenTicketResponse {
   waitingMinutes?: number;
   cookingStartedAt?: string;
   voidReason?: string;
-  voidResolution?: 'ACCEPT' | 'REJECT' | 'REMAKE' | 'CHARGE';
   voidRequestedAt?: string;
   awaitingPayment?: boolean;
   pickupAt?: string;
@@ -456,7 +457,6 @@ export interface OrderItemResponse {
   cancelReason?: string;
   voidReason?: string;
   readyAt?: string;
-  orderedByGuest?: boolean;
   station?: 'KITCHEN' | 'BAR';
   needsKitchen?: boolean;
 }
@@ -477,6 +477,8 @@ export interface OrderResponse {
   pointsUsed?: number;
   pointsDiscount?: number;
   vatAmount?: number;
+  serviceChargePercent?: number;
+  serviceChargeAmount?: number;
   totalAmount?: number;
   createdAt?: string;
   updatedAt?: string;
@@ -731,7 +733,7 @@ export interface StaffDetailResponse {
   username?: string;
   email?: string;
   phone?: string;
-  role?: 'OWNER' | 'BRANCH_MANAGER' | 'HOST' | 'WAITER' | 'CASHIER' | 'KITCHEN' | 'BAR' | 'ACCOUNTANT';
+  role?: 'OWNER' | 'BRANCH_MANAGER' | 'CASHIER' | 'WAITER' | 'KITCHEN';
   status?: 'ACTIVE' | 'LOCKED' | 'ON_LEAVE' | 'RESIGNED';
   hourlyRate?: number;
   hiredAt?: string;
@@ -749,7 +751,7 @@ export interface StaffResponse {
   phone?: string;
   email?: string;
   username?: string;
-  role?: 'OWNER' | 'BRANCH_MANAGER' | 'HOST' | 'WAITER' | 'CASHIER' | 'KITCHEN' | 'BAR' | 'ACCOUNTANT';
+  role?: 'OWNER' | 'BRANCH_MANAGER' | 'CASHIER' | 'WAITER' | 'KITCHEN';
   status?: 'ACTIVE' | 'LOCKED' | 'ON_LEAVE' | 'RESIGNED';
   hourlyRate?: number;
   hiredAt?: string;
@@ -811,7 +813,6 @@ export interface TableResponse {
   positionY?: number;
   sortOrder?: number;
   status?: 'AVAILABLE' | 'OCCUPIED' | 'RESERVED' | 'AWAITING_PAYMENT' | 'CLEANING';
-  qrToken?: string;
   assignedWaiterId?: number;
   assignedWaiterName?: string;
 }
@@ -819,7 +820,7 @@ export interface TableResponse {
 export interface TimesheetResponse {
   staffId?: number;
   staffName?: string;
-  role?: 'OWNER' | 'BRANCH_MANAGER' | 'HOST' | 'WAITER' | 'CASHIER' | 'KITCHEN' | 'BAR' | 'ACCOUNTANT';
+  role?: 'OWNER' | 'BRANCH_MANAGER' | 'CASHIER' | 'WAITER' | 'KITCHEN';
   shiftsWorked?: number;
   shiftsMissed?: number;
   minutesWorked?: number;
@@ -874,7 +875,7 @@ export interface UpdateStaffRequest {
   fullName: string;
   email: string;
   phone: string;
-  role: 'OWNER' | 'BRANCH_MANAGER' | 'HOST' | 'WAITER' | 'CASHIER' | 'KITCHEN' | 'BAR' | 'ACCOUNTANT';
+  role: 'OWNER' | 'BRANCH_MANAGER' | 'CASHIER' | 'WAITER' | 'KITCHEN';
   branchId?: number | null;
   hourlyRate: number;
 }
@@ -915,6 +916,8 @@ export interface WebTakeawayResponse {
   pointsUsed?: number;
   pointsDiscount?: number;
   vatAmount?: number;
+  serviceChargePercent?: number;
+  serviceChargeAmount?: number;
   totalAmount?: number;
   notes?: string;
   createdAt?: string;

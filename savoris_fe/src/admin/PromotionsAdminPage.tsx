@@ -6,6 +6,7 @@ import { useAuth } from '../auth'
 import { PageHeading, vnd } from './shared'
 import { useToast } from '../components/Toast'
 import { ErrorNotice } from '../components/Feedback'
+import { readIntInput } from '../lib/number-input'
 
 function toDateTimeInputValue(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -48,9 +49,9 @@ export function PromotionsAdminPage() {
   const [code, setCode] = useState('')
   const [name, setName] = useState('')
   const [discountType, setDiscountType] = useState<'PERCENT' | 'FIXED_AMOUNT'>('PERCENT')
-  const [discountValue, setDiscountValue] = useState<number>(10)
+  const [discountValue, setDiscountValue] = useState<string>('10')
   const [maxDiscount, setMaxDiscount] = useState<string>('50000')
-  const [minOrderAmount, setMinOrderAmount] = useState<number>(100000)
+  const [minOrderAmount, setMinOrderAmount] = useState<string>('100000')
   const [startAt, setStartAt] = useState('')
   const [endAt, setEndAt] = useState('')
   const [usageLimit, setUsageLimit] = useState<string>('')
@@ -81,9 +82,9 @@ export function PromotionsAdminPage() {
     setCode('')
     setName('')
     setDiscountType('PERCENT')
-    setDiscountValue(10)
+    setDiscountValue('10')
     setMaxDiscount('50000')
-    setMinOrderAmount(100000)
+    setMinOrderAmount('100000')
     setStartAt(toDateTimeInputValue(now))
     setEndAt(toDateTimeInputValue(nextMonth))
     setUsageLimit('')
@@ -96,9 +97,9 @@ export function PromotionsAdminPage() {
     setCode(promo.code ?? '')
     setName(promo.name ?? '')
     setDiscountType(promo.discountType ?? 'PERCENT')
-    setDiscountValue(Number(promo.discountValue ?? 10))
+    setDiscountValue(String(Number(promo.discountValue ?? 10)))
     setMaxDiscount(promo.maxDiscount != null ? String(promo.maxDiscount) : '')
-    setMinOrderAmount(Number(promo.minOrderAmount ?? 0))
+    setMinOrderAmount(String(Number(promo.minOrderAmount ?? 0)))
     setStartAt(normalizeServerDateTime(promo.startAt))
     setEndAt(normalizeServerDateTime(promo.endAt))
     setUsageLimit(promo.usageLimit != null ? String(promo.usageLimit) : '')
@@ -132,12 +133,19 @@ export function PromotionsAdminPage() {
       setFormError('Thời gian kết thúc phải sau thời gian bắt đầu.')
       return
     }
-    if (discountType === 'PERCENT' && (discountValue < 1 || discountValue > 100)) {
+    const parsedValue = Number(discountValue)
+    if (!Number.isFinite(parsedValue) || (discountType === 'PERCENT' && (parsedValue < 1 || parsedValue > 100))) {
       setFormError('Phần trăm giảm giá phải nằm trong khoảng từ 1% đến 100%.')
       return
     }
-    if (discountType === 'FIXED_AMOUNT' && discountValue < 1) {
+    if (discountType === 'FIXED_AMOUNT' && parsedValue < 1) {
       setFormError('Số tiền giảm phải lớn hơn 0.')
+      return
+    }
+
+    const parsedMinOrder = minOrderAmount.trim() ? Number(minOrderAmount) : 0
+    if (!Number.isFinite(parsedMinOrder) || parsedMinOrder < 0) {
+      setFormError('Đơn tối thiểu không được âm.')
       return
     }
 
@@ -152,14 +160,18 @@ export function PromotionsAdminPage() {
       setFormError('Giới hạn lượt dùng phải là số nguyên dương (hoặc để trống nếu không giới hạn).')
       return
     }
+    if (editing?.id && parsedLimit !== null && parsedLimit < (editing.usedCount ?? 0)) {
+      setFormError(`Giới hạn lượt dùng (${parsedLimit}) không được nhỏ hơn số lượt đã dùng (${editing.usedCount ?? 0}).`)
+      return
+    }
 
     const payload = {
       code: cleanCode,
       name: name.trim(),
       discountType,
-      discountValue,
+      discountValue: parsedValue,
       maxDiscount: discountType === 'PERCENT' ? parsedMax : null,
-      minOrderAmount: Math.max(0, Number(minOrderAmount) || 0),
+      minOrderAmount: Math.max(0, parsedMinOrder),
       startAt: toLocalDateTimePayload(startAt),
       endAt: toLocalDateTimePayload(endAt),
       usageLimit: parsedLimit,
@@ -187,8 +199,13 @@ export function PromotionsAdminPage() {
 
   const togglePromo = async (promo: PromotionResponse) => {
     try {
-      await put(`/promotions/${promo.id}/deactivate`, {})
-      toast('Đã ngừng kích hoạt mã khuyến mãi')
+      if (promo.isActive) {
+        await put(`/promotions/${promo.id}/deactivate`, {})
+        toast('Đã ngừng kích hoạt mã khuyến mãi')
+      } else {
+        await put(`/promotions/${promo.id}/activate`, {})
+        toast('Đã kích hoạt lại mã khuyến mãi')
+      }
       void loadPromotions()
     } catch (err) {
       toast(err instanceof ApiError ? err.message : 'Không đổi được trạng thái mã', true)
@@ -275,7 +292,9 @@ export function PromotionsAdminPage() {
                     <td><span className={`ap-status${st.active ? ' active' : ''}`}>{st.label}</span></td>
                     <td className="ap-row-actions">
                       <button className="ap-text-button" onClick={() => openEdit(p)}>Sửa</button>
-                      {p.isActive && <button className="ap-text-button" onClick={() => void togglePromo(p)}>Tắt mã</button>}
+                      <button className="ap-text-button" onClick={() => void togglePromo(p)}>
+                        {p.isActive ? 'Tắt mã' : 'Bật lại'}
+                      </button>
                     </td>
                   </tr>
                 )
@@ -288,30 +307,32 @@ export function PromotionsAdminPage() {
       {editing && (
         <div className="ap-dialog" role="dialog" aria-modal="true" onClick={() => setEditing(null)}>
           <div onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560, width: '94vw' }}>
-            <form className="ap-form" onSubmit={handleSavePromo}>
+            <form className="ap-form" style={{ gap: 11 }} onSubmit={handleSavePromo}>
               <h2>{editing.id ? 'Sửa mã khuyến mãi' : 'Thêm mã khuyến mãi mới'}</h2>
               {formError && <ErrorNotice message={formError} />}
 
-              <label>
-                Mã khuyến mãi
-                <input
-                  required
-                  disabled={Boolean(editing.id)}
-                  value={code}
-                  onChange={(e) => setCode(e.target.value.toUpperCase())}
-                  placeholder="VD: SAVORIS10"
-                />
-              </label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr', gap: 12 }}>
+                <label>
+                  Mã khuyến mãi
+                  <input
+                    required
+                    disabled={Boolean(editing.id)}
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.toUpperCase())}
+                    placeholder="VD: SAVORIS10"
+                  />
+                </label>
 
-              <label>
-                Tên / Mô tả
-                <input
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="VD: Giảm 10% đơn từ 100k"
-                />
-              </label>
+                <label>
+                  Tên / Mô tả
+                  <input
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="VD: Giảm 10% đơn từ 100k"
+                  />
+                </label>
+              </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <label>
@@ -321,8 +342,9 @@ export function PromotionsAdminPage() {
                     onChange={(e) => {
                       const next = e.target.value as 'PERCENT' | 'FIXED_AMOUNT'
                       setDiscountType(next)
-                      if (next === 'PERCENT' && discountValue > 100) setDiscountValue(10)
-                      if (next === 'FIXED_AMOUNT' && discountValue <= 100) setDiscountValue(20000)
+                      const cur = Number(discountValue) || 0
+                      if (next === 'PERCENT' && (cur <= 0 || cur > 100)) setDiscountValue('10')
+                      if (next === 'FIXED_AMOUNT' && cur <= 100) setDiscountValue('20000')
                     }}
                   >
                     <option value="PERCENT">Theo phần trăm (%)</option>
@@ -339,7 +361,7 @@ export function PromotionsAdminPage() {
                     max={discountType === 'PERCENT' ? 100 : undefined}
                     step={1}
                     value={discountValue}
-                    onChange={(e) => setDiscountValue(Number(e.target.value))}
+                    onChange={(e) => setDiscountValue(readIntInput(e, discountType === 'PERCENT' ? { max: 100 } : undefined))}
                   />
                 </label>
               </div>
@@ -347,25 +369,25 @@ export function PromotionsAdminPage() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 {discountType === 'PERCENT' ? (
                   <label>
-                    Giảm tối đa (VND, để trống = không giới hạn)
+                    Giảm tối đa (VND, trống = ∞)
                     <input
                       type="number"
                       min={1}
                       step={1}
                       value={maxDiscount}
-                      onChange={(e) => setMaxDiscount(e.target.value)}
+                      onChange={(e) => setMaxDiscount(readIntInput(e))}
                       placeholder="VD: 50000"
                     />
                   </label>
                 ) : (
                   <label>
-                    Giới hạn lượt dùng (để trống = không giới hạn)
+                    Giới hạn lượt dùng (trống = ∞)
                     <input
                       type="number"
                       min={1}
                       step={1}
                       value={usageLimit}
-                      onChange={(e) => setUsageLimit(e.target.value)}
+                      onChange={(e) => setUsageLimit(readIntInput(e))}
                       placeholder="VD: 100"
                     />
                   </label>
@@ -378,7 +400,7 @@ export function PromotionsAdminPage() {
                     min={0}
                     step={1}
                     value={minOrderAmount}
-                    onChange={(e) => setMinOrderAmount(Number(e.target.value))}
+                    onChange={(e) => setMinOrderAmount(readIntInput(e))}
                   />
                 </label>
               </div>
@@ -391,7 +413,7 @@ export function PromotionsAdminPage() {
                     min={1}
                     step={1}
                     value={usageLimit}
-                    onChange={(e) => setUsageLimit(e.target.value)}
+                    onChange={(e) => setUsageLimit(readIntInput(e))}
                     placeholder="VD: 100"
                   />
                 </label>

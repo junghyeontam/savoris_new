@@ -97,7 +97,11 @@ public class PaymentServiceImpl implements PaymentService {
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Order not found: " + request.getOrderId()));
         branchAccessGuard.check(staffId, order.getBranchId(), Permission.PAYMENT_TAKE);
 
-        if (paymentRepository.findByOrderId(order.getId()).isPresent()) {
+        PaymentEntity existingPayment = paymentRepository.findByOrderId(order.getId()).orElse(null);
+        if (existingPayment != null) {
+            if (existingPayment.getStatus() == PaymentStatus.REFUNDED) {
+                throw new AppException(ErrorCode.INVALID_STATE, "Hóa đơn " + order.getCode() + " đã được hoàn tiền, vui lòng hủy đơn hoặc tạo đơn mới");
+            }
             // A retry that waited on the order lock while the first attempt committed: answer it like the first
             if (idempotencyKey != null && !idempotencyKey.isBlank()) {
                 var first = idempotencyService.replay("PAYMENT", staffId, idempotencyKey.trim(),
@@ -114,6 +118,9 @@ public class PaymentServiceImpl implements PaymentService {
 
         if (approvalRequestRepository.existsByOrderIdAndTypeAndStatus(order.getId(), ApprovalType.DISCOUNT, ApprovalStatus.PENDING)) {
             throw new AppException(ErrorCode.APPROVAL_REQUIRED, "Giảm giá của đơn " + order.getCode() + " đang chờ quản lý duyệt");
+        }
+        if (approvalRequestRepository.existsByOrderIdAndTypeAndStatus(order.getId(), ApprovalType.VOID_ITEM, ApprovalStatus.PENDING)) {
+            throw new AppException(ErrorCode.APPROVAL_REQUIRED, "Đơn " + order.getCode() + " đang có yêu cầu hủy món chờ quản lý duyệt");
         }
         BigDecimal total = order.getTotalAmount();
         List<CreatePaymentRequest.Tender> splitTenders = request.getTenders();
@@ -236,6 +243,11 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public String confirmBankTransfer(String content, BigDecimal amount, String reference, String accountNumber, String subAccount) {
+        String cleanRef = (reference != null && !reference.isBlank()) ? reference.trim() : null;
+        if (cleanRef != null && paymentRepository.existsByReferenceCode(cleanRef)) {
+            log.info("SePay webhook {} already processed: skipping duplicate delivery", cleanRef);
+            return null;
+        }
         for (String code : Sepay.orderCodesIn(content)) {
             Integer id = orderRepository.findByCode(code).map(OrderEntity::getId).orElse(null);
             if (id == null) {
@@ -262,8 +274,9 @@ public class PaymentServiceImpl implements PaymentService {
                 log.info("Transfer {} of {} for order {} which is {}: already settled", reference, amount, code, order.getStatus());
                 continue;
             }
-            if (approvalRequestRepository.existsByOrderIdAndTypeAndStatus(id, ApprovalType.DISCOUNT, ApprovalStatus.PENDING)) {
-                log.warn("Transfer {} of {} for order {} arrived while a discount approval is pending: left for the cashier", reference, amount, code);
+            if (approvalRequestRepository.existsByOrderIdAndTypeAndStatus(id, ApprovalType.DISCOUNT, ApprovalStatus.PENDING)
+                || approvalRequestRepository.existsByOrderIdAndTypeAndStatus(id, ApprovalType.VOID_ITEM, ApprovalStatus.PENDING)) {
+                log.warn("Transfer {} of {} for order {} arrived while an approval is pending: left for the cashier", reference, amount, code);
                 continue;
             }
             if (order.getTotalAmount() == null || order.getTotalAmount().signum() <= 0
@@ -276,18 +289,28 @@ public class PaymentServiceImpl implements PaymentService {
             payment.setMethod(PaymentMethod.BANK_TRANSFER);
             payment.setAmount(order.getTotalAmount());
             payment.setStatus(PaymentStatus.PAID);
-            payment.setReferenceCode(reference);
+            payment.setReferenceCode(cleanRef);
             paymentRepository.save(payment);
             if (order.getStatus() == OrderStatus.AWAITING_PAYMENT) {
                 sendToKitchen(order, null);
             }
+            BigDecimal overpayment = amount.compareTo(order.getTotalAmount()) > 0
+                ? amount.subtract(order.getTotalAmount())
+                : BigDecimal.ZERO;
+            java.util.Map<String, Object> auditPayload = new java.util.LinkedHashMap<>();
+            auditPayload.put("order", code);
+            auditPayload.put("orderType", order.getType().name());
+            auditPayload.put("amount", order.getTotalAmount());
+            auditPayload.put("paidAmount", amount);
+            if (overpayment.signum() > 0) {
+                auditPayload.put("overpayment", overpayment);
+                log.warn("Transfer {} overpaid order {} by {} (transferred {}, order total {})",
+                    cleanRef, code, overpayment, amount, order.getTotalAmount());
+            }
+            auditPayload.put("reference", cleanRef != null ? cleanRef : "");
             auditLogger.log(null, order.getBranchId(), "PAYMENT_CONFIRMED_SEPAY", "PAYMENT", payment.getId(), null,
-                auditLogger.json(Map.of(
-                    "order", code,
-                    "orderType", order.getType().name(),
-                    "amount", order.getTotalAmount(),
-                    "reference", reference != null ? reference : "")));
-            log.info("Order {} ({}) paid by bank transfer {} ({}), confirmed by SePay", code, order.getType(), reference, amount);
+                auditLogger.json(auditPayload));
+            log.info("Order {} ({}) paid by bank transfer {} ({}), confirmed by SePay", code, order.getType(), cleanRef, amount);
             return code;
         }
         return null;
@@ -396,13 +419,14 @@ public class PaymentServiceImpl implements PaymentService {
             throw new AppException(ErrorCode.INVALID_REQUEST,
                 "Số tiền hoàn phải từ 1 đến " + refundable.toPlainString() + " (phần còn có thể hoàn)");
         }
+        PaymentMethod refundMethod = resolveRefundMethod(payment, value);
         LocalDateTime now = LocalDateTime.now();
         com.savoris.entity.RefundEntity refund = new com.savoris.entity.RefundEntity();
         refund.setPaymentId(paymentId);
         refund.setOrderId(order.getId());
         refund.setBranchId(order.getBranchId());
         refund.setAmount(value);
-        refund.setMethod(payment.getMethod());
+        refund.setMethod(refundMethod);
         refund.setStatus(com.savoris.constant.RefundStatus.REQUESTED);
         refund.setReason(reason.trim());
         refund.setRequestedBy(staffId);
@@ -537,15 +561,51 @@ public class PaymentServiceImpl implements PaymentService {
      * The money is back with the guest. The payment keeps its amount, method and time; only once everything paid has
      * been refunded does it read REFUNDED (and the points earned on the bill are taken back).
      */
+    private PaymentMethod resolveRefundMethod(PaymentEntity payment, BigDecimal value) {
+        List<com.savoris.entity.PaymentTenderEntity> tenders = paymentTenderRepository.findByPaymentIdOrderByIdAsc(payment.getId());
+        if (tenders.isEmpty()) {
+            return payment.getMethod();
+        }
+        BigDecimal cashPaid = tenders.stream()
+            .filter(t -> t.getMethod() == PaymentMethod.CASH)
+            .map(com.savoris.entity.PaymentTenderEntity::getAmount)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal cashHeld = refundRepository.findByPaymentIdOrderByIdAsc(payment.getId()).stream()
+            .filter(r -> r.getMethod() == PaymentMethod.CASH
+                && (r.getStatus() == com.savoris.constant.RefundStatus.REQUESTED
+                    || r.getStatus() == com.savoris.constant.RefundStatus.APPROVED
+                    || r.getStatus() == com.savoris.constant.RefundStatus.PROCESSING
+                    || r.getStatus() == com.savoris.constant.RefundStatus.REFUNDED))
+            .map(com.savoris.entity.RefundEntity::getAmount)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal remainingCash = cashPaid.subtract(cashHeld);
+        if (payment.getMethod() == PaymentMethod.CASH) {
+            if (remainingCash.signum() <= 0) {
+                return tenders.stream()
+                    .map(com.savoris.entity.PaymentTenderEntity::getMethod)
+                    .filter(m -> m != PaymentMethod.CASH)
+                    .findFirst()
+                    .orElse(PaymentMethod.CASH);
+            }
+            if (value.compareTo(remainingCash) > 0) {
+                throw new AppException(ErrorCode.INVALID_REQUEST,
+                    "Hóa đơn thanh toán nhiều phương thức: phần tiền mặt còn lại là " + remainingCash.toPlainString()
+                        + "đ, vui lòng tạo yêu cầu hoàn phần tiền mặt trước rồi hoàn phần còn lại theo phương thức khác");
+            }
+        }
+        return payment.getMethod();
+    }
+
     private void markRefunded(com.savoris.entity.RefundEntity refund, Integer staffId, String reference, LocalDateTime at) {
+        OrderEntity order = orderRepository.findByIdForUpdate(refund.getOrderId()).orElseThrow();
         refund.setStatus(com.savoris.constant.RefundStatus.REFUNDED);
         refund.setRefundedBy(staffId);
         refund.setRefundedAt(at);
         refund.setExternalReference(reference);
         refundRepository.saveAndFlush(refund);
         PaymentEntity payment = findPayment(refund.getPaymentId());
-        if (refundRepository.refundedAmount(payment.getId()).compareTo(payment.getAmount()) >= 0) {
-            OrderEntity order = orderRepository.findById(payment.getOrderId()).orElseThrow();
+        if (payment.getStatus() != PaymentStatus.REFUNDED
+            && refundRepository.refundedAmount(payment.getId()).compareTo(payment.getAmount()) >= 0) {
             if (order.getStatus() == OrderStatus.COMPLETED) {
                 loyaltyService.takeBackEarned(order);
             }

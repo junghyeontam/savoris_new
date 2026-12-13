@@ -60,6 +60,16 @@ public class PromotionController {
         return ResponseEntity.ok(after);
     }
 
+    @PutMapping("/{promotionId}/activate")
+    @PreAuthorize(Can.MENU_MANAGE_CHAIN)
+    @Operation(summary = "Kích hoạt lại mã khuyến mãi")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<PromotionResponse> activate(@CurrentUser Integer staffId, @PathVariable Integer promotionId) {
+        PromotionResponse after = promotionService.activatePromotion(promotionId);
+        auditLogger.log(staffId, null, "PROMOTION_ACTIVATED", "PROMOTION", promotionId, null, auditLogger.json(after));
+        return ResponseEntity.ok(after);
+    }
+
     @GetMapping
     @PreAuthorize(Can.DISCOUNT_CODES)
     @Operation(summary = "Danh sách mã khuyến mãi")

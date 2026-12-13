@@ -36,4 +36,13 @@ public interface InventoryBatchRepository extends JpaRepository<InventoryBatchEn
         + "order by b.expiryDate asc, b.receivedAt asc")
     List<InventoryBatchEntity> findExpiringByBranch(@Param("branchId") Integer branchId,
                                                     @Param("cutoff") LocalDate cutoff);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select b from InventoryBatchEntity b "
+        + "where b.branchId = :branchId and b.ingredientId = :ingredientId "
+        + "and (b.expiryDate is null or b.expiryDate >= :today) "
+        + "order by b.receivedAt desc, b.id desc")
+    List<InventoryBatchEntity> findLatestNonExpiredForUpdate(@Param("branchId") Integer branchId,
+                                                              @Param("ingredientId") Integer ingredientId,
+                                                              @Param("today") LocalDate today);
 }

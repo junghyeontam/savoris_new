@@ -37,7 +37,7 @@ function Guard({ allow, perm, children }: { allow: (role?: string) => boolean; p
 }
 
 function AppRoutes() {
-  const { session, role, branchId } = useAuth()
+  const { session, role, branchId, can: hasPerm } = useAuth()
   const { pathname } = useLocation()
 
   // An initial, reset or default password must be replaced before any staff screen (the server enforces it too)
@@ -51,6 +51,7 @@ function AppRoutes() {
   }
   if (pathname.startsWith('/phuc-vu')) {
     if (!session) return <Navigate to={`${STAFF}/dang-nhap`} replace />
+    if (!hasPerm('ORDER_TAKE') && !hasPerm('PAYMENT_TAKE')) return <Navigate to={homeFor(role)} replace />
     return <Suspense fallback={<PageFallback />}><Pos /></Suspense>
   }
 

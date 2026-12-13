@@ -92,7 +92,8 @@ public class GuestTakeawayServiceImpl implements GuestTakeawayService {
                     b.getCity(), b.getLatitude(), b.getLongitude(),
                     Boolean.TRUE.equals(b.getOnlineBookingEnabled()),
                     b.getReservationSlotMinutes(),
-                    branchScheduleService.publicHours(b.getId()));
+                    branchScheduleService.publicHours(b.getId()),
+                    b.getPhone());
             })
             .toList();
     }

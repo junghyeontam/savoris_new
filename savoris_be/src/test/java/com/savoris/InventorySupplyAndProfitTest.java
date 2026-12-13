@@ -244,7 +244,7 @@ class InventorySupplyAndProfitTest extends IntegrationTestSupport {
     @Test
     void loyaltyTierUpgradesAutomatically_andAppliesEarnMultiplier() throws Exception {
         CustomerEntity customer = new CustomerEntity();
-        customer.setPhone("090" + unique());
+        customer.setPhone("090" + String.format("%07d", unique()));
         customer.setFullName("Khách VIP");
         customer.setPoints(0);
         customer.setTotalSpent(BigDecimal.ZERO);

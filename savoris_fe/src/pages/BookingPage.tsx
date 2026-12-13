@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { get, post, postWithHeaders, ApiError } from '../api/client'
 import { getCustomerSession } from '../api/customer-client'
 import type { PublicBranchResponse, ReservationResponse } from '../api/types'
 import type { SlotAvailability } from '../api/reservation'
-import { branchLabel, getBranches, type PublicBranch } from '../api/site'
-import { findWebsiteBranch, websiteBranches } from '../content/website'
+import { branchLabel, formatBranchAddress, getBranches, type PublicBranch } from '../api/site'
+import { findWebsiteBranch } from '../content/website'
 import { ErrorNotice, Loading } from '../components/Feedback'
+import { VN_PHONE_ERROR, isValidVnPhone, normalizeVnPhone } from '../lib/phone'
+import { readIntInput } from '../lib/number-input'
 import './booking-page.css'
 
 type Branch = PublicBranchResponse & PublicBranch & { slug?: string }
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+const nowTimeHm = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date())
 const slugKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '')
 
 export function BookingPage() {
@@ -24,7 +27,7 @@ export function BookingPage() {
   const [slot, setSlot] = useState('')
   const [customTimeOpen, setCustomTimeOpen] = useState(false)
   const [customTime, setCustomTime] = useState('')
-  const [guests, setGuests] = useState(2)
+  const [guests, setGuests] = useState('2')
   const [guestName, setGuestName] = useState(() => customerSession?.customer.fullName ?? '')
   const [guestPhone, setGuestPhone] = useState(() => customerSession?.customer.phone ?? '')
   const [notes, setNotes] = useState('')
@@ -33,14 +36,11 @@ export function BookingPage() {
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const [confirmed, setConfirmed] = useState<ReservationResponse | null>(null)
+  const slotsCacheRef = useRef<Map<string, SlotAvailability[]>>(new Map())
 
   useEffect(() => {
     // Resolve live branch IDs, hours, slot step and online booking toggle from backend.
-    getBranches().then((branchStatus) => {
-      const rows: Branch[] = branchStatus.map(branch => {
-        const content = websiteBranches.find(item => item.code === branch.code)
-        return { ...branch, name: content?.name ?? branch.name, slug: content?.slug ?? branch.slug }
-      })
+    getBranches().then((rows) => {
       setBranches(rows)
       const requestedCode = findWebsiteBranch(requestedBranch)?.code
       const match = rows.find((b) => b.code === requestedCode || slugKey(b.slug ?? '') === slugKey(requestedBranch) || slugKey(b.code ?? '') === slugKey(requestedBranch))
@@ -56,14 +56,32 @@ export function BookingPage() {
   useEffect(() => {
     if (!branchId || !date) { setSlots([]); setSlotsLoading(false); return }
     let active = true
-    setSlot('')
-    setCustomTimeOpen(false)
-    setCustomTime('')
-    setSlots([])
-    setSlotsLoading(true)
+    const key = `${branchId}:${date}`
+    const cached = slotsCacheRef.current.get(key)
+    if (cached) {
+      setSlots(cached)
+      setSlot((prev) => (prev && cached.some((s) => s.available && s.slotTime === prev) ? prev : ''))
+      if (cached.length === 0) {
+        setCustomTimeOpen(false)
+        setCustomTime('')
+      }
+      setSlotsLoading(false)
+    } else {
+      setSlotsLoading(true)
+    }
     setError('')
     get<SlotAvailability[]>(`/reservations/guest/slots?branchId=${branchId}&date=${date}`)
-      .then((rows) => { if (active) setSlots(Array.isArray(rows) ? rows : []) })
+      .then((rows) => {
+        if (!active) return
+        const next = Array.isArray(rows) ? rows : []
+        slotsCacheRef.current.set(key, next)
+        setSlots(next)
+        setSlot((prev) => (prev && next.some((s) => s.available && s.slotTime === prev) ? prev : ''))
+        if (next.length === 0) {
+          setCustomTimeOpen(false)
+          setCustomTime('')
+        }
+      })
       .catch((e) => { if (active) setError(e instanceof ApiError ? e.message : 'Không tải được giờ đặt bàn') })
       .finally(() => { if (active) setSlotsLoading(false) })
     return () => { active = false }
@@ -71,14 +89,23 @@ export function BookingPage() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!branchId || !slot || !onlineOpen) return
+    if (!branchId || !slot || !onlineOpen || sending) return
+    const guestCount = Number(guests)
+    if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > 40) {
+      setError('Số khách phải từ 1 đến 40 người.')
+      return
+    }
+    if (!isValidVnPhone(guestPhone)) {
+      setError(VN_PHONE_ERROR)
+      return
+    }
     setSending(true); setError('')
     const payload = {
       branchId,
       guestName: guestName.trim(),
-      guestPhone: guestPhone.replace(/\s/g, ''),
+      guestPhone: normalizeVnPhone(guestPhone),
       reservationDate: slot,
-      numberOfGuests: guests,
+      numberOfGuests: guestCount,
       notes: notes.trim() || undefined,
     }
     try {
@@ -95,14 +122,19 @@ export function BookingPage() {
   if (confirmed) {
     return (
       <main className="venue-booking">
-        <Link to="/" className="venue-brand">SAVORIS</Link>
+        <header>
+          <div className="booking-header-inner">
+            <Link to="/" className="venue-brand">SAVORIS</Link>
+            <Link to="/" className="booking-back">← Trang chủ</Link>
+          </div>
+        </header>
         <section className="booking-confirm">
           <span>ĐÃ GỬI YÊU CẦU</span>
           <h1>Hẹn gặp bạn<br />tại Savoris.</h1>
           <p>Mã đặt bàn <strong>DB-{confirmed.id}</strong>. Chi nhánh sẽ liên hệ để xác nhận lịch hẹn.</p>
-          <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
+          <div className="booking-confirm-actions">
             {getCustomerSession() && <Link className="venue-button" to="/tai-khoan">Xem lịch đặt của tôi</Link>}
-            <Link className="venue-button" to="/">Về trang chủ</Link>
+            <Link className="venue-button venue-button--ghost" to="/">Về trang chủ</Link>
           </div>
         </section>
       </main>
@@ -110,46 +142,74 @@ export function BookingPage() {
   }
 
   return <main className="venue-booking">
-    <header><Link to="/" className="venue-brand">SAVORIS</Link><Link to="/" className="booking-back">← Trang chủ</Link></header>
-    <div className="booking-layout"><div className="booking-side-image" role="img" aria-label="Không gian nhà hàng Savoris" />
+    <header>
+      <div className="booking-header-inner">
+        <Link to="/" className="venue-brand">SAVORIS</Link>
+        <Link to="/" className="booking-back">← Trang chủ</Link>
+      </div>
+    </header>
+    <div className="booking-layout">
+      <div className="booking-side-image" role="img" aria-label="Không gian nhà hàng Savoris">
+        <div className="booking-side-caption">
+          <span>SAVORIS · ĐẶT BÀN TRỰC TUYẾN</span>
+          <h2>Hẹn một bữa ăn đáng nhớ.</h2>
+          <p>Chọn chi nhánh và khung giờ phù hợp — đội ngũ Savoris sẽ liên hệ xác nhận nhanh chóng.</p>
+        </div>
+      </div>
       <form className="booking-form" onSubmit={submit}>
+        <div className="booking-form-head">
+          <h2>Đặt bàn tại Savoris</h2>
+          <p>Điền thông tin bên dưới để giữ chỗ ngay.</p>
+        </div>
         {error && <ErrorNotice message={error} />}
         <label>Chi nhánh<select value={branchId ?? ''} onChange={(e) => setBranchId(Number(e.target.value))} required>{branches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b)}</option>)}</select></label>
-        {branch?.address && <p className="booking-address">{branch.address}{branch.city ? `, ${branch.city}` : ''}</p>}
-        {branch?.hours && branch.hours.length > 0 && (
-          <p className="booking-address">
-            Giờ mở cửa: {branch.hours.map((h) => `${h.days} (${h.time})`).join(' · ')}
-          </p>
+        {(branch?.address || (branch?.hours && branch.hours.length > 0)) && (
+          <div className="booking-branch-meta">
+            {branch?.address && <p className="booking-address">{formatBranchAddress(branch.address, branch.city)}</p>}
+            {branch?.hours && branch.hours.length > 0 && (
+              <p className="booking-address">
+                Giờ mở cửa: {branch.hours.map((h) => `${h.days} (${h.time})`).join(' · ')}
+              </p>
+            )}
+          </div>
         )}
         {!onlineOpen && (
           <ErrorNotice message={`Chi nhánh ${branch?.name ?? ''} hiện tạm ngưng nhận đặt bàn trực tuyến. Vui lòng chọn chi nhánh khác hoặc liên hệ trực tiếp.`} />
         )}
-        <label>Ngày<input type="date" min={today()} value={date} onChange={(e) => setDate(e.target.value)} required disabled={!onlineOpen} /></label>
+        <div className="booking-row-2">
+          <label>Ngày<input type="date" min={today()} value={date} onChange={(e) => setDate(e.target.value)} required disabled={!onlineOpen} /></label>
+          <label>Số khách<input type="number" min="1" max="40" value={guests} onChange={(e) => setGuests(readIntInput(e, { max: 40 }))} required disabled={!onlineOpen} /></label>
+        </div>
         <fieldset disabled={!onlineOpen}>
           <legend>Giờ · chọn một khung {slotStepMinutes} phút</legend>
-          {slotsLoading ? <p className="booking-address" role="status">Đang tìm khung giờ…</p> : <>
-            <div className="booking-slots">
-              {slots.filter((s) => s.available).map((s) => <button type="button" key={s.slotTime}
-                className={!customTimeOpen && slot === s.slotTime ? 'is-selected' : ''}
-                onClick={() => { setCustomTimeOpen(false); setCustomTime(''); setSlot(s.slotTime ?? '') }}>
-                {s.slotTime?.slice(11, 16)}
-              </button>)}
-              <button type="button" className={customTimeOpen ? 'is-selected' : ''} aria-expanded={customTimeOpen}
-                onClick={() => { setCustomTimeOpen((open) => !open); setSlot(''); setCustomTime('') }}>Khác</button>
-            </div>
-            {customTimeOpen && <label className="booking-time-field">Giờ khác
-              <input type="time" value={customTime} step={slotStepMinutes * 60}
-                onChange={(e) => { const value = e.target.value; setCustomTime(value); setSlot(value ? `${date}T${value}:00` : '') }}
-                required aria-label="Nhập giờ đặt bàn" />
-            </label>}
-            {slots.length === 0 && <p className="booking-address">Chi nhánh tạm nghỉ hoặc không mở cửa vào ngày này. Vui lòng chọn ngày khác.</p>}
-            {slots.length > 0 && !slots.some((s) => s.available) && <p className="booking-address">{date === today() ? 'Hôm nay không còn khung giờ phù hợp. Vui lòng chọn ngày khác.' : 'Chưa còn khung giờ trống cho ngày này. Hãy chọn ngày khác.'}</p>}
-          </>}
+          <div className="booking-slots-box">
+            {slotsLoading && slots.length === 0 ? <p className="booking-address" role="status">Đang tìm khung giờ…</p> : <>
+              <div className={`booking-slots${slotsLoading ? ' is-refreshing' : ''}`}>
+                {slots.filter((s) => s.available).map((s) => <button type="button" key={s.slotTime}
+                  className={!customTimeOpen && slot === s.slotTime ? 'is-selected' : ''}
+                  onClick={() => { setCustomTimeOpen(false); setCustomTime(''); setSlot(s.slotTime ?? '') }}>
+                  {s.slotTime?.slice(11, 16)}
+                </button>)}
+                {slots.length > 0 && (
+                  <button type="button" className={customTimeOpen ? 'is-selected' : ''} aria-expanded={customTimeOpen}
+                    onClick={() => { setCustomTimeOpen((open) => !open); setSlot(''); setCustomTime('') }}>Khác</button>
+                )}
+              </div>
+              {customTimeOpen && slots.length > 0 && <label className="booking-time-field">Giờ khác
+                <input type="time" min={date === today() ? nowTimeHm() : undefined} value={customTime} step={slotStepMinutes * 60}
+                  onChange={(e) => { const value = e.target.value; setCustomTime(value); setSlot(value ? `${date}T${value}:00` : '') }}
+                  required aria-label="Nhập giờ đặt bàn" />
+              </label>}
+              {!slotsLoading && slots.length === 0 && <p className="booking-address">Chi nhánh tạm nghỉ hoặc không mở cửa vào ngày này. Vui lòng chọn ngày khác.</p>}
+              {!slotsLoading && slots.length > 0 && !slots.some((s) => s.available) && <p className="booking-address">{date === today() ? 'Hôm nay không còn khung giờ phù hợp. Vui lòng chọn ngày khác.' : 'Chưa còn khung giờ trống cho ngày này. Hãy chọn ngày khác.'}</p>}
+            </>}
+          </div>
         </fieldset>
-        <label>Số khách<input type="number" min="1" max="40" value={guests} onChange={(e) => setGuests(Number(e.target.value))} required disabled={!onlineOpen} /></label>
-        <label>Họ tên<input name="guestName" autoComplete="name" required maxLength={100} value={guestName} onChange={(e) => setGuestName(e.target.value)} disabled={!onlineOpen} /></label>
-        <label>Số điện thoại<input name="guestPhone" autoComplete="tel" inputMode="tel" pattern="0[0-9 ]{9,12}" placeholder="0912 345 678" required value={guestPhone} onChange={(e) => setGuestPhone(e.target.value)} disabled={!onlineOpen} /></label>
-        <label>Ghi chú<textarea name="notes" rows={3} maxLength={500} placeholder="Dị ứng, dịp đặc biệt…" value={notes} onChange={(e) => setNotes(e.target.value)} disabled={!onlineOpen} /></label>
+        <div className="booking-row-2">
+          <label>Họ tên<input name="guestName" autoComplete="name" required maxLength={100} value={guestName} onChange={(e) => setGuestName(e.target.value)} disabled={!onlineOpen} /></label>
+          <label>Số điện thoại<input name="guestPhone" type="tel" autoComplete="tel" inputMode="tel" maxLength={15} placeholder="0912345678" required value={guestPhone} onChange={(e) => setGuestPhone(e.target.value)} disabled={!onlineOpen} /></label>
+        </div>
+        <label>Ghi chú<textarea name="notes" rows={2} maxLength={500} placeholder="Dị ứng, dịp đặc biệt…" value={notes} onChange={(e) => setNotes(e.target.value)} disabled={!onlineOpen} /></label>
         <button className="venue-button" disabled={sending || !slot || !onlineOpen}>{sending ? 'Đang gửi…' : 'Gửi yêu cầu đặt bàn'}</button>
       </form>
     </div>

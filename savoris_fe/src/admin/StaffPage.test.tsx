@@ -81,32 +81,46 @@ describe('StaffPage account creation per role', () => {
     )
   })
 
-  it('OWNER creating ACCOUNTANT automatically locks branch to Toàn chuỗi (branchId: null) and suggests KT01', async () => {
+  it('OWNER creating OWNER automatically locks branch to Toàn chuỗi (branchId: null) and suggests AD02', async () => {
     render(<StaffPage />)
     await screen.findByText('Chủ chuỗi')
 
     fireEvent.click(screen.getByRole('button', { name: /Thêm tài khoản/ }))
-    fireEvent.change(screen.getByLabelText(/Vai trò/), { target: { value: 'ACCOUNTANT' } })
+    fireEvent.change(screen.getByLabelText(/Vai trò/), { target: { value: 'OWNER' } })
 
-    expect((screen.getByLabelText(/Mã nhân viên/) as HTMLInputElement).value).toBe('KT01')
+    expect((screen.getByLabelText(/Mã nhân viên/) as HTMLInputElement).value).toBe('AD02')
     expect(screen.getByLabelText(/Chi nhánh/)).toBeDisabled()
 
-    fireEvent.change(screen.getByLabelText(/Họ và tên/), { target: { value: 'Kế toán mới' } })
-    fireEvent.change(screen.getByLabelText(/Tên đăng nhập/), { target: { value: 'ketoan2' } })
+    fireEvent.change(screen.getByLabelText(/Họ và tên/), { target: { value: 'Đồng sở hữu' } })
+    fireEvent.change(screen.getByLabelText(/Tên đăng nhập/), { target: { value: 'owner2' } })
     fireEvent.change(screen.getByLabelText(/Mật khẩu ban đầu/), { target: { value: 'Savoris99!' } })
     fireEvent.change(screen.getByLabelText(/Số điện thoại/), { target: { value: '0909876543' } })
-    fireEvent.change(screen.getByLabelText(/Email/), { target: { value: 'ketoan2@savoris.vn' } })
+    fireEvent.change(screen.getByLabelText(/Email/), { target: { value: 'owner2@savoris.vn' } })
     fireEvent.click(screen.getAllByRole('button', { name: 'Thêm tài khoản' }).at(-1)!)
 
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith(
         '/staff',
         expect.objectContaining({
-          code: 'KT01',
-          role: 'ACCOUNTANT',
+          code: 'AD02',
+          role: 'OWNER',
           branchId: null,
         }),
       ),
     )
+  })
+
+  it('hides RESIGNED staff accounts by default and shows them when filtering by RESIGNED', async () => {
+    vi.mocked(get).mockResolvedValue([
+      { id: 1, code: 'AD01', fullName: 'Chủ chuỗi', username: 'admin', role: 'OWNER', status: 'ACTIVE' },
+      { id: 4, code: 'LETAN', fullName: 'Lễ tân CN01', username: 'letan', role: 'CASHIER', branchId: 1, status: 'RESIGNED' },
+    ] as never)
+
+    render(<StaffPage />)
+    await screen.findByText('Chủ chuỗi')
+    expect(screen.queryByText('Lễ tân CN01')).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Lọc trạng thái'), { target: { value: 'RESIGNED' } })
+    expect(await screen.findByText('Lễ tân CN01')).toBeInTheDocument()
   })
 })

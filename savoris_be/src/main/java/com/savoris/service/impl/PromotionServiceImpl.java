@@ -22,7 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.text.NumberFormat;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 
@@ -32,6 +34,8 @@ import java.util.Locale;
 public class PromotionServiceImpl implements PromotionService {
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+    private static final Locale VI_LOCALE = Locale.forLanguageTag("vi-VN");
+    private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy");
 
     private final PromotionRepository promotionRepository;
     private final PromotionBranchRepository promotionBranchRepository;
@@ -41,11 +45,12 @@ public class PromotionServiceImpl implements PromotionService {
     @Override
     @Transactional
     public PromotionResponse createPromotion(CreatePromotionRequest request) {
-        if (promotionRepository.findByCodeIgnoreCase(request.getCode()).isPresent()) {
-            throw new AppException(ErrorCode.DUPLICATE_CODE, "Promotion code already exists: " + request.getCode());
+        String cleanCode = request.getCode().trim().toUpperCase(Locale.ROOT);
+        if (promotionRepository.findByCodeIgnoreCase(cleanCode).isPresent()) {
+            throw new AppException(ErrorCode.DUPLICATE_CODE, "Mã khuyến mãi \"" + cleanCode + "\" đã tồn tại");
         }
         PromotionEntity promotion = new PromotionEntity();
-        promotion.setCode(request.getCode().toUpperCase(Locale.ROOT));
+        promotion.setCode(cleanCode);
         promotion.setUsedCount(0);
         promotion.setIsActive(true);
         return save(promotion, request);
@@ -55,28 +60,34 @@ public class PromotionServiceImpl implements PromotionService {
     @Transactional
     public PromotionResponse updatePromotion(Integer promotionId, CreatePromotionRequest request) {
         PromotionEntity promotion = findPromotion(promotionId);
-        if (!promotion.getCode().equalsIgnoreCase(request.getCode())) {
-            throw new AppException(ErrorCode.INVALID_REQUEST, "The code of a promotion cannot be changed");
+        String cleanCode = request.getCode().trim();
+        if (!promotion.getCode().equalsIgnoreCase(cleanCode)) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Không thể thay đổi mã khuyến mãi sau khi tạo");
         }
         return save(promotion, request);
     }
 
     private PromotionResponse save(PromotionEntity promotion, CreatePromotionRequest request) {
         if (!request.getEndAt().isAfter(request.getStartAt())) {
-            throw new AppException(ErrorCode.INVALID_REQUEST, "End time must be after start time");
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Thời gian kết thúc phải sau thời gian bắt đầu");
         }
         if (request.getDiscountType() == DiscountType.PERCENT && request.getDiscountValue().compareTo(HUNDRED) > 0) {
-            throw new AppException(ErrorCode.INVALID_REQUEST, "A percentage discount cannot exceed 100");
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Mức giảm theo phần trăm không được vượt quá 100%");
+        }
+        int used = promotion.getUsedCount() != null ? promotion.getUsedCount() : 0;
+        if (request.getUsageLimit() != null && request.getUsageLimit() < used) {
+            throw new AppException(ErrorCode.INVALID_REQUEST,
+                "Giới hạn lượt dùng (" + request.getUsageLimit() + ") không được nhỏ hơn số lượt đã sử dụng (" + used + ")");
         }
         List<Integer> branchIds = request.getBranchIds() != null ? request.getBranchIds().stream().distinct().toList() : List.of();
         if (branchRepository.findAllById(branchIds).size() != branchIds.size()) {
-            throw new AppException(ErrorCode.BRANCH_NOT_FOUND, "Unknown branch in " + branchIds);
+            throw new AppException(ErrorCode.BRANCH_NOT_FOUND, "Không tìm thấy chi nhánh hợp lệ trong " + branchIds);
         }
 
-        promotion.setName(request.getName());
+        promotion.setName(request.getName().trim());
         promotion.setDiscountType(request.getDiscountType());
         promotion.setDiscountValue(request.getDiscountValue());
-        promotion.setMaxDiscount(request.getMaxDiscount());
+        promotion.setMaxDiscount(request.getDiscountType() == DiscountType.PERCENT ? request.getMaxDiscount() : null);
         promotion.setMinOrderAmount(request.getMinOrderAmount() != null ? request.getMinOrderAmount() : BigDecimal.ZERO);
         promotion.setStartAt(request.getStartAt());
         promotion.setEndAt(request.getEndAt());
@@ -99,6 +110,15 @@ public class PromotionServiceImpl implements PromotionService {
     public PromotionResponse deactivatePromotion(Integer promotionId) {
         PromotionEntity promotion = findPromotion(promotionId);
         promotion.setIsActive(false);
+        promotionRepository.save(promotion);
+        return toResponse(promotion);
+    }
+
+    @Override
+    @Transactional
+    public PromotionResponse activatePromotion(Integer promotionId) {
+        PromotionEntity promotion = findPromotion(promotionId);
+        promotion.setIsActive(true);
         promotionRepository.save(promotion);
         return toResponse(promotion);
     }
@@ -132,17 +152,27 @@ public class PromotionServiceImpl implements PromotionService {
     public PromotionEntity redeem(String code, Integer branchId, BigDecimal orderAmount) {
         PromotionEntity promotion = validate(code, branchId, orderAmount);
         if (promotionRepository.takeUse(promotion.getId()) == 0) {
-            throw new AppException(ErrorCode.PROMOTION_NOT_APPLICABLE, "Code " + promotion.getCode() + " has been used up");
+            throw new AppException(ErrorCode.PROMOTION_NOT_APPLICABLE,
+                "Mã khuyến mãi " + promotion.getCode() + " đã hết lượt sử dụng");
         }
         return promotion;
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public void validateStillApplicable(PromotionEntity promotion, Integer branchId, BigDecimal orderAmount) {
+        validateConditions(promotion, branchId, orderAmount);
+    }
+
+    @Override
     public BigDecimal discountFor(PromotionEntity promotion, BigDecimal orderAmount) {
+        if (orderAmount == null || orderAmount.signum() <= 0) {
+            return BigDecimal.ZERO;
+        }
         BigDecimal discount = promotion.getDiscountType() == DiscountType.PERCENT
             ? orderAmount.multiply(promotion.getDiscountValue()).divide(HUNDRED, 0, RoundingMode.HALF_UP)
             : promotion.getDiscountValue();
-        if (promotion.getMaxDiscount() != null) {
+        if (promotion.getDiscountType() == DiscountType.PERCENT && promotion.getMaxDiscount() != null) {
             discount = discount.min(promotion.getMaxDiscount());
         }
         return discount.min(orderAmount);
@@ -161,24 +191,48 @@ public class PromotionServiceImpl implements PromotionService {
     }
 
     private PromotionEntity validate(String code, Integer branchId, BigDecimal orderAmount) {
-        PromotionEntity promotion = promotionRepository.findByCodeIgnoreCase(code)
-            .orElseThrow(() -> new AppException(ErrorCode.PROMOTION_NOT_APPLICABLE, "Unknown promotion code: " + code));
+        String cleanCode = code != null ? code.trim() : "";
+        PromotionEntity promotion = promotionRepository.findByCodeIgnoreCase(cleanCode)
+            .orElseThrow(() -> new AppException(ErrorCode.PROMOTION_NOT_APPLICABLE,
+                "Mã khuyến mãi \"" + cleanCode + "\" không tồn tại"));
+        validateConditions(promotion, branchId, orderAmount);
+        if (promotion.getUsageLimit() != null && promotion.getUsedCount() >= promotion.getUsageLimit()) {
+            throw new AppException(ErrorCode.PROMOTION_NOT_APPLICABLE,
+                "Mã khuyến mãi " + promotion.getCode() + " đã hết lượt sử dụng");
+        }
+        return promotion;
+    }
+
+    private void validateConditions(PromotionEntity promotion, Integer branchId, BigDecimal orderAmount) {
+        if (!Boolean.TRUE.equals(promotion.getIsActive())) {
+            throw new AppException(ErrorCode.PROMOTION_NOT_APPLICABLE,
+                "Mã khuyến mãi " + promotion.getCode() + " đã ngừng áp dụng");
+        }
         LocalDateTime now = LocalDateTime.now();
-        if (!Boolean.TRUE.equals(promotion.getIsActive()) || now.isBefore(promotion.getStartAt()) || now.isAfter(promotion.getEndAt())) {
-            throw new AppException(ErrorCode.PROMOTION_NOT_APPLICABLE, "Code " + promotion.getCode() + " is not running now");
+        if (now.isBefore(promotion.getStartAt())) {
+            throw new AppException(ErrorCode.PROMOTION_NOT_APPLICABLE,
+                "Mã khuyến mãi " + promotion.getCode() + " chưa đến thời gian áp dụng (từ " + promotion.getStartAt().format(TIME_FORMATTER) + ")");
+        }
+        if (now.isAfter(promotion.getEndAt())) {
+            throw new AppException(ErrorCode.PROMOTION_NOT_APPLICABLE,
+                "Mã khuyến mãi " + promotion.getCode() + " đã hết hạn sử dụng");
         }
         List<PromotionBranchEntity> branches = promotionBranchRepository.findByPromotionId(promotion.getId());
         if (!branches.isEmpty() && branches.stream().noneMatch(b -> b.getBranchId().equals(branchId))) {
-            throw new AppException(ErrorCode.PROMOTION_NOT_APPLICABLE, "Code " + promotion.getCode() + " is not valid at this branch");
-        }
-        if (orderAmount.compareTo(promotion.getMinOrderAmount()) < 0) {
             throw new AppException(ErrorCode.PROMOTION_NOT_APPLICABLE,
-                "Code " + promotion.getCode() + " needs an order of at least " + promotion.getMinOrderAmount().toPlainString());
+                "Mã khuyến mãi " + promotion.getCode() + " không áp dụng tại chi nhánh này");
         }
-        if (promotion.getUsageLimit() != null && promotion.getUsedCount() >= promotion.getUsageLimit()) {
-            throw new AppException(ErrorCode.PROMOTION_NOT_APPLICABLE, "Code " + promotion.getCode() + " has been used up");
+        BigDecimal minOrder = promotion.getMinOrderAmount() != null ? promotion.getMinOrderAmount() : BigDecimal.ZERO;
+        if (orderAmount == null || orderAmount.compareTo(minOrder) < 0) {
+            throw new AppException(ErrorCode.PROMOTION_NOT_APPLICABLE,
+                "Mã khuyến mãi " + promotion.getCode() + " yêu cầu đơn tối thiểu " + formatVnd(minOrder)
+                    + " (đơn hiện tại " + formatVnd(orderAmount != null ? orderAmount : BigDecimal.ZERO) + ")");
         }
-        return promotion;
+    }
+
+    private static String formatVnd(BigDecimal amount) {
+        NumberFormat fmt = NumberFormat.getIntegerInstance(VI_LOCALE);
+        return fmt.format(amount.setScale(0, RoundingMode.HALF_UP)) + " ₫";
     }
 
     private PromotionEntity findPromotion(Integer promotionId) {

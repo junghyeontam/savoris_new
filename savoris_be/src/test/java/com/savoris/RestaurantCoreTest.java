@@ -51,7 +51,7 @@ class RestaurantCoreTest extends IntegrationTestSupport {
     void setUp() {
         branch = createBranch(null);
         manager = createStaff(StaffRole.BRANCH_MANAGER, branch);
-        host = createStaff(StaffRole.HOST, branch);
+        host = createStaff(StaffRole.CASHIER, branch);
         day = LocalDate.now().plusDays(3);
     }
 

@@ -1,9 +1,11 @@
 /* Staff / Account Management Page Styles (GosuCore Light Theme) */
 
 .account-page {
-  padding: 24px 32px;
-  max-width: 1400px;
+  padding: 12px 18px 24px;
+  max-width: 1320px;
+  width: 100%;
   margin: 0 auto;
+  box-sizing: border-box;
   font-family: var(--font-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
   color: #1E293B;
 }
@@ -13,17 +15,17 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 24px;
+  margin-bottom: 14px;
 }
 
 .account-header-left {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .account-title {
-  font-size: 22px;
+  font-size: 19px;
   font-weight: 700;
   color: #0F172A;
   margin: 0;
@@ -31,7 +33,7 @@
 }
 
 .account-subtitle {
-  font-size: 13px;
+  font-size: 12.5px;
   color: #64748B;
   margin: 0;
 }
@@ -39,22 +41,22 @@
 .account-btn-add {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  background-color: #2563EB;
+  gap: 6px;
+  background-color: #0F172A;
   color: #FFFFFF;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
-  padding: 9px 18px;
-  border-radius: 8px;
+  padding: 7px 13px;
+  border-radius: 7px;
   border: none;
   cursor: pointer;
   transition: all 0.15s ease;
-  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.25);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14);
 }
 
 .account-btn-add:hover {
-  background-color: #1D4ED8;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.35);
+  background-color: #1E293B;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.20);
   transform: translateY(-1px);
 }
 
@@ -65,18 +67,18 @@
 /* Sub-tabs */
 .account-tabs {
   display: flex;
-  gap: 8px;
-  margin-bottom: 20px;
+  gap: 6px;
+  margin-bottom: 12px;
   border-bottom: 1px solid #E2E8F0;
-  padding-bottom: 12px;
+  padding-bottom: 8px;
 }
 
 .account-tab-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 14px;
-  font-size: 13.5px;
+  gap: 5px;
+  padding: 5px 11px;
+  font-size: 12.5px;
   font-weight: 500;
   color: #64748B;
   background: transparent;
@@ -92,9 +94,9 @@
 }
 
 .account-tab-btn.is-active {
-  color: #2563EB;
-  background: #EFF6FF;
-  border-color: #BFDBFE;
+  color: #0F172A;
+  background: #F1F5F9;
+  border-color: #CBD5E1;
   font-weight: 600;
 }
 
@@ -103,21 +105,21 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
-  margin-bottom: 16px;
+  gap: 8px;
+  margin-bottom: 12px;
   flex-wrap: wrap;
 }
 
 .account-search-wrap {
   position: relative;
   flex: 1;
-  min-width: 280px;
-  max-width: 440px;
+  min-width: 200px;
+  max-width: 310px;
 }
 
 .account-search-icon {
   position: absolute;
-  left: 12px;
+  left: 10px;
   top: 50%;
   transform: translateY(-50%);
   color: #94A3B8;
@@ -130,9 +132,9 @@
   width: 100%;
   background: #FFFFFF;
   border: 1px solid #E2E8F0;
-  border-radius: 8px;
-  padding: 9px 12px 9px 38px;
-  font-size: 13.5px;
+  border-radius: 7px;
+  padding: 7px 10px 7px 32px;
+  font-size: 12.5px;
   color: #1E293B;
   outline: none;
   box-sizing: border-box;
@@ -140,8 +142,8 @@
 }
 
 .account-search-input:focus {
-  border-color: #2563EB;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #0F172A;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.10);
 }
 
 .account-search-input::placeholder {
@@ -150,7 +152,7 @@
 
 .account-filter-group {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
   flex-wrap: wrap;
 }
@@ -158,9 +160,9 @@
 .account-select {
   background-color: #FFFFFF;
   border: 1px solid #E2E8F0;
-  border-radius: 8px;
-  padding: 9px 14px;
-  font-size: 13.5px;
+  border-radius: 7px;
+  padding: 7px 10px;
+  font-size: 12.5px;
   color: #334155;
   outline: none;
   cursor: pointer;
@@ -168,15 +170,15 @@
 }
 
 .account-select:focus {
-  border-color: #2563EB;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #0F172A;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.10);
 }
 
 /* Table Card Container */
 .account-card {
   background: #FFFFFF;
   border: 1px solid #E2E8F0;
-  border-radius: 12px;
+  border-radius: 10px;
   overflow: hidden;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
@@ -189,7 +191,7 @@
 .account-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13.5px;
+  font-size: 12.5px;
   text-align: left;
 }
 
@@ -199,8 +201,8 @@
 }
 
 .account-th {
-  padding: 12px 18px;
-  font-size: 11.5px;
+  padding: 9px 10px;
+  font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -222,7 +224,8 @@
 }
 
 .account-td {
-  padding: 14px 18px;
+  padding: 8px 10px;
+  font-size: 12.5px;
   color: #1E293B;
   vertical-align: middle;
 }
@@ -231,17 +234,18 @@
 .account-user-cell {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 9px;
+  min-width: 0;
 }
 
 .account-avatar {
-  width: 38px;
-  height: 38px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 600;
   color: #FFFFFF;
   flex-shrink: 0;
@@ -251,29 +255,71 @@
 .account-user-meta {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
+  min-width: 0;
 }
 
 .account-user-name {
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: 13px;
   color: #0F172A;
   line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 170px;
 }
 
 .account-user-username {
-  font-size: 12px;
+  font-size: 11.5px;
   color: #64748B;
-  line-height: 1.25;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 170px;
+}
+
+.account-branch-cell {
+  white-space: nowrap;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: #334155;
+}
+
+.account-contact-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.account-contact-phone {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #1E293B;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.account-contact-email {
+  font-size: 11.5px;
+  color: #64748B;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 190px;
 }
 
 /* Role badge */
 .account-role-badge {
   display: inline-flex;
   align-items: center;
-  padding: 3px 10px;
+  padding: 2px 8px;
   border-radius: 9999px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   white-space: nowrap;
   background: #F1F5F9;
@@ -311,8 +357,8 @@
 .account-status-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 13px;
+  gap: 5px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -342,7 +388,8 @@
 /* Date cell */
 .account-date-cell {
   color: #475569;
-  font-size: 12.5px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -350,13 +397,13 @@
 .account-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .account-action-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 6px;
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
   border: 1px solid #E2E8F0;
   background: #FFFFFF;
   color: #64748B;
@@ -374,9 +421,9 @@
 }
 
 .account-action-btn.edit:hover {
-  color: #2563EB;
-  border-color: #93C5FD;
-  background-color: #EFF6FF;
+  color: #0F172A;
+  border-color: #94A3B8;
+  background-color: #F1F5F9;
 }
 
 .account-action-btn.password:hover {
@@ -470,8 +517,8 @@
 }
 
 .account-modal-icon-badge.blue {
-  background: #EFF6FF;
-  color: #2563EB;
+  background: #F1F5F9;
+  color: #0F172A;
 }
 
 .account-modal-icon-badge.amber {
@@ -571,8 +618,8 @@
 }
 
 .account-form-input:focus {
-  border-color: #2563EB;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #0F172A;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.10);
 }
 
 .account-form-input.has-icon {
@@ -647,16 +694,16 @@
   font-size: 13.5px;
   font-weight: 600;
   color: #FFFFFF;
-  background: #2563EB;
+  background: #0F172A;
   border: none;
   border-radius: 6px;
   cursor: pointer;
   transition: all 0.15s ease;
-  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.2);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
 }
 
 .account-btn-submit:hover:not(:disabled) {
-  background: #1D4ED8;
+  background: #1E293B;
 }
 
 .account-btn-submit:disabled {

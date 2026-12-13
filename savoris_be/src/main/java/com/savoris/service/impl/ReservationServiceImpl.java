@@ -1,6 +1,7 @@
 package com.savoris.service.impl;
 
 import com.savoris.constant.BranchStatus;
+import com.savoris.constant.PhoneNumbers;
 import com.savoris.constant.ReservationSource;
 import com.savoris.constant.ReservationStatus;
 import com.savoris.constant.TableStatus;
@@ -91,16 +92,18 @@ public class ReservationServiceImpl implements ReservationService {
         BranchEntity branch = lockActiveBranch(request.getBranchId());
 
         CustomerEntity customer = null;
+        String requestedPhone = null;
         if (request.getCustomerId() != null) {
             customer = customerRepository.findById(request.getCustomerId())
                 .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Customer not found: " + request.getCustomerId()));
         } else if (request.getCustomerPhone() != null && !request.getCustomerPhone().isBlank()) {
-            customer = customerRepository.findByPhone(request.getCustomerPhone().trim()).orElse(null);
+            requestedPhone = PhoneNumbers.normalizeRequired(request.getCustomerPhone());
+            customer = customerRepository.findByPhone(requestedPhone).orElse(null);
         } else {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Cần khách hàng có sẵn hoặc tên và số điện thoại của khách");
         }
         String name = customer != null && customer.getFullName() != null ? customer.getFullName() : request.getCustomerName();
-        String phone = customer != null ? customer.getPhone() : request.getCustomerPhone().trim();
+        String phone = customer != null ? customer.getPhone() : requestedPhone;
         if (name == null || name.isBlank()) {
             name = phone; // walk-in customers may be registered with a phone number only
         }
@@ -129,7 +132,7 @@ public class ReservationServiceImpl implements ReservationService {
             throw new AppException(ErrorCode.INVALID_STATE, "Chi nhánh " + branch.getName() + " tạm không nhận đặt bàn online");
         }
         ReservationEntity reservation = newReservation(branch, request.getReservationDate(), request.getNumberOfGuests());
-        String cleanPhone = request.getGuestPhone().replaceAll("[\\s\\-.()]", "").trim();
+        String cleanPhone = PhoneNumbers.normalizeRequired(request.getGuestPhone());
         reservation.setCustomerName(request.getGuestName().trim());
         reservation.setCustomerPhone(cleanPhone);
         Integer linkedCustomerId = null;
@@ -148,14 +151,31 @@ public class ReservationServiceImpl implements ReservationService {
         return ReservationResponse.from(saved);
     }
 
+    /** Thrown when a PENDING booking's hold has already elapsed so the EXPIRED status transition still commits */
+    private static final class ExpiredHoldException extends AppException {
+        ExpiredHoldException() {
+            super(ErrorCode.INVALID_STATE, "Yêu cầu đặt bàn đã hết hạn giữ chỗ");
+        }
+    }
+
+    private void expireIfHoldElapsed(ReservationEntity reservation) {
+        if (reservation.getStatus() == ReservationStatus.PENDING
+            && reservation.getHoldExpiresAt() != null
+            && reservation.getHoldExpiresAt().isBefore(LocalDateTime.now())) {
+            transitions.move(reservation, ReservationStatus.EXPIRED, null, "Quá thời hạn giữ chỗ");
+            throw new ExpiredHoldException();
+        }
+    }
+
     /** The host changes a booking (time, party size, note) before the guests arrive: every rule is checked again */
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = ExpiredHoldException.class)
     public ReservationResponse updateReservation(Integer staffId, Integer reservationId, UpdateReservationRequest request) {
         ReservationEntity reservation = findForUpdate(staffId, reservationId, Permission.RESERVATION_MANAGE);
         if (reservation.getStatus() != ReservationStatus.PENDING && reservation.getStatus() != ReservationStatus.CONFIRMED) {
             throw new AppException(ErrorCode.INVALID_STATE, "Reservation is already " + reservation.getStatus());
         }
+        expireIfHoldElapsed(reservation);
         BranchEntity branch = lockActiveBranch(reservation.getBranchId());
         Map<String, Object> before = snapshot(reservation);
         LocalDateTime start = request.reservationDate().withSecond(0).withNano(0);
@@ -179,16 +199,13 @@ public class ReservationServiceImpl implements ReservationService {
     // ------------------------------------------------------------------ life cycle
 
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = ExpiredHoldException.class)
     public ReservationResponse confirmReservation(Integer staffId, Integer reservationId, ReservationActionRequest request) {
         ReservationEntity reservation = findForUpdate(staffId, reservationId, Permission.RESERVATION_MANAGE);
         if (reservation.getStatus() != ReservationStatus.PENDING) {
             throw new AppException(ErrorCode.INVALID_STATE, "Reservation is already " + reservation.getStatus());
         }
-        if (reservation.getHoldExpiresAt() != null && reservation.getHoldExpiresAt().isBefore(LocalDateTime.now())) {
-            transitions.move(reservation, ReservationStatus.EXPIRED, null, "Quá thời hạn giữ chỗ");
-            throw new AppException(ErrorCode.INVALID_STATE, "Yêu cầu đặt bàn đã hết hạn giữ chỗ");
-        }
+        expireIfHoldElapsed(reservation);
         lockActiveBranch(reservation.getBranchId());
         Integer tableId = request != null ? request.tableId() : null;
         if (tableId != null) {
@@ -239,12 +256,13 @@ public class ReservationServiceImpl implements ReservationService {
     }
 
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = ExpiredHoldException.class)
     public ReservationResponse checkIn(Integer staffId, Integer reservationId) {
         ReservationEntity reservation = findForUpdate(staffId, reservationId, Permission.RESERVATION_MANAGE);
         if (reservation.getStatus() != ReservationStatus.PENDING && reservation.getStatus() != ReservationStatus.CONFIRMED) {
             throw new AppException(ErrorCode.INVALID_STATE, "Reservation is already " + reservation.getStatus());
         }
+        expireIfHoldElapsed(reservation);
         if (!reservation.getReservedAt().toLocalDate().equals(LocalDate.now())) {
             throw new AppException(ErrorCode.INVALID_STATE, "Chỉ check-in vào đúng ngày đặt bàn (" + reservation.getReservedAt().toLocalDate() + ")");
         }
@@ -276,12 +294,13 @@ public class ReservationServiceImpl implements ReservationService {
 
     /** The guests arrived: their party sits at the table, its dining session opens and is tied to the booking */
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = ExpiredHoldException.class)
     public ReservationResponse seat(Integer staffId, Integer reservationId, Integer tableId, Integer waiterId) {
         ReservationEntity reservation = findForUpdate(staffId, reservationId, Permission.RESERVATION_MANAGE);
         if (!ReservationTransitions.allowed(reservation.getStatus(), ReservationStatus.SEATED)) {
             throw new AppException(ErrorCode.INVALID_STATE, "Reservation is already " + reservation.getStatus());
         }
+        expireIfHoldElapsed(reservation);
         if (!reservation.getReservedAt().toLocalDate().equals(LocalDate.now())) {
             throw new AppException(ErrorCode.INVALID_STATE, "Chỉ xếp bàn vào đúng ngày đặt bàn (" + reservation.getReservedAt().toLocalDate() + ")");
         }

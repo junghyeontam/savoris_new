@@ -55,15 +55,15 @@ describe('Kitchen KDS', () => {
     expect(put).not.toHaveBeenCalledWith('/kitchen/items/21/start')
   })
 
-  it.each([['ACCEPT', 'CHẤP NHẬN HỦY'], ['REJECT', 'TỪ CHỐI HỦY']] as const)(
-    'resolves cancellation with the %s business result', async (resolution, label) => {
-      setup([], normalLoad, [voidRequest])
-      fireEvent.click(await screen.findByRole('button', { name: label }))
-      await waitFor(() => expect(put).toHaveBeenCalledWith('/orders/11/items/21/void-resolve', { resolution }))
-      expect(screen.getByText('Không hành')).toBeInTheDocument()
-      expect(screen.getByText('Khách đổi món')).toBeInTheDocument()
-    },
-  )
+  it('shows pending cancellation items as waiting for manager approval without calling removed void-resolve', async () => {
+    setup([], normalLoad, [voidRequest])
+    expect(await screen.findByText('Khách đổi món')).toBeInTheDocument()
+    expect(screen.getByText('Không hành')).toBeInTheDocument()
+    expect(screen.getByText(/Chờ quản lý duyệt hủy/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'CHẤP NHẬN HỦY' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'TỪ CHỐI HỦY' })).not.toBeInTheDocument()
+    expect(put).not.toHaveBeenCalled()
+  })
 
   it('uses SSE notifications to refresh the source-of-truth queue and shows offline recovery state', async () => {
     setup()
@@ -97,7 +97,7 @@ describe('Kitchen KDS', () => {
     expect(await screen.findByText('Khách đổi món')).toBeInTheDocument()
     expect(screen.getAllByText('Bàn A08').length).toBeGreaterThan(0)
     expect(screen.queryByText('SV-001')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'CHẤP NHẬN HỦY' })).toBeInTheDocument()
+    expect(screen.getByText(/Chờ quản lý duyệt hủy/)).toBeInTheDocument()
   })
 
   it('collapses the cancellation panel when there are no pending requests', async () => {

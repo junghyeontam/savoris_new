@@ -1,0 +1,113 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { del, get, post, put } from '../api/client'
+import { FloorPage } from './FloorPage'
+
+vi.mock('../api/client', () => ({
+  ApiError: class ApiError extends Error {},
+  get: vi.fn(),
+  post: vi.fn(),
+  put: vi.fn(),
+  del: vi.fn(),
+  subscribeEvents: vi.fn(() => () => {}),
+}))
+
+vi.mock('../components/Toast', () => ({ useToast: () => vi.fn() }))
+
+let mockAuthState = {
+  branchId: 1,
+  can: (p: string) =>
+    ['FLOOR_VIEW', 'FLOOR_MANAGE', 'TABLE_ASSIGN', 'FLOOR_LAYOUT', 'ORDER_VIEW', 'PRICE_VIEW'].includes(p),
+}
+
+vi.mock('../auth', () => ({
+  useAuth: () => mockAuthState,
+}))
+
+const AREAS = [{ id: 10, branchId: 1, name: 'Tầng 1' }]
+const TABLES = [
+  { id: 101, areaId: 10, name: 'A01', capacity: 4, status: 'AVAILABLE', assignedWaiterId: 5, assignedWaiterName: 'Nam' },
+  { id: 102, areaId: 10, name: 'A02', capacity: 6, status: 'OCCUPIED', assignedWaiterId: 5, assignedWaiterName: 'Nam' },
+]
+
+describe('FloorPage floor plan and layout editing', () => {
+  afterEach(cleanup)
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockAuthState = {
+      branchId: 1,
+      can: (p: string) =>
+        ['FLOOR_VIEW', 'FLOOR_MANAGE', 'TABLE_ASSIGN', 'FLOOR_LAYOUT', 'ORDER_VIEW', 'PRICE_VIEW'].includes(p),
+    }
+    vi.mocked(get).mockImplementation(async (url: string) => {
+      if (url === '/branches/1/areas') return AREAS as never
+      if (url === '/branches/1/tables') return TABLES as never
+      if (url === '/orders/branch/1') return [] as never
+      if (url === '/branches/1/waiters') return [{ id: 5, fullName: 'Nam' }] as never
+      return [] as never
+    })
+    vi.mocked(post).mockResolvedValue({ id: 20 } as never)
+    vi.mocked(put).mockResolvedValue({} as never)
+    vi.mocked(del).mockResolvedValue({} as never)
+  })
+
+  it('renders status legend counts and opens table drawer with walk-in seating and table edit form', async () => {
+    render(<FloorPage />)
+
+    const legend = await screen.findByLabelText('Chú thích trạng thái')
+    expect(legend.textContent).toContain('Trống 1')
+    expect(legend.textContent).toContain('Có khách 1')
+    expect(legend.textContent).toContain('Chờ thanh toán 0')
+    expect(legend.textContent).toContain('Cần dọn 0')
+    expect(legend.textContent).toContain('Bảo trì 0')
+    expect(legend.textContent).toContain('Đang giữ cho lịch đặt 0')
+
+    fireEvent.click(screen.getByRole('button', { name: /Bàn A01/ }))
+    const drawer = await screen.findByRole('complementary', { name: 'Bàn A01' })
+
+    fireEvent.change(within(drawer).getByLabelText('Số khách vãng lai'), { target: { value: '3' } })
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Xếp khách' }))
+
+    await waitFor(() => {
+      expect(post).toHaveBeenCalledWith('/tables/101/dining-session', { guestCount: 3 })
+    })
+
+    // Edit table name & capacity from drawer
+    fireEvent.click(within(drawer).getByRole('button', { name: /Sửa bàn/ }))
+    fireEvent.change(within(drawer).getByLabelText('Tên bàn'), { target: { value: 'VIP01' } })
+    fireEvent.change(within(drawer).getByLabelText('Số chỗ'), { target: { value: '8' } })
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Lưu' }))
+
+    await waitFor(() => {
+      expect(put).toHaveBeenCalledWith('/tables/101', { name: 'VIP01', capacity: 8 })
+    })
+  })
+
+  it('toggles layout edit mode to add areas, add tables, and expose rename/delete area actions', async () => {
+    render(<FloorPage />)
+
+    await screen.findByText('Tầng 1')
+    fireEvent.click(screen.getByRole('button', { name: /Sửa bố cục/ }))
+
+    expect(screen.getByRole('button', { name: /Đổi tên/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Xóa khu/ })).toBeTruthy()
+
+    // Add a table inside Tầng 1
+    fireEvent.change(screen.getByLabelText('Tên bàn'), { target: { value: 'B01' } })
+    fireEvent.change(screen.getByLabelText('Số chỗ'), { target: { value: '6' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Bàn' }))
+
+    await waitFor(() => {
+      expect(post).toHaveBeenCalledWith('/areas/10/tables', { name: 'B01', capacity: 6 })
+    })
+
+    // Add a new area
+    fireEvent.change(screen.getByPlaceholderText(/Tên khu vực mới/), { target: { value: 'Sân vườn' } })
+    fireEvent.click(screen.getByRole('button', { name: /Thêm khu vực/ }))
+
+    await waitFor(() => {
+      expect(post).toHaveBeenCalledWith('/branches/1/areas', { name: 'Sân vườn' })
+    })
+  })
+})

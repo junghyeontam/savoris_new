@@ -164,4 +164,12 @@ public class BranchController {
                                                         @Valid @RequestBody com.savoris.dto.request.AssignManagerRequest request) {
         return ResponseEntity.ok(branchService.assignManager(staffId, branchId, request.staffId(), request.lockPrevious()));
     }
+
+    @DeleteMapping("/{branchId}/manager")
+    @PreAuthorize(Can.BRANCH_MANAGE)
+    @Operation(summary = "Gỡ quản lý chi nhánh")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<BranchResponse> unassignManager(@CurrentUser Integer staffId, @PathVariable Integer branchId) {
+        return ResponseEntity.ok(branchService.unassignManager(staffId, branchId));
+    }
 }

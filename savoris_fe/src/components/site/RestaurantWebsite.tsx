@@ -2,7 +2,8 @@ import { ChevronDown, ChevronLeft, ChevronRight, Menu, ShoppingBag, User, X } fr
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { getCustomerSession, onCustomerSessionChange, type CustomerSession } from '../../api/customer-client'
-import { websiteBranches, websiteContent, type WebsiteBranch } from '../../content/website'
+import { usePublicWebsiteBranches } from '../../api/site'
+import { websiteContent, type WebsiteBranch } from '../../content/website'
 import { applySeo } from '../../lib/seo'
 import { cartTotals, useTakeawayCart } from '../../lib/takeaway-cart'
 import { SiteAssistant } from './SiteAssistant'
@@ -16,6 +17,7 @@ type WebsiteProps = { branch?: WebsiteBranch }
 export function WebsiteHeader({ branch }: WebsiteProps) {
   const [scrolled, setScrolled] = useState(false)
   const [customerSession, setCustomerSession] = useState<CustomerSession | null>(getCustomerSession)
+  const { branches: liveBranches } = usePublicWebsiteBranches()
   const cart = useTakeawayCart()
   const cartCount = cartTotals(cart).totalCount
   const menu = useRef<HTMLDialogElement>(null)
@@ -50,7 +52,7 @@ export function WebsiteHeader({ branch }: WebsiteProps) {
         <Link to={`${base}#cau-chuyen`} onClick={scrollTo('#cau-chuyen')}>Câu chuyện</Link>
         <Link to={`${base}#thuc-don`} onClick={scrollTo('#thuc-don')}>Thực đơn</Link>
         <Link to={`${base}#thu-vien`} onClick={scrollTo('#thu-vien')}>Thư viện</Link>
-        <details className="sv-venues"><summary>Chi nhánh <ChevronDown size={13}/></summary><div>{websiteBranches.map(item => <Link key={item.code} to={`/chi-nhanh/${item.slug}`} onClick={event => event.currentTarget.closest('details')?.removeAttribute('open')}>{item.name}<span>{item.city}</span></Link>)}</div></details>
+        <details className="sv-venues"><summary>Chi nhánh <ChevronDown size={13}/></summary><div>{liveBranches.map(item => <Link key={item.code} to={`/chi-nhanh/${item.slug}`} onClick={event => event.currentTarget.closest('details')?.removeAttribute('open')}>{item.name}<span>{item.city}</span></Link>)}</div></details>
       </nav>
       <div className="sv-header-actions">
         {cartCount > 0 && (
@@ -105,11 +107,13 @@ function PhotoGallery() {
 
 export function RestaurantWebsite({ branch }: WebsiteProps) {
   const { pathname } = useLocation()
+  const { branches: liveBranches } = usePublicWebsiteBranches()
   const revealRoot = useScrollReveal(pathname)
   useSectionNavigation()
   const base = branch ? `/chi-nhanh/${branch.slug}` : '/'
   const booking = branch ? `/dat-ban?chi-nhanh=${branch.slug}` : '/dat-ban'
   const menu = branch ? `/chi-nhanh/${branch.slug}/thuc-don` : '/thuc-don'
+  const hanoiFour = liveBranches.length === 4 && liveBranches.every((b) => /hà nội|ha noi/i.test(b.city))
 
   const scrollTo = (hash: string) => (e: React.MouseEvent) => {
     e.preventDefault()
@@ -125,7 +129,7 @@ export function RestaurantWebsite({ branch }: WebsiteProps) {
       <section className={`sv-hero${branch ? ' sv-hero--branch' : ''}`}>
         <img className="sv-hero-image" src={branch?.image ?? websiteContent.hero.src} alt={branch ? `Không gian và cảm hứng ẩm thực Savoris ${branch.name}` : websiteContent.hero.alt} fetchPriority="high" decoding="async"/><div className="sv-hero-shade"/>
         <div className="sv-hero-content">
-          <p className="sv-hero-location">HÀ NỘI <span/> VIỆT NAM</p>
+          <p className="sv-hero-location">{branch ? (branch.city || 'Việt Nam').toUpperCase() : 'HÀ NỘI'} <span/> VIỆT NAM</p>
           <h1>{branch ? <><span>SAVORIS</span>{branch.name}</> : 'SAVORIS'}</h1>
           <p className="sv-hero-tagline">{branch ? 'Một điểm hẹn. Những hương vị thân quen.' : 'Hương vị Việt. Dấu ấn đương đại.'}</p>
           <p className="sv-hero-description">{branch?.description ?? 'Một cuộc hẹn với ẩm thực Việt, nơi những hương vị quen thuộc được kể bằng cảm hứng mới.'}</p>
@@ -134,7 +138,7 @@ export function RestaurantWebsite({ branch }: WebsiteProps) {
             <Link className="sv-button sv-button--filled" to={`${base}#thuc-don`} onClick={scrollTo('#thuc-don')}>Khám phá ẩm thực</Link>
           </div>
         </div>
-        <div className="sv-hero-bottom"><span>ẨM THỰC · KHÔNG GIAN · CẢM HỨNG</span><Link to={`${pathname}#cau-chuyen`} aria-label="Khám phá câu chuyện Savoris"><ChevronDown size={27}/></Link><span>{branch ? `${branch.code} / ${branch.name.toUpperCase()}` : 'BỐN ĐIỂM HẸN TẠI HÀ NỘI'}</span></div>
+        <div className="sv-hero-bottom"><span>ẨM THỰC · KHÔNG GIAN · CẢM HỨNG</span><Link to={`${pathname}#cau-chuyen`} aria-label="Khám phá câu chuyện Savoris"><ChevronDown size={27}/></Link><span>{branch ? `${branch.code} / ${branch.name.toUpperCase()}` : `${liveBranches.length} ĐIỂM HẸN SAVORIS`}</span></div>
       </section>
       <div className="sv-story-list sv-container" id="cau-chuyen">{websiteContent.stories.map((story, index) => <section className={`sv-story${index % 2 ? ' sv-story--reverse' : ''}`} key={story.title}>
         <div className="sv-story-copy"><span className="sv-eyebrow">{story.label}</span><h2>{story.title.split('\n').map((line, lineIndex) => <span key={line}>{lineIndex > 0 && <br/>}{lineIndex ? <em>{line}</em> : line}</span>)}</h2><p>{story.body}</p><Link className="sv-text-link" to={story.link.startsWith('#') ? `${pathname}${story.link}` : booking}>{story.linkText}</Link></div><div className="sv-story-image"><img src={story.image} alt={story.alt} loading="lazy" decoding="async"/></div>
@@ -142,9 +146,9 @@ export function RestaurantWebsite({ branch }: WebsiteProps) {
       <section className="sv-food sv-container" id="thuc-don"><div className="sv-section-heading"><div><span className="sv-eyebrow">CẢM HỨNG TỪ CĂN BẾP</span><h2>Vị ngon bắt đầu<br/>từ <em>điều giản dị.</em></h2></div><Link className="sv-text-link" to={menu}>Khám phá thực đơn</Link></div><div className="sv-dish-grid">{websiteContent.dishes.map(dish => <Link to={menu} className="sv-dish" key={dish.name}><div><img src={dish.image} alt={dish.alt} loading="lazy" decoding="async"/></div><span className="sv-eyebrow">{dish.category}</span><h3>{dish.name}</h3><p>{dish.description}</p></Link>)}</div></section>
       <section className="sv-gathering" id="su-kien"><img src="/images/beef-steak-wine.webp" alt="Một bữa tối quây quần bên món ăn và ly rượu" loading="lazy" decoding="async"/><div className="sv-gathering-shade"/><div><span className="sv-eyebrow">NHỮNG CUỘC HẸN ĐÁNG NHỚ</span><h2>Cùng nhau,<br/><em>thêm một chút.</em></h2><p>Một lời chúc, một cuộc hội ngộ, hay chỉ là tối nay.<br/>Luôn có một lý do để ngồi lại bên nhau.</p><Link to={booking} className="sv-button sv-button--light">Lên lịch một cuộc hẹn</Link></div></section>
       <PhotoGallery/>
-      <section className="sv-branches sv-container" id="chi-nhanh"><div className="sv-section-heading"><div><span className="sv-eyebrow">HẸN GẶP BẠN TẠI</span><h2>Một Hà Nội.<br/><em>Bốn điểm hẹn.</em></h2></div><p>Tìm một góc Savoris gần bạn.<br/>Mỗi cuộc gặp, một câu chuyện riêng.</p></div><div className="sv-branch-list">{websiteBranches.map(item => <Link className="sv-branch-row" to={`/chi-nhanh/${item.slug}`} key={item.code}><span>{item.city}</span><h3>{item.name}</h3><span className="sv-branch-code">{item.code}</span><span className="sv-branch-discover">Khám phá chi nhánh</span></Link>)}</div></section>
+      <section className="sv-branches sv-container" id="chi-nhanh"><div className="sv-section-heading"><div><span className="sv-eyebrow">HẸN GẶP BẠN TẠI</span><h2>{hanoiFour ? <>Một Hà Nội.<br/><em>Bốn điểm hẹn.</em></> : <>Hệ thống Savoris.<br/><em>{liveBranches.length} điểm hẹn.</em></>}</h2></div><p>Tìm một góc Savoris gần bạn.<br/>Mỗi cuộc gặp, một câu chuyện riêng.</p></div><div className="sv-branch-list">{liveBranches.map(item => <Link className="sv-branch-row" to={`/chi-nhanh/${item.slug}`} key={item.code}><span>{item.city}</span><h3>{item.name}</h3><span className="sv-branch-code">{item.code}</span><span className="sv-branch-discover">Khám phá chi nhánh</span></Link>)}</div></section>
       <section className="sv-contact sv-container" id="lien-he"><span className="sv-eyebrow">BÀN ĐÃ SẴN SÀNG CHO CÂU CHUYỆN CỦA BẠN</span><h2>Hẹn bạn ở <em>Savoris.</em></h2><p>Chọn chi nhánh và thời gian phù hợp.<br/>Phần còn lại, hãy để bữa ăn dẫn lối.</p><div><Link className="sv-button sv-button--filled" to={booking}>Đặt bàn</Link><Link className="sv-text-link" to="/ho-tro">Liên hệ với chúng tôi</Link></div></section>
-    </main><WebsiteFooter/><SiteAssistant/>
+    </main><WebsiteFooter/><SiteAssistant branches={liveBranches} currentBranch={branch}/>
   </div>
 }
 

@@ -1,10 +1,11 @@
 package com.savoris.dto.request;
 
+import com.savoris.constant.VietnamesePhone;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -18,15 +19,18 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class UpdateBranchRequest {
     @NotBlank(message = "Branch name is required")
+    @Size(max = 150, message = "Branch name must be at most 150 characters")
     private String name;
 
     @NotBlank(message = "Address is required")
+    @Size(max = 500)
     private String address;
 
     @NotBlank(message = "City is required")
+    @Size(max = 100)
     private String city;
 
-    @Pattern(regexp = "^[0-9\\-+\\s()]+$", message = "Phone number is invalid")
+    @VietnamesePhone
     private String phone;
 
     @DecimalMin(value = "-90", message = "Latitude must be between -90 and 90")

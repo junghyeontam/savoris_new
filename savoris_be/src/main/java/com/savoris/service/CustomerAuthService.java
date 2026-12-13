@@ -46,7 +46,11 @@ public interface CustomerAuthService {
 
     AuthResult register(String phone, String fullName, String email, String password);
 
-    AuthResult login(String phone, String password);
+    default AuthResult login(String phone, String password) {
+        return login(phone, password, "unknown");
+    }
+
+    AuthResult login(String phone, String password, String clientAddress);
 
     CustomerResponse me(Integer customerId);
 

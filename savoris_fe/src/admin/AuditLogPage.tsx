@@ -6,6 +6,12 @@ import { ErrorNotice } from '../components/Feedback'
 import { ROLE_NAME } from '../lib/access'
 import { PageHeading, dayTime } from './shared'
 
+const LEGACY_ROLE_LABEL: Record<string, string> = {
+  HOST: 'Lễ tân (cũ)',
+  BAR: 'Bar (cũ)',
+  ACCOUNTANT: 'Kế toán (cũ)',
+}
+
 interface AuditLogItem {
   id: number
   staffId?: number
@@ -95,7 +101,7 @@ export function AuditLogPage() {
                 <td>{dayTime(r.createdAt)}</td>
                 <td>
                   <strong>{r.staffName || (r.staffId ? `NV #${r.staffId}` : 'Hệ thống')}</strong>
-                  <small>{r.actorRole ? (ROLE_NAME[r.actorRole] ?? r.actorRole) : '—'}{r.byOwner ? ' · Chủ chuỗi' : ''}</small>
+                  <small>{r.actorRole ? (ROLE_NAME[r.actorRole] ?? LEGACY_ROLE_LABEL[r.actorRole] ?? r.actorRole) : '—'}{r.byOwner ? ' · Chủ chuỗi' : ''}</small>
                 </td>
                 <td>{branchName(r.branchId)}</td>
                 <td><span className="ap-status active">{r.action}</span></td>

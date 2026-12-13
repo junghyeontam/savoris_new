@@ -56,11 +56,14 @@ export function Stock() {
   const transfers = useData(() => get<StockTransferResponse[]>(`/stock-transfers?branchId=${branchId}`), [branchId])
   const suppliers = useData(() => get<SupplierResponse[]>('/suppliers'), [])
   const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
 
   const ing = (id?: number) => ingredients.data?.find((i) => i.id === id)
   const lowIds = new Set(low.data?.map((l) => l.ingredientId))
 
   async function run(fn: () => Promise<unknown>, ok: string) {
+    if (busy) return
+    setBusy(true)
     setError(null)
     try {
       await fn()
@@ -68,6 +71,8 @@ export function Stock() {
       await Promise.all([stock.reload(), low.reload(), batches.reload(), orders.reload(), transfers.reload()])
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Có lỗi xảy ra')
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -125,10 +130,14 @@ export function Stock() {
                           {canManage && (
                             <input className="input num" type="number" step="0.1" min={0} placeholder="Số thực tế" style={{ width: 112 }}
                               aria-label={`Số kiểm kho ${i?.name}`}
+                              disabled={busy}
                               onKeyDown={(e) => {
                                 if (e.key !== 'Enter') return
-                                const value = Number((e.target as HTMLInputElement).value)
-                                run(() => put(`/inventory/branch/${branchId}/ingredient/${s.ingredientId}`, { quantity: value, notes: 'Kiểm kho' }), `Đã cập nhật ${i?.name}`)
+                                const raw = (e.target as HTMLInputElement).value.trim()
+                                if (!raw) return
+                                const value = Number(raw)
+                                if (!Number.isFinite(value) || value < 0) return
+                                void run(() => put(`/inventory/branch/${branchId}/ingredient/${s.ingredientId}`, { quantity: value, notes: 'Kiểm kho' }), `Đã cập nhật ${i?.name}`)
                               }} />
                           )}
                           {canManage && (s.quantity ?? 0) > 0 && (
@@ -210,10 +219,10 @@ export function Stock() {
                     <td className="cell-muted">{dateTime(o.createdAt)}</td>
                     <td className="actions">
                       <div className="row">
-                        {o.status === 'DRAFT' && canManage && <button className="btn btn-sm btn-primary" onClick={() => run(() => put(`/purchase-orders/${o.id}/order`), `Đã đặt hàng ${o.code}`)}><Icon icon={Send} /> Duyệt & đặt</button>}
-                        {(o.status === 'ORDERED' || o.status === 'PARTIALLY_RECEIVED') && canManage && <button className="btn btn-sm btn-primary" onClick={() => run(() => put(`/purchase-orders/${o.id}/receive`), `Đã nhận đủ hàng ${o.code}`)}><Icon icon={PackageCheck} /> Nhận đủ</button>}
+                        {o.status === 'DRAFT' && canManage && <button disabled={busy} className="btn btn-sm btn-primary" onClick={() => void run(() => put(`/purchase-orders/${o.id}/order`), `Đã đặt hàng ${o.code}`)}><Icon icon={Send} /> Duyệt & đặt</button>}
+                        {(o.status === 'ORDERED' || o.status === 'PARTIALLY_RECEIVED') && canManage && <button disabled={busy} className="btn btn-sm btn-primary" onClick={() => void run(() => put(`/purchase-orders/${o.id}/receive`), `Đã nhận đủ hàng ${o.code}`)}><Icon icon={PackageCheck} /> Nhận đủ</button>}
                         {(o.status === 'RECEIVED' || o.status === 'PARTIALLY_RECEIVED') && canManage && payable > 0 && (
-                          <button className="btn btn-sm" onClick={() => void paySupplier(o)}><Icon icon={CreditCard} /> Trả NCC</button>
+                          <button disabled={busy} className="btn btn-sm" onClick={() => void paySupplier(o)}><Icon icon={CreditCard} /> Trả NCC</button>
                         )}
                         {(o.status === 'DRAFT' || o.status === 'ORDERED') && canManage && (
                           <RowMenu label={`Thao tác khác cho ${o.code}`} items={[{
@@ -263,13 +272,13 @@ export function Stock() {
                       <td className="actions">
                         <div className="row">
                           {t.status === 'REQUESTED' && t.fromBranchId === branchId && canManage && (
-                            <button className="btn btn-sm btn-primary" onClick={() => run(() => put(`/stock-transfers/${t.id}/approve`), `Đã duyệt ${t.code}`)}>Duyệt</button>
+                            <button disabled={busy} className="btn btn-sm btn-primary" onClick={() => void run(() => put(`/stock-transfers/${t.id}/approve`), `Đã duyệt ${t.code}`)}>Duyệt</button>
                           )}
                           {t.status === 'APPROVED' && t.fromBranchId === branchId && canManage && (
-                            <button className="btn btn-sm btn-primary" onClick={() => run(() => put(`/stock-transfers/${t.id}/dispatch`), `Đã xuất kho ${t.code}`)}>Xuất hàng</button>
+                            <button disabled={busy} className="btn btn-sm btn-primary" onClick={() => void run(() => put(`/stock-transfers/${t.id}/dispatch`), `Đã xuất kho ${t.code}`)}>Xuất hàng</button>
                           )}
                           {t.status === 'IN_TRANSIT' && t.toBranchId === branchId && canManage && (
-                            <button className="btn btn-sm btn-primary" onClick={() => run(() => put(`/stock-transfers/${t.id}/receive`), `Đã nhận hàng ${t.code}`)}>Xác nhận nhận</button>
+                            <button disabled={busy} className="btn btn-sm btn-primary" onClick={() => void run(() => put(`/stock-transfers/${t.id}/receive`), `Đã nhận hàng ${t.code}`)}>Xác nhận nhận</button>
                           )}
                         </div>
                       </td>
@@ -293,17 +302,23 @@ function NewStockTransfer({ branchId, branches, ingredients, onCreate }: {
   const [fromBranchId, setFromBranchId] = useState(String(others[0]?.id ?? ''))
   const [ingredientId, setIngredientId] = useState('')
   const [qty, setQty] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (!fromBranchId || !ingredientId || Number(qty) <= 0) return
-    await onCreate({
-      fromBranchId: Number(fromBranchId),
-      toBranchId: branchId,
-      items: [{ ingredientId: Number(ingredientId), quantity: Number(qty) }],
-    })
-    setIngredientId('')
-    setQty('')
+    if (submitting || !fromBranchId || !ingredientId || Number(qty) <= 0) return
+    setSubmitting(true)
+    try {
+      await onCreate({
+        fromBranchId: Number(fromBranchId),
+        toBranchId: branchId,
+        items: [{ ingredientId: Number(ingredientId), quantity: Number(qty) }],
+      })
+      setIngredientId('')
+      setQty('')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -322,7 +337,7 @@ function NewStockTransfer({ branchId, branches, ingredients, onCreate }: {
       <label className="field">Số lượng
         <input className="input num" required type="number" min={0.001} step="0.1" value={qty} onChange={(e) => setQty(e.target.value)} />
       </label>
-      <button className="btn btn-primary">Yêu cầu chuyển về đây</button>
+      <button className="btn btn-primary" disabled={submitting}>{submitting ? 'Đang gửi…' : 'Yêu cầu chuyển về đây'}</button>
     </form>
   )
 }
@@ -333,15 +348,22 @@ function NewPurchaseOrder({ branchId, ingredients, suppliers, lowIds, onCreate }
 }) {
   const [supplierId, setSupplierId] = useState('')
   const [lines, setLines] = useState<{ ingredientId: string; quantity: string; unitPrice: string }[]>([{ ingredientId: '', quantity: '', unitPrice: '' }])
+  const [submitting, setSubmitting] = useState(false)
   const total = lines.reduce((s, l) => s + Number(l.quantity || 0) * Number(l.unitPrice || 0), 0)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    await onCreate({
-      branchId, supplierId: Number(supplierId),
-      items: lines.filter((l) => l.ingredientId).map((l) => ({ ingredientId: Number(l.ingredientId), quantity: Number(l.quantity), unitPrice: Number(l.unitPrice) })),
-    })
-    setLines([{ ingredientId: '', quantity: '', unitPrice: '' }])
+    if (submitting) return
+    setSubmitting(true)
+    try {
+      await onCreate({
+        branchId, supplierId: Number(supplierId),
+        items: lines.filter((l) => l.ingredientId).map((l) => ({ ingredientId: Number(l.ingredientId), quantity: Number(l.quantity), unitPrice: Number(l.unitPrice) })),
+      })
+      setLines([{ ingredientId: '', quantity: '', unitPrice: '' }])
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -370,7 +392,7 @@ function NewPurchaseOrder({ branchId, ingredients, suppliers, lowIds, onCreate }
         <button type="button" className="btn btn-sm" onClick={() => setLines([...lines, { ingredientId: '', quantity: '', unitPrice: '' }])}><Plus size={14} aria-hidden="true" /> Thêm dòng</button>
         <span className="po-total">Thành tiền <strong className="num">{money(total)}</strong></span>
       </div>
-      <button className="btn btn-primary btn-lg">Lập phiếu (chờ duyệt)</button>
+      <button className="btn btn-primary btn-lg" disabled={submitting}>{submitting ? 'Đang lập phiếu…' : 'Lập phiếu (chờ duyệt)'}</button>
     </form>
   )
 }

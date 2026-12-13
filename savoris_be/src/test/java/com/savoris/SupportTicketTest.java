@@ -28,8 +28,8 @@ class SupportTicketTest extends IntegrationTestSupport {
     void theGuestFollowsTheirOwnConversationWithTheBranchThatHandlesIt() throws Exception {
         BranchEntity a = createBranch(10);
         BranchEntity b = createBranch(10);
-        StaffEntity hostA = createStaff(StaffRole.HOST, a);
-        StaffEntity hostB = createStaff(StaffRole.HOST, b);
+        StaffEntity hostA = createStaff(StaffRole.CASHIER, a);
+        StaffEntity hostB = createStaff(StaffRole.CASHIER, b);
 
         String created = open(a.getId(), phone()).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         String code = JsonPath.read(created, "$.referenceCode");
@@ -83,7 +83,7 @@ class SupportTicketTest extends IntegrationTestSupport {
         BranchEntity a = createBranch(10);
         BranchEntity b = createBranch(10);
         StaffEntity cashierA = createStaff(StaffRole.CASHIER, a);
-        StaffEntity hostB = createStaff(StaffRole.HOST, b);
+        StaffEntity hostB = createStaff(StaffRole.CASHIER, b);
 
         String created = open(null, phone()).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         String code = JsonPath.read(created, "$.referenceCode");

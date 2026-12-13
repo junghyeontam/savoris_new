@@ -5,5 +5,5 @@ package com.savoris.constant;
  * (see security.RolePermissions), so one person can later hold several roles.
  */
 public enum StaffRole {
-    OWNER, BRANCH_MANAGER, HOST, WAITER, CASHIER, KITCHEN, BAR, ACCOUNTANT
+    OWNER, BRANCH_MANAGER, CASHIER, WAITER, KITCHEN
 }

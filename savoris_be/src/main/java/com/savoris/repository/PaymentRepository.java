@@ -17,6 +17,7 @@ public interface PaymentRepository extends JpaRepository<PaymentEntity, Integer>
     List<PaymentEntity> findByOrderIdIn(java.util.Collection<Integer> orderIds);
     List<PaymentEntity> findByStatus(PaymentStatus status);
     boolean existsByOrderIdAndStatus(Integer orderId, PaymentStatus status);
+    boolean existsByReferenceCode(String referenceCode);
 
     @Query("select p.orderId from PaymentEntity p where p.orderId in :orderIds and p.status = com.savoris.constant.PaymentStatus.PAID")
     List<Integer> findPaidOrderIds(@Param("orderIds") java.util.Collection<Integer> orderIds);

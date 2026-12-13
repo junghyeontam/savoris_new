@@ -2,7 +2,7 @@
   --si-bg: #F8FAFC;
   --si-panel: #FFFFFF;
   --si-line: #E2E8F0;
-  --si-accent: #2563EB;
+  --si-accent: #0F172A;
   --si-muted: #64748B;
   padding: 26px 32px 32px;
   background: var(--si-bg);
@@ -110,8 +110,8 @@
 }
 
 .support-inbox__filters > button.is-active {
-  background: #EFF6FF;
-  border-color: #BFDBFE;
+  background: #F1F5F9;
+  border-color: #CBD5E1;
   color: var(--si-accent);
   font-weight: 600;
 }
@@ -131,8 +131,8 @@
 }
 
 .support-inbox__filters > button.is-active span {
-  background: #DBEAFE;
-  color: #1D4ED8;
+  background: #E2E8F0;
+  color: #1E293B;
 }
 
 .support-inbox__search {
@@ -167,7 +167,7 @@
   outline: none;
   background: #FFFFFF;
   border-color: var(--si-accent);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.10);
 }
 
 .support-inbox__search input::placeholder {
@@ -218,7 +218,7 @@
   height: 20px;
   padding: 0 7px;
   border-radius: 999px;
-  background: #EFF6FF;
+  background: #F1F5F9;
   color: var(--si-accent);
   font-size: 11px;
 }
@@ -250,7 +250,7 @@
 }
 
 .support-inbox__ticket.is-selected {
-  background: #EFF6FF;
+  background: #F1F5F9;
   box-shadow: inset 3px 0 0 var(--si-accent);
 }
 
@@ -313,9 +313,9 @@
 }
 
 .support-inbox__status--open {
-  background: #EFF6FF;
-  color: #1D4ED8;
-  border: 1px solid #BFDBFE;
+  background: #F1F5F9;
+  color: #1E293B;
+  border: 1px solid #CBD5E1;
 }
 
 .support-inbox__status--in_progress {
@@ -401,9 +401,9 @@
 
 .support-inbox__message--staff {
   align-self: flex-end;
-  border-color: #2563EB;
+  border-color: #0F172A;
   border-radius: 14px 14px 4px 14px;
-  background: #2563EB;
+  background: #0F172A;
   color: #FFFFFF;
 }
 
@@ -438,11 +438,11 @@
 }
 
 .support-inbox__message--staff small {
-  color: #DBEAFE;
+  color: #CBD5E1;
 }
 
 .support-inbox__message--staff small time {
-  color: #BFDBFE;
+  color: #94A3B8;
 }
 
 .support-inbox__message--staff p {
@@ -470,7 +470,7 @@
 
 .support-inbox__composer:focus-within {
   border-color: var(--si-accent);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.10);
 }
 
 .support-inbox__composer textarea {
@@ -512,7 +512,7 @@
 }
 
 .support-inbox__composer button:hover:not(:disabled) {
-  background: #1D4ED8;
+  background: #1E293B;
 }
 
 .support-inbox__composer button:disabled {
@@ -573,8 +573,8 @@
   height: 40px;
   place-items: center;
   border-radius: 50%;
-  background: #DBEAFE;
-  color: #1D4ED8;
+  background: #E2E8F0;
+  color: #1E293B;
   font: 700 15px var(--font-ui, sans-serif);
 }
 
@@ -702,8 +702,8 @@
 }
 
 .support-inbox__primary:hover {
-  background: #1D4ED8;
-  border-color: #1D4ED8;
+  background: #1E293B;
+  border-color: #1E293B;
 }
 
 .support-inbox__secondary {
@@ -759,7 +759,7 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: #EFF6FF;
+  background: #F1F5F9;
   color: var(--si-accent);
 }
 

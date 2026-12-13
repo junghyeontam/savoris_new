@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 public interface KitchenService {
-    /** Tickets of one station; kitchen and bar accounts always get their own station, others may pick (null = both) */
+    /** Tickets of one station (KITCHEN or BAR), or null for both stations */
     List<KitchenTicketResponse> getQueue(Integer staffId, Integer branchId, com.savoris.constant.KitchenStation station);
 
     default List<KitchenTicketResponse> getQueue(Integer staffId, Integer branchId) {

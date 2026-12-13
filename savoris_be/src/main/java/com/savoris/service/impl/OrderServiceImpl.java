@@ -21,6 +21,7 @@ import com.savoris.dto.response.OrderResponse;
 import com.savoris.entity.ApprovalRequestEntity;
 import com.savoris.entity.BranchEntity;
 import com.savoris.entity.BranchMenuItemEntity;
+import com.savoris.entity.CustomerEntity;
 import com.savoris.entity.DiningTableEntity;
 import com.savoris.entity.MenuItemEntity;
 import com.savoris.entity.OrderEntity;
@@ -126,6 +127,9 @@ public class OrderServiceImpl implements OrderService {
                 .orElseThrow(() -> new AppException(ErrorCode.INVALID_REQUEST,
                     "Table " + request.getTableId() + " does not belong to this branch"));
             requireOwnTable(staffId, table, branchId);
+            if (table.getStatus() == TableStatus.MAINTENANCE) {
+                throw new AppException(ErrorCode.INVALID_STATE, "Bàn " + table.getName() + " đang bảo trì");
+            }
         }
         if (request.getCustomerId() != null && !customerRepository.existsById(request.getCustomerId())) {
             throw new AppException(ErrorCode.NOT_FOUND, "Customer not found: " + request.getCustomerId());
@@ -233,7 +237,8 @@ public class OrderServiceImpl implements OrderService {
             .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         if (order.getPromotionId() != null
-            && subtotal.compareTo(promotionService.get(order.getPromotionId()).getMinOrderAmount()) < 0) {
+            && (subtotal.signum() <= 0
+                || subtotal.compareTo(promotionService.get(order.getPromotionId()).getMinOrderAmount()) < 0)) {
             promotionService.release(order.getPromotionId());
             order.setPromotionId(null);
         }
@@ -367,7 +372,7 @@ public class OrderServiceImpl implements OrderService {
         order.setPickupAt(pickupAt);
         order.setIdempotencyKey(cleanKey);
         order.setGuestName(request.guestName().trim());
-        String phone = request.guestPhone().trim();
+        String phone = com.savoris.constant.PhoneNumbers.normalizeRequired(request.guestPhone());
         order.setGuestPhone(phone);
         Integer linkedCustomerId = authenticatedCustomerId != null
             ? authenticatedCustomerId
@@ -376,7 +381,6 @@ public class OrderServiceImpl implements OrderService {
         order.setPayMethod(request.payMethod());
         order.setPublicToken(UUID.randomUUID().toString().replace("-", ""));
         order.setNote(request.notes() != null && !request.notes().isBlank() ? request.notes().trim() : null);
-        order.setDeliveryFee(BigDecimal.ZERO);
 
         if (request.promotionCode() != null && !request.promotionCode().isBlank()) {
             PromotionEntity promotion = promotionService.redeem(request.promotionCode().trim(), branch.getId(), subtotal);
@@ -653,12 +657,15 @@ public class OrderServiceImpl implements OrderService {
                 || branchAccessGuard.hasAtBranch(staffId, scope, Permission.TAKEAWAY_MANAGE)
             : branchAccessGuard.hasGlobal(staffId, Permission.ORDER_VIEW);
 
-        // Roles without full ORDER_VIEW (HOST, ACCOUNTANT, WAITER) are limited to TAKEAWAY in unified order management
+        // Roles without full ORDER_VIEW (such as WAITER) are limited to TAKEAWAY in unified order management
         OrderType effectiveType = canSeeAllOrders ? orderType : OrderType.TAKEAWAY;
         LocalDate startDate = from != null ? from : LocalDate.now().minusDays(6);
         LocalDate endDate = to != null ? to : LocalDate.now();
+        if (startDate.isAfter(endDate)) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Ngày bắt đầu không được lớn hơn ngày kết thúc");
+        }
         List<OrderEntity> raw = orderRepository.findManagedOrders(
-            scope, effectiveType, status, startDate.atStartOfDay(), endDate.plusDays(1).atStartOfDay());
+            scope, canSeeAllOrders ? null : OrderType.TAKEAWAY, null, startDate.atStartOfDay(), endDate.plusDays(1).atStartOfDay());
 
         // Waiter (ORDER_VIEW_OWN without TAKEAWAY_MANAGE or ORDER_VIEW) sees branch takeaways (including pending for confirm/pack/handover)
         if (!canSeeAllOrders && scope != null && !branchAccessGuard.hasAtBranch(staffId, scope, Permission.TAKEAWAY_MANAGE)) {
@@ -672,7 +679,7 @@ public class OrderServiceImpl implements OrderService {
             enriched.forEach(r -> r.setGuestPhone(maskPhone(r.getGuestPhone())));
         }
 
-        // Compute KPI summary over the date/scope window (before optional search/stage/paid filter)
+        // Compute KPI summary over the date/scope window (before optional type/status/search/stage/paid filter)
         List<OrderResponse> takeawayPool = enriched.stream().filter(o -> o.getOrderType() == OrderType.TAKEAWAY).toList();
         long twPending = takeawayPool.stream().filter(o -> o.getStatus() == OrderStatus.AWAITING_PAYMENT || o.getTakeawayStage() == TakeawayStage.PENDING).count();
         long twInProgress = takeawayPool.stream().filter(o -> o.getStatus() == OrderStatus.OPEN
@@ -688,8 +695,10 @@ public class OrderServiceImpl implements OrderService {
 
         String q = search != null && !search.isBlank() ? search.trim().toLowerCase() : null;
         List<OrderResponse> filtered = enriched.stream()
+            .filter(o -> effectiveType == null || o.getOrderType() == effectiveType)
+            .filter(o -> status == null || o.getStatus() == status)
             .filter(o -> takeawayStage == null || o.getTakeawayStage() == takeawayStage)
-            .filter(o -> paid == null || o.isPaid() == paid)
+            .filter(o -> paid == null || (Boolean.TRUE.equals(paid) ? o.isPaid() : "UNPAID".equals(o.getPaymentStatus())))
             .filter(o -> q == null
                 || (o.getCode() != null && o.getCode().toLowerCase().contains(q))
                 || (o.getGuestName() != null && o.getGuestName().toLowerCase().contains(q))
@@ -754,6 +763,9 @@ public class OrderServiceImpl implements OrderService {
         }
         OrderEntity order = findOpenOrder(staffId, orderId, Permission.VOID_REQUEST);
         requireOwnOrder(staffId, order);
+        if (paymentRepository.existsByOrderIdAndStatus(orderId, PaymentStatus.PAID)) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Đơn hàng đã thanh toán, vui lòng sử dụng chức năng hoàn tiền");
+        }
         OrderItemEntity item = findItem(order, itemId);
 
         OrderItemStatus from = item.getStatus();
@@ -798,6 +810,9 @@ public class OrderServiceImpl implements OrderService {
     public void decideVoid(Integer deciderId, ApprovalRequestEntity request, boolean approved) {
         OrderEntity order = orderRepository.findByIdForUpdate(request.getOrderId())
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Order not found: " + request.getOrderId()));
+        if (approved && paymentRepository.existsByOrderIdAndStatus(order.getId(), PaymentStatus.PAID)) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Đơn hàng đã thanh toán, vui lòng sử dụng chức năng hoàn tiền");
+        }
         OrderItemEntity item = findItem(order, request.getOrderItemId());
         if (item.getStatus() != OrderItemStatus.VOID_REQUESTED) {
             throw new AppException(ErrorCode.INVALID_STATE, item.getItemName() + " is not waiting for a void decision");
@@ -918,14 +933,26 @@ public class OrderServiceImpl implements OrderService {
         BigDecimal subtotal = orderItemRepository.findByOrderId(orderId).stream()
             .filter(i -> i.getStatus() != OrderItemStatus.CANCELLED)
             .map(OrderItemEntity::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        PromotionEntity promotion = promotionService.redeem(code.trim(), order.getBranchId(), subtotal);
+        if (subtotal.signum() <= 0) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Đơn hàng chưa có món hợp lệ để áp dụng mã khuyến mãi");
+        }
+        String cleanCode = code.trim();
+        if (order.getPromotionId() != null) {
+            PromotionEntity existing = promotionService.get(order.getPromotionId());
+            if (existing.getCode().equalsIgnoreCase(cleanCode)) {
+                promotionService.validateStillApplicable(existing, order.getBranchId(), subtotal);
+                recalculate(order);
+                return toResponse(order, orderItemRepository.findByOrderId(orderId));
+            }
+        }
+        PromotionEntity promotion = promotionService.redeem(cleanCode, order.getBranchId(), subtotal);
         if (order.getPromotionId() != null) {
             promotionService.release(order.getPromotionId());
         }
         order.setPromotionId(promotion.getId());
         recalculate(order);
         auditLogger.log(staffId, order.getBranchId(), "DISCOUNT_CODE", "ORDER", orderId, null,
-            auditLogger.json(Map.of("code", code.trim(), "discount", order.getDiscountAmount())));
+            auditLogger.json(Map.of("code", cleanCode, "discount", order.getDiscountAmount())));
         return toResponse(order, orderItemRepository.findByOrderId(orderId));
     }
 
@@ -970,17 +997,28 @@ public class OrderServiceImpl implements OrderService {
         if (Objects.equals(orderId, targetOrderId)) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Cannot merge an order into itself");
         }
-        OrderEntity source = findOpenOrderAny(staffId, orderId, Permission.FLOOR_MANAGE, Permission.ORDER_TAKE);
-        OrderEntity target = findOpenOrderAny(staffId, targetOrderId, Permission.FLOOR_MANAGE, Permission.ORDER_TAKE);
+        OrderEntity first = findOpenOrderAny(staffId, Math.min(orderId, targetOrderId), Permission.FLOOR_MANAGE, Permission.ORDER_TAKE);
+        OrderEntity second = findOpenOrderAny(staffId, Math.max(orderId, targetOrderId), Permission.FLOOR_MANAGE, Permission.ORDER_TAKE);
+        OrderEntity source = orderId < targetOrderId ? first : second;
+        OrderEntity target = orderId < targetOrderId ? second : first;
         requireOwnOrder(staffId, source);
         requireOwnOrder(staffId, target);
         if (!Objects.equals(source.getBranchId(), target.getBranchId())) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Orders belong to different branches");
         }
+        if (source.getType() != OrderType.DINE_IN || target.getType() != OrderType.DINE_IN) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Chỉ hỗ trợ gộp hai đơn ăn tại bàn (DINE_IN)");
+        }
         if (paymentRepository.findByOrderId(orderId).isPresent() || paymentRepository.findByOrderId(targetOrderId).isPresent()) {
             throw new AppException(ErrorCode.ALREADY_PAID, "A paid order cannot be merged");
         }
+        if (!approvalRequestRepository.findByOrderIdInAndStatus(List.of(orderId), ApprovalStatus.PENDING).isEmpty()) {
+            throw new AppException(ErrorCode.APPROVAL_REQUIRED, "Đơn nguồn đang có yêu cầu chờ quản lý duyệt");
+        }
         List<OrderItemEntity> moving = orderItemRepository.findByOrderId(orderId);
+        if (moving.stream().anyMatch(i -> i.getStatus() == OrderItemStatus.VOID_REQUESTED)) {
+            throw new AppException(ErrorCode.APPROVAL_REQUIRED, "Đơn nguồn đang có món chờ duyệt hủy");
+        }
         moving.forEach(item -> item.setOrderId(targetOrderId));
         orderItemRepository.saveAll(moving);
 
@@ -1201,13 +1239,13 @@ public class OrderServiceImpl implements OrderService {
         throw new AppException(ErrorCode.INVALID_STATE, "Chi nhánh hiện đóng cửa trong 7 ngày tới, không thể tiếp nhận đơn mang về");
     }
 
-    // Ready-made dishes of an order nobody paid for go back on the shelf
+    // Ready-made dishes of an unpaid/open cancelled order go back on the shelf
     private void restockIfUnpaid(OrderEntity order) {
-        if (order.getStatus() != OrderStatus.AWAITING_PAYMENT) {
+        if (order.getStatus() != OrderStatus.AWAITING_PAYMENT && order.getStatus() != OrderStatus.OPEN) {
             return;
         }
         orderItemRepository.findByOrderId(order.getId()).stream()
-            .filter(i -> !i.getNeedsKitchen() && i.getStatus() != OrderItemStatus.CANCELLED)
+            .filter(i -> !Boolean.TRUE.equals(i.getNeedsKitchen()) && i.getStatus() != OrderItemStatus.CANCELLED)
             .forEach(i -> inventoryService.restockForDish(order.getBranchId(), i, null));
     }
 
@@ -1502,6 +1540,10 @@ public class OrderServiceImpl implements OrderService {
         Map<Integer, BranchEntity> branchesById = orders.isEmpty() ? Map.of()
             : branchRepository.findAllById(orders.stream().map(OrderEntity::getBranchId).distinct().toList()).stream()
                 .collect(Collectors.toMap(BranchEntity::getId, Function.identity()));
+        List<Integer> customerIds = orders.stream().map(OrderEntity::getCustomerId).filter(Objects::nonNull).distinct().toList();
+        Map<Integer, CustomerEntity> customersById = customerIds.isEmpty() ? Map.of()
+            : customerRepository.findAllById(customerIds).stream()
+                .collect(Collectors.toMap(CustomerEntity::getId, Function.identity()));
         List<Integer> staffIds = orders.stream()
             .flatMap(o -> java.util.stream.Stream.of(o.getOpenedBy(), o.getConfirmedBy(), o.getPackedBy(), o.getClosedBy()))
             .filter(Objects::nonNull).distinct().toList();
@@ -1512,7 +1554,9 @@ public class OrderServiceImpl implements OrderService {
             .map(order -> withMeta(OrderResponse.from(order,
                 itemsByOrder.getOrDefault(order.getId(), List.of()).stream().map(OrderItemResponse::from).toList(),
                 loyaltyService.pointValue()), pending.get(order.getId()), paymentStatusByOrder.get(order.getId()),
-                branchesById.get(order.getBranchId()), staffNames, order))
+                branchesById.get(order.getBranchId()),
+                order.getCustomerId() != null ? customersById.get(order.getCustomerId()) : null,
+                staffNames, order))
             .toList();
     }
 
@@ -1526,6 +1570,8 @@ public class OrderServiceImpl implements OrderService {
         PaymentStatus payStatus = paymentRepository.findByOrderId(order.getId())
             .map(com.savoris.entity.PaymentEntity::getStatus).orElse(null);
         BranchEntity branch = branchRepository.findById(order.getBranchId()).orElse(null);
+        CustomerEntity customer = order.getCustomerId() != null
+            ? customerRepository.findById(order.getCustomerId()).orElse(null) : null;
         List<Integer> staffIds = java.util.stream.Stream.of(order.getOpenedBy(), order.getConfirmedBy(), order.getPackedBy(), order.getClosedBy())
             .filter(Objects::nonNull).distinct().toList();
         Map<Integer, String> staffNames = staffIds.isEmpty() ? Map.of()
@@ -1533,12 +1579,21 @@ public class OrderServiceImpl implements OrderService {
                 .collect(Collectors.toMap(StaffEntity::getId, StaffEntity::getFullName, (a, b) -> a));
         return withMeta(OrderResponse.from(order,
             items.stream().map(OrderItemResponse::from).toList(),
-            loyaltyService.pointValue()), pending, payStatus, branch, staffNames, order);
+            loyaltyService.pointValue()), pending, payStatus, branch, customer, staffNames, order);
     }
 
     private static OrderResponse withMeta(OrderResponse response, List<String> pending, PaymentStatus payStatus,
-                                          BranchEntity branch, Map<Integer, String> staffNames, OrderEntity order) {
+                                          BranchEntity branch, CustomerEntity customer,
+                                          Map<Integer, String> staffNames, OrderEntity order) {
         response.setPendingApprovals(pending != null ? pending : List.of());
+        if (customer != null) {
+            if ((response.getGuestName() == null || response.getGuestName().isBlank()) && customer.getFullName() != null) {
+                response.setGuestName(customer.getFullName());
+            }
+            if ((response.getGuestPhone() == null || response.getGuestPhone().isBlank()) && customer.getPhone() != null) {
+                response.setGuestPhone(customer.getPhone());
+            }
+        }
         boolean paid = payStatus == PaymentStatus.PAID;
         boolean refunded = payStatus == PaymentStatus.REFUNDED;
         response.setPaid(paid);

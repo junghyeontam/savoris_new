@@ -1,7 +1,7 @@
 import { AlertTriangle, Check, Flame, UtensilsCrossed } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, get, put, subscribeEvents } from '../api/client'
-import type { BranchLoadResponse, KitchenTicketResponse, OrderResponse, TableResponse } from '../api/types'
+import type { BranchLoadResponse, KitchenTicketResponse, TableResponse } from '../api/types'
 import { useAuth } from '../auth'
 import { useToast } from '../components/Toast'
 import { time } from '../lib/format'
@@ -11,9 +11,9 @@ interface TicketGroup { orderId: number; orderCode: string; orderType?: KitchenT
 interface DishTotal { key: string; name: string; quantity: number; notes: string[] }
 
 export function Kitchen() {
-  const { branchId, role, branches } = useAuth()
+  const { branchId, role, branches, can: hasPerm } = useAuth()
   const toast = useToast()
-  const canOperate = role === 'CHEF' || role === 'ADMIN' || role === 'MANAGER'
+  const canOperate = (typeof hasPerm === 'function' && hasPerm('KITCHEN_WORK')) || role === 'CHEF' || role === 'ADMIN' || role === 'MANAGER'
   const queue = useData(() => get<KitchenTicketResponse[]>(`/kitchen/branches/${branchId}/queue`), [branchId], 15000)
   const voids = useData(() => get<KitchenTicketResponse[]>(`/kitchen/branches/${branchId}/void-queue`), [branchId], 15000)
   const load = useData(() => get<BranchLoadResponse>(`/kitchen/branches/${branchId}/load`), [branchId], 15000)
@@ -89,17 +89,6 @@ export function Kitchen() {
     catch (error) { toast(error instanceof ApiError ? error.message : 'Không cập nhật được món. Hàng đợi đang được đồng bộ lại.', true); refresh() }
     finally { busyRef.current.delete(item.itemId); setBusyId(null) }
   }
-  async function resolveVoid(item: KitchenTicketResponse, resolution: 'ACCEPT' | 'REJECT') {
-    if (!item.itemId || !item.orderId || busyRef.current.has(item.itemId)) return
-    busyRef.current.add(item.itemId); setBusyId(item.itemId)
-    try {
-      await put<OrderResponse>(`/orders/${item.orderId}/items/${item.itemId}/void-resolve`, { resolution })
-      channelRef.current?.postMessage({ type: 'VOID_RESOLVED', resolution, itemName: item.itemName, orderId: item.orderId, tableId: item.tableId, orderCode: item.orderCode })
-      refresh()
-    }
-    catch (error) { toast(error instanceof ApiError ? error.message : 'Yêu cầu chưa được xử lý. Hàng đợi đang được đồng bộ lại.', true); refresh() }
-    finally { busyRef.current.delete(item.itemId); setBusyId(null) }
-  }
 
   return <main className={`kds kds-ops${rush ? ' is-rush' : ''}`}>
     <header className="kds-head">
@@ -144,8 +133,7 @@ export function Kitchen() {
           <h3>{item.itemName} <b>×{item.quantity ?? 1}</b></h3>
           {item.note && <p><b>Ghi chú món:</b> {item.note}</p>}
           <p className="kds-void-reason"><b>Lý do:</b> {item.voidReason || 'Không ghi lý do'}</p>
-          <time>Gửi lúc {item.voidRequestedAt ? time(new Date(item.voidRequestedAt)) : '—'} · {item.status === 'VOID_REQUESTED' ? 'Đang chờ bếp' : ''}</time>
-          {canOperate && <div className="kds-void-actions"><button type="button" className="accept" disabled={busyId === item.itemId} onClick={() => void resolveVoid(item, 'ACCEPT')}>CHẤP NHẬN HỦY</button><button type="button" className="reject" disabled={busyId === item.itemId} onClick={() => void resolveVoid(item, 'REJECT')}>TỪ CHỐI HỦY</button></div>}
+          <time>Gửi lúc {item.voidRequestedAt ? time(new Date(item.voidRequestedAt)) : '—'} · Chờ quản lý duyệt hủy</time>
         </article>)}</div> : null}
       </aside>
     </div>

@@ -179,11 +179,11 @@ export function ShiftsAdminPage() {
     <section className="ad-panel">
       <h2>Bảng công chi nhánh</h2>
       <div className="ap-table-wrap"><table className="ap-table ad-num">
-        <thead><tr><th>Nhân viên</th><th>Vai trò</th><th>Ca đã làm</th><th>Ca vắng</th><th>Giờ làm</th><th>Lương/giờ</th><th>Tiền công</th></tr></thead>
+        <thead><tr><th>Nhân viên</th><th className="is-left">Vai trò</th><th>Ca đã làm</th><th>Ca vắng</th><th>Giờ làm</th><th>Lương/giờ</th><th>Tiền công</th></tr></thead>
         <tbody>
           {sheet.map((r) => <tr key={r.staffId}>
             <td><strong>{r.staffName}</strong></td>
-            <td>{ROLE_NAME[r.role ?? ''] ?? r.role}</td>
+            <td className="is-left">{ROLE_NAME[r.role ?? ''] ?? r.role}</td>
             <td>{r.shiftsWorked}</td>
             <td>{r.shiftsMissed}</td>
             <td>{r.hoursWorked}</td>

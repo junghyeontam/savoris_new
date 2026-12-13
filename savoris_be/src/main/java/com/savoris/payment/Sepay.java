@@ -23,7 +23,7 @@ public class Sepay {
 
     // Order codes look like B1-261010-0005. Banks may drop or replace the dashes and glue words to the code
     // (THANHTOANB12610100005CHUYENKHOAN), so only a digit right after the code rules a match out
-    private static final Pattern ORDER_CODE = Pattern.compile("B(\\d+)[^A-Z0-9]*(\\d{6})[^A-Z0-9]*(\\d{4})(?!\\d)");
+    private static final Pattern ORDER_CODE = Pattern.compile("B(\\d{1,9})[^A-Z0-9]*(\\d{6})[^A-Z0-9]*(\\d{4})(?!\\d)");
 
     private final String apiKey;
 
