@@ -1,53 +1,43 @@
-# Savoris — website và giao diện nhân viên
+# SAVORIS — Website khách hàng & Giao diện quản trị/vận hành
 
-## Website công khai không phụ thuộc backend
+Ứng dụng frontend React 19 + TypeScript + Vite 8 của hệ thống SAVORIS, gọi Backend Spring Boot qua `/api/v1` (khi dev, Vite tự proxy sang `http://127.0.0.1:8080`).
 
-Trang chủ, trang giới thiệu chi nhánh, thực đơn giới thiệu và thư viện ảnh được render trực tiếp từ frontend. Không gọi API CMS hoặc API đăng nhập khi mở các trang này.
+> Xem hướng dẫn cài đặt đầy đủ, tài khoản mẫu, biến môi trường và quy trình database tại [README.md ở thư mục gốc](../README.md).
 
-- Nội dung, ảnh, thông tin và đường dẫn chi nhánh: `src/content/website.ts`.
-- Ảnh đóng gói cùng website: `public/images/` (dùng đường dẫn `/images/ten-anh.webp`).
-- Thành phần giao diện và responsive: `src/components/site/RestaurantWebsite.tsx` và `restaurant-website.css`.
-- Khi sửa nội dung hoặc ảnh, build/deploy lại frontend. Các màn hình CMS backend cũ không cập nhật những trang tĩnh này.
+## Chạy nhanh trên máy local
 
-Chỉ cần `npm run dev` để xem website giới thiệu trên máy; backend có thể tắt. Đặt bàn, đơn hàng, thực đơn đang bán và đăng nhập vẫn dùng API để lấy dữ liệu thực. Trang thực đơn giới thiệu không phải bảng giá hoặc tồn kho trực tiếp.
+```powershell
+# Khuyến nghị: từ thư mục gốc chạy cả DB + Backend + Frontend
+cd ..
+powershell -ExecutionPolicy Bypass -File .\start-local.ps1
 
-Trợ lí alibibee trả lời các hướng dẫn phổ biến ngay trên frontend qua `src/components/site/assistant-knowledge.ts`, dùng chung thông tin chi nhánh và món giới thiệu trong `website.ts`. Hỗ trợ tiếng Việt có/không dấu, nhớ chi nhánh trong cuộc trò chuyện và dẫn khách tới đúng trang thao tác. Không xác nhận giá, giờ mở cửa, tình trạng bàn hoặc thực hiện đặt/hủy đơn trong chat.
-
-Câu hỏi ngoài phạm vi hướng dẫn vẫn thử `POST /public/ai/chat` với lịch sử 10 tin nhắn gần nhất; thời gian chờ tối đa 8 giây. Backend main hiện chưa có endpoint này. Nếu API thiếu, trợ lý chuyển về hướng dẫn và ngừng gọi lại endpoint đó trong vòng đời component. Nếu API gặp lỗi khác, khách vẫn dùng được các câu hỏi phổ biến. Nhãn “AI” chỉ xuất hiện với câu trả lời nhận từ API; hướng dẫn có sẵn được ghi rõ là “Hướng dẫn Savoris”. Không lưu cuộc trò chuyện vào trình duyệt và không đặt khóa dịch vụ AI vào frontend. Liên kết chuyển tiếp nhân viên trong chat đã bỏ vì backend main cũng chưa có API support-tickets; không hiển thị lời hứa kết nối nhân viên khi chưa hỗ trợ.
-
-Build bằng `npm run build`; Vercel dùng thư mục đầu ra `dist`. Ảnh WebP và font đều nằm trong bản build. Giữ `VITE_API_BASE_URL` trỏ tới backend triển khai nếu cần các chức năng đặt bàn/đặt món trên Vercel; biến này không ảnh hưởng tới ảnh và nội dung giới thiệu.
-
-React + Vite + TypeScript. Gọi backend Spring Boot qua `/api/v1` (Vite tự chuyển tiếp sang `http://localhost:8080`, nên không vướng CORS khi chạy dev).
-
-## Chạy
-
-```bash
-# 1. Backend (thư mục cạnh repo này), cần PostgreSQL đang chạy
-cd ../savoris_be && ./mvnw spring-boot:run
-
-# 2. Frontend (repo này)
+# Hoặc chạy riêng Frontend dev server (http://localhost:5173)
 npm install
-npm run dev          # http://localhost:5173
+npm run dev
 ```
 
-Tài khoản demo và cách nạp dữ liệu mẫu: xem [README.md ở thư mục gốc](../README.md) (mục "Tài khoản mẫu"; ví dụ `admin` / `Savoris@Dev2026`).
+Tài khoản mẫu và mật khẩu phát triển (`Savoris@Dev2026`): xem [mục Tài khoản mẫu](../README.md#5-tài-khoản-mẫu).
 
-## Màn hình theo vai trò
+## Cổng truy cập & 4 vai trò chính
 
-| Vai trò | Vào thẳng | Làm gì |
+- **Khách hàng:** Trang chủ (`/`), thực đơn chi nhánh (`/thuc-don`), đặt bàn (`/dat-ban`), mang về (`/mang-ve`), hỗ trợ khách hàng (`/ho-tro`), tài khoản hội viên (`/tai-khoan`).
+- **Nhân viên HR:** Cổng nhân viên (`/nhan-vien`) xem lịch sử chấm công & thu nhập dự kiến.
+- **Quản trị & Vận hành (`/nha-hang/dang-nhap` → `/admin/*`):**
+
+| Vai trò | Vào thẳng | Phạm vi & Chức năng chính |
 |---|---|---|
-| Thu ngân, phục vụ | Bán hàng | Sơ đồ bàn, gọi món từ bảng phấn, gọi thêm / huỷ món, mã khuyến mãi, tích điểm theo SĐT, thu tiền mặt và tiền thối |
-| Đầu bếp | Bếp | Hàng đợi món (gọi trước làm trước), nhận nấu → xong → bưng, báo hết món, tải bếp |
-| Quản lý chi nhánh | Quản lý | Nhân viên, ca làm & bảng công, giá riêng / hết món, đặt bàn, sức chứa bếp; thêm Bán hàng, Bếp, Kho |
-| Kho | Kho & nhập hàng | Tồn kho, nguyên liệu sắp hết, phiếu nhập |
-| Chủ chuỗi | Toàn chuỗi | 9 chi nhánh trên một bảng, menu chung, khuyến mãi, VAT; chọn chi nhánh để xem mọi màn hình khác |
+| Quản trị chuỗi (`OWNER`) | `/admin/overview` | Toàn chuỗi: chi nhánh, nhân sự & mở khóa kỳ công, thực đơn & giá, khuyến mãi, đánh giá món, khách hàng & hội viên, xem kho toàn chuỗi & xuất Excel, báo cáo, cài đặt hệ thống, nhật ký |
+| Quản lý cơ sở (`BRANCH_MANAGER`) | `/admin/overview` | Trong chi nhánh: đơn hàng, đặt bàn, sơ đồ bàn, bếp, phê duyệt 2 cấp, kho & nhập hàng, nhân sự & chấm công, khách hàng, báo cáo chi nhánh |
+| Máy POS Quầy (`CASHIER`) | `/admin/pos` | Trong chi nhánh: POS gọi món/bưng món/hủy món, thu tiền & ca thu ngân, đặt bàn & waitlist, mang về, khách hàng, hỗ trợ KH |
+| Màn hình Bếp & Bar (`KITCHEN`) | `/admin/kitchen` | KDS bếp/bar tại chi nhánh, nhận nấu → xong, báo sự cố, bật/tắt còn món |
 
-Mọi vai trò có "Ca của tôi" để chấm công vào/ra.
+## Lệnh kiểm tra & build
 
-## Lệnh khác
-
-```bash
-npm run build      # kiểm tra kiểu + build production vào dist/
-npm run lint
-npm run gen:api    # sinh lại src/api/types.ts từ Swagger của backend đang chạy
+```powershell
+npm run lint        # oxlint
+npm run typecheck   # tsc --noEmit
+npm test            # vitest
+npm run build       # tsc -b + vite build -> dist/
 ```
+
+Build production xuất ra `dist/` (triển khai Vercel qua [vercel.json](vercel.json) với `VITE_API_BASE_URL` trỏ tới backend).
