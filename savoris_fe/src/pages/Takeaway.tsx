@@ -21,6 +21,7 @@ import { ApiError, get, post } from '../api/client'
 import { readIntInput } from '../lib/number-input'
 import { VN_PHONE_ERROR, isValidVnPhone, normalizeVnPhone } from '../lib/phone'
 import {
+  fetchCustomerMe,
   getCustomerSession,
   onCustomerSessionChange,
   placeCustomerTakeawayOrder,
@@ -56,7 +57,6 @@ import {
   updateCartItemQty,
   useTakeawayCart,
 } from '../lib/takeaway-cart'
-import { rememberTakeaway } from '../lib/takeaway-memory'
 import { useData } from '../lib/useData'
 
 const POINT_VALUE = 1000
@@ -213,6 +213,10 @@ function TakeawayWorkspace({
   const totals = cartTotals(cart)
   const [customerSession, setCustomerSession] = useState<CustomerSession | null>(getCustomerSession)
   useEffect(() => onCustomerSessionChange(setCustomerSession), [])
+  useEffect(() => {
+    if (!customerSession?.accessToken) return
+    void fetchCustomerMe().catch(() => null)
+  }, [customerSession?.accessToken])
 
   const menu = useData(() => get<GuestTableResponse>(`/public/branches/${branch.id}/menu`), [branch.id])
 
@@ -352,6 +356,11 @@ function TakeawayWorkspace({
     [menu.data?.menu],
   )
 
+  const visibleCategories = useMemo(
+    () => (menu.data?.categories ?? []).filter((c) => takeawayMenu.some((m) => m.categoryId === c.id)),
+    [menu.data?.categories, takeawayMenu],
+  )
+
   const filteredMenu = useMemo(() => {
     const q = search.trim().toLowerCase()
     return takeawayMenu.filter((m) => {
@@ -373,11 +382,11 @@ function TakeawayWorkspace({
   const vatAmount = Math.round((taxable * vatPercent) / 100)
   const estimatedTotal = taxable + vatAmount
 
-  // Auto-validate a persisted voucher code once on branch load when subtotal > 0
+  // Auto-validate a persisted voucher code when branch or subtotal changes while promo is unset
   useEffect(() => {
     const saved = cart.promotionCode.trim()
     if (!saved || promoResult || subtotal <= 0 || !branch.id) return
-    const key = `${branch.id}:${saved}`
+    const key = `${branch.id}:${saved}:${subtotal}`
     if (autoCheckedPromoRef.current === key) return
     autoCheckedPromoRef.current = key
     let alive = true
@@ -530,7 +539,9 @@ function TakeawayWorkspace({
         },
         idempotencyKey,
       )
-      rememberTakeaway({ token: created.token!, code: created.code!, branchName: branchLabel(branch) })
+      if (customerSession && safePoints > 0) {
+        void fetchCustomerMe().catch(() => null)
+      }
       clearTakeawayCart(true)
       navigate(`/don-mang-ve/${created.token}`)
     } catch (err) {
@@ -583,7 +594,7 @@ function TakeawayWorkspace({
               <button type="button" className={categoryId === 'ALL' ? 'is-active' : ''} onClick={() => setCategoryId('ALL')}>
                 Tất cả ({takeawayMenu.length})
               </button>
-              {(menu.data?.categories ?? []).map((c) => (
+              {visibleCategories.map((c) => (
                 <button
                   key={c.id}
                   type="button"
@@ -675,6 +686,10 @@ function TakeawayWorkspace({
                   onClick={() => {
                     clearTakeawayCart(true)
                     setPromoResult(null)
+                    setPromoInput('')
+                    setPromoError('')
+                    setPointsInput('')
+                    setSubmitError('')
                   }}
                 >
                   <Trash2 size={12} /> Xóa giỏ

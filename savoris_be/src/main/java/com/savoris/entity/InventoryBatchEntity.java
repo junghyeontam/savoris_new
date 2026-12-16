@@ -28,9 +28,6 @@ public class InventoryBatchEntity {
     @Column(name = "purchase_order_id")
     private Integer purchaseOrderId;
 
-    @Column(name = "stock_transfer_id")
-    private Integer stockTransferId;
-
     @Column(name = "batch_code", nullable = false, length = 60)
     private String batchCode;
 

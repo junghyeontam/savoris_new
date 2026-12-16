@@ -62,23 +62,6 @@ public class SettingController {
     public record BankAccountSetting(String bank, String accountNumber, String accountName, boolean autoConfirm, String webhookPath) {
     }
 
-    @GetMapping("/bank-account")
-    @PreAuthorize(Can.PAYMENT_SETTINGS_CHAIN)
-    @Operation(summary = "Tài khoản nhận chuyển khoản CN01", description = "Endpoint tương thích giao diện cũ; dùng /settings/branches/{branchId}/bank-account cho từng chi nhánh")
-    @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<BankAccountSetting> getDefaultBankAccount() {
-        return getBankAccount(DEFAULT_BRANCH_ID);
-    }
-
-    @PutMapping("/bank-account")
-    @PreAuthorize(Can.PAYMENT_SETTINGS_CHAIN)
-    @Operation(summary = "Đổi tài khoản nhận chuyển khoản CN01", description = "Endpoint tương thích giao diện cũ; dùng /settings/branches/{branchId}/bank-account cho từng chi nhánh")
-    @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<BankAccountSetting> updateDefaultBankAccount(@CurrentUser Integer staffId,
-                                                                       @Valid @RequestBody BankAccountRequest request) {
-        return updateBankAccount(staffId, DEFAULT_BRANCH_ID, request);
-    }
-
     @GetMapping("/branches/{branchId}/bank-account")
     @PreAuthorize(Can.PAYMENT_SETTINGS)
     @Operation(summary = "Tài khoản nhận chuyển khoản", description = "Mỗi đơn mang về có mã QR riêng (số tiền + mã đơn). autoConfirm = đã đặt SEPAY_API_KEY")

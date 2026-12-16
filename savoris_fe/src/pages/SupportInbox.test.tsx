@@ -18,7 +18,6 @@ describe('SupportInbox', () => {
     }
     const history = [
       { id: 1, senderType: 'CUSTOMER', body: ticket.issue },
-      { id: 2, senderType: 'ASSISTANT', body: 'Xin chào, tôi là Trợ lí alibibee.' },
     ]
     vi.mocked(get).mockImplementation(async path => path === '/support-tickets' ? [ticket] as never : history as never)
     vi.mocked(api).mockResolvedValue([...history,
@@ -27,7 +26,7 @@ describe('SupportInbox', () => {
 
     render(<SupportInbox />)
     expect((await screen.findAllByText('SV-ABC12345')).length).toBeGreaterThan(0)
-    expect(await screen.findByText('Xin chào, tôi là Trợ lí alibibee.')).toBeInTheDocument()
+    expect((await screen.findAllByText('Món ăn có đậu phộng không?')).length).toBeGreaterThan(0)
     fireEvent.change(screen.getByRole('textbox', { name: 'Trả lời khách' }), { target: { value: 'Món này không có đậu phộng.' } })
     fireEvent.click(screen.getByRole('button', { name: 'Gửi phản hồi' }))
     expect(await screen.findByText('Món này không có đậu phộng.')).toBeInTheDocument()

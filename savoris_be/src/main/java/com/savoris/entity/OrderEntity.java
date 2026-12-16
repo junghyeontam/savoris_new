@@ -53,9 +53,6 @@ public class OrderEntity {
     @Column(name = "customer_id")
     private Integer customerId;
 
-    @Column(name = "guest_count")
-    private Integer guestCount;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private OrderStatus status = OrderStatus.OPEN;

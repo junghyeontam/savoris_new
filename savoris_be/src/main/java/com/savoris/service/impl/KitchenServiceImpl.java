@@ -92,22 +92,6 @@ public class KitchenServiceImpl implements KitchenService {
     }
 
     @Override
-    @Transactional(readOnly = true)
-    public List<KitchenTicketResponse> getVoidQueue(Integer staffId, Integer branchId) {
-        branchAccessGuard.check(staffId, branchId, Permission.KITCHEN_VIEW);
-        List<OrderItemEntity> items = orderItemRepository.findKitchenQueue(
-            branchId, List.of(OrderItemStatus.VOID_REQUESTED));
-        Map<Integer, OrderEntity> orders = orderRepository
-            .findAllById(items.stream().map(OrderItemEntity::getOrderId).distinct().toList())
-            .stream()
-            .collect(Collectors.toMap(OrderEntity::getId, Function.identity()));
-        LocalDateTime now = LocalDateTime.now();
-        return items.stream()
-            .map(item -> KitchenTicketResponse.from(item, orders.get(item.getOrderId()), now))
-            .toList();
-    }
-
-    @Override
     @Transactional
     public KitchenTicketResponse reportIssue(Integer staffId, Integer itemId, com.savoris.constant.KitchenIssueType type, String note) {
         OrderItemEntity item = orderItemRepository.findById(itemId)

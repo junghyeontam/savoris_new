@@ -343,6 +343,14 @@ export interface GuestTableResponse {
   menu?: BranchMenuItemResponse[];
 }
 
+export interface SlotAvailability {
+  slotTime: string;
+  bookedGuests: number;
+  maxCapacity: number;
+  available: boolean;
+  suggestedAlternative: string | null;
+}
+
 export interface IngredientResponse {
   id?: number;
   code?: string;

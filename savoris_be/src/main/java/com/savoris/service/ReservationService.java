@@ -31,7 +31,6 @@ public interface ReservationService {
     List<ReservationResponse> getReservationsByBranch(Integer staffId, Integer branchId, LocalDate date, ReservationStatus status);
     /** Chain-wide view for the owner: all branches on one day. */
     List<ReservationResponse> getReservationsByDate(Integer staffId, LocalDate date, ReservationStatus status);
-    List<ReservationResponse> getReservationsByCustomer(Integer staffId, Integer customerId);
 
     /** Public: available time slots for a given branch + date. */
     List<SlotAvailabilityResponse> getAvailableSlots(Integer branchId, LocalDate date);

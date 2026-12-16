@@ -407,11 +407,6 @@
   color: #FFFFFF;
 }
 
-.support-inbox__message--assistant {
-  border-color: #E2E8F0;
-  background: #F1F5F9;
-}
-
 .support-inbox__message small {
   display: flex;
   justify-content: space-between;
@@ -647,8 +642,7 @@
   border: 1px solid #F1F5F9;
 }
 
-.support-inbox__issue p,
-.support-inbox__context p {
+.support-inbox__issue p {
   margin: 6px 0 0;
   color: #334155;
   font-size: 13px;
@@ -657,21 +651,6 @@
   overflow-wrap: anywhere;
   max-height: 110px;
   overflow-y: auto;
-}
-
-.support-inbox__context {
-  margin-top: 10px;
-  border: 1px solid var(--si-line);
-  border-radius: 8px;
-  padding: 9px 11px;
-  color: #475569;
-  background: #F8FAFC;
-}
-
-.support-inbox__context summary {
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
 }
 
 .support-inbox__actions {

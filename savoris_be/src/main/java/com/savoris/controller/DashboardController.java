@@ -1,6 +1,5 @@
 package com.savoris.controller;
 
-import com.savoris.dto.response.AlertResponse;
 import com.savoris.dto.response.ChainDashboardResponse;
 import com.savoris.dto.response.OverviewResponse;
 import com.savoris.dto.response.ProfitReportResponse;
@@ -23,7 +22,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
-import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
@@ -50,14 +48,6 @@ public class DashboardController {
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<OverviewResponse> overview(@CurrentUser Integer staffId, @RequestParam(required = false) Integer branchId) {
         return ResponseEntity.ok(dashboardService.overview(staffId, branchId));
-    }
-
-    @GetMapping("/dashboard/alerts")
-    @PreAuthorize(Can.DASHBOARD_VIEW)
-    @Operation(summary = "Cần chú ý", description = "Bếp quá tải kéo dài, chưa mở ca, tỷ lệ hủy/giảm giá/hoàn tiền vượt mức, doanh thu giảm mạnh, quản lý lâu không đăng nhập")
-    @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<List<AlertResponse>> alerts(@CurrentUser Integer staffId, @RequestParam(required = false) Integer branchId) {
-        return ResponseEntity.ok(dashboardService.alerts(staffId, branchId));
     }
 
     @GetMapping("/reports/revenue")

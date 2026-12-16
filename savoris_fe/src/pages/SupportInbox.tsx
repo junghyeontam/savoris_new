@@ -3,8 +3,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEven
 import { ApiError, api, get } from '../api/client'
 import './support-inbox.css'
 
-type Ticket = { id: number; referenceCode: string; customerName: string; customerPhone: string; branchId: number | null; issue: string; conversationContext?: string; status: string; createdAt: string; updatedAt?: string }
-type Message = { id: number; senderType: 'CUSTOMER' | 'STAFF' | 'ASSISTANT'; body: string; createdAt: string }
+type Ticket = { id: number; referenceCode: string; customerName: string; customerPhone: string; branchId: number | null; issue: string; status: string; createdAt: string; updatedAt?: string }
+type Message = { id: number; senderType: 'CUSTOMER' | 'STAFF'; body: string; createdAt: string }
 type Branch = { id: number; name: string; code?: string }
 type Filter = 'ALL' | 'OPEN' | 'IN_PROGRESS' | 'RESOLVED'
 const LABEL: Record<string, string> = { OPEN: 'Mới', IN_PROGRESS: 'Đang xử lý', RESOLVED: 'Đã giải quyết' }
@@ -56,7 +56,7 @@ function TicketConversation({ ticket, onChanged }: { ticket: Ticket; onChanged?:
     }
   }
 
-  const sender = (type: Message['senderType']) => type === 'CUSTOMER' ? ticket.customerName : type === 'STAFF' ? 'Nhân viên Savoris' : 'Trợ lí alibibee'
+  const sender = (type: Message['senderType']) => type === 'CUSTOMER' ? ticket.customerName : 'Nhân viên Savoris'
 
   return (
     <section className="support-inbox__conversation" aria-label={`Hội thoại ${ticket.referenceCode}`}>
@@ -282,13 +282,6 @@ export function SupportInbox({ claimBranchId }: { claimBranchId?: number | null 
                   <span className="support-inbox__eyebrow">NỘI DUNG BAN ĐẦU</span>
                   <p>{selected.issue}</p>
                 </div>
-
-                {selected.conversationContext && (
-                  <details className="support-inbox__context">
-                    <summary>Ngữ cảnh từ trợ lý</summary>
-                    <p>{selected.conversationContext}</p>
-                  </details>
-                )}
 
                 <div className="support-inbox__actions">
                   {selected.status === 'OPEN' && (

@@ -269,8 +269,10 @@ public class PaymentServiceImpl implements PaymentService {
             }
             if (order.getStatus() == OrderStatus.CANCELLED) {
                 // Money for an order that already expired or was cancelled: the counter has to pay it back
-                if (order.getRefundDueAt() == null) {
+                if (order.getRefundDueAt() == null || order.getRefundSettledAt() != null) {
                     order.setRefundDueAt(LocalDateTime.now());
+                    order.setRefundSettledAt(null);
+                    order.setRefundSettledBy(null);
                     orderRepository.save(order);
                 }
                 log.warn("Transfer {} of {} for cancelled order {}: refund due", reference, amount, code);

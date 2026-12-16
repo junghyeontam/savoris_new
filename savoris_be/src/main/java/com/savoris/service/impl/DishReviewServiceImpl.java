@@ -32,6 +32,7 @@ public class DishReviewServiceImpl implements DishReviewService {
     @Transactional(readOnly = true)
     public DishReviewFeed listPublicByDish(Integer menuItemId) {
         MenuItemEntity dish = menuItemRepository.findById(menuItemId)
+            .filter(d -> Boolean.TRUE.equals(d.getIsActive()) && d.getDeletedAt() == null)
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Không tìm thấy món ăn"));
         List<DishReviewEntity> rows = dishReviewRepository.findByMenuItemIdAndHiddenFalseOrderByUpdatedAtDesc(menuItemId);
         Map<Integer, String> names = customerNames(rows);
@@ -73,6 +74,7 @@ public class DishReviewServiceImpl implements DishReviewService {
         }
 
         MenuItemEntity dish = menuItemRepository.findById(menuItemId)
+            .filter(d -> Boolean.TRUE.equals(d.getIsActive()) && d.getDeletedAt() == null)
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Không tìm thấy món ăn"));
         CustomerEntity customer = customerRepository.findById(customerId)
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Không tìm thấy tài khoản khách hàng"));
@@ -84,6 +86,10 @@ public class DishReviewServiceImpl implements DishReviewService {
                 .menuItemId(menuItemId)
                 .customerId(customerId)
                 .build());
+        if (entity.getId() != null && entity.isHidden()) {
+            throw new AppException(ErrorCode.FORBIDDEN,
+                "Đánh giá của bạn cho món này đã bị quản trị viên ẩn do vi phạm nội quy.");
+        }
 
         entity.setRating(rating.shortValue());
         entity.setComment(comment);

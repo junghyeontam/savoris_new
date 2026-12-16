@@ -128,6 +128,7 @@ function DishDialog({ dish, categoryName, branch, onClose, onOrderTakeaway, onRe
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState('')
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null)
 
   useEffect(() => onCustomerSessionChange(setCustomerSession), [])
 
@@ -157,6 +158,7 @@ function DishDialog({ dish, categoryName, branch, onClose, onOrderTakeaway, onRe
 
   useEffect(() => {
     setFeedback('')
+    setConfirmDeleteId(null)
     if (!dish) { setFeed(null); return }
     void loadFeed(dish.id)
   }, [dish, loadFeed])
@@ -182,7 +184,8 @@ function DishDialog({ dish, categoryName, branch, onClose, onOrderTakeaway, onRe
     setBusy(true); setFeedback('')
     try {
       await deleteDishReview(reviewId)
-      setRating(5); setComment('')
+      setRating(5); setComment(''); setConfirmDeleteId(null)
+      setFeedback('Đã xóa đánh giá của bạn.')
       await loadFeed(dish.id)
       onReviewsChanged()
     } catch (err) {
@@ -207,10 +210,10 @@ function DishDialog({ dish, categoryName, branch, onClose, onOrderTakeaway, onRe
           <button
             type="button"
             className="sv-button sv-button--filled"
-            disabled={!dish.takeawayAvailable}
+            disabled={!dish.takeawayAvailable || !dish.available}
             onClick={() => onOrderTakeaway(dish, categoryName)}
           >
-            Đặt mang về
+            {dish.available ? 'Đặt mang về' : 'Tạm hết món'}
           </button>
           <Link className="sv-button" to={branch ? `/dat-ban?chi-nhanh=${branch.slug}` : '/dat-ban'}>Đặt bàn</Link>
         </div>
@@ -273,9 +276,20 @@ function DishDialog({ dish, categoryName, branch, onClose, onOrderTakeaway, onRe
                       {'★'.repeat(rev.rating)}{'☆'.repeat(5 - rev.rating)}
                     </span>
                     {customerSession?.customer.id === rev.customerId && (
-                      <button type="button" className="svm-review-del" aria-label="Xóa đánh giá của tôi" disabled={busy} onClick={() => void handleDelete(rev.id)}>
-                        <Trash2 size={13} />
-                      </button>
+                      confirmDeleteId === rev.id ? (
+                        <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                          <button type="button" className="svm-review-del" style={{ color: '#e59a8f' }} disabled={busy} onClick={() => void handleDelete(rev.id)}>
+                            Xóa?
+                          </button>
+                          <button type="button" className="svm-review-del" disabled={busy} onClick={() => setConfirmDeleteId(null)}>
+                            Huỷ
+                          </button>
+                        </span>
+                      ) : (
+                        <button type="button" className="svm-review-del" aria-label="Xóa đánh giá của tôi" disabled={busy} onClick={() => setConfirmDeleteId(rev.id)}>
+                          <Trash2 size={13} />
+                        </button>
+                      )
                     )}
                   </div>
                   {rev.comment && <p>{rev.comment}</p>}

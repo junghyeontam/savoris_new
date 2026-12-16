@@ -62,12 +62,11 @@ function orderDotClass(o: OrderResponse): string {
 }
 
 export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: { branchId?: number; viewOnly?: boolean }) {
-  const { can, branchId: ownBranchId, branches, setBranchId } = useAuth()
+  const { can, branchId: ownBranchId } = useAuth()
   const toast = useToast()
   const navigate = useNavigate()
   const chain = isChainWide(can)
   const branchId = forBranch ?? ownBranchId ?? undefined
-  const activeBranchObj = branchId ? branches.find((b) => b.id === branchId) : undefined
   const canSeeAllTypes = can('ORDER_VIEW')
   const canSeePrices = can('PRICE_VIEW')
   const viewOnly = Boolean(forcedView) || isOwner(can) || (chain && !can('TAKEAWAY_MANAGE'))
@@ -85,7 +84,6 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
   const [to, setTo] = useState(todayIso)
 
   const [data, setData] = useState<OrderManagementResponse | null>(null)
-  const [chainOverview, setChainOverview] = useState<{ total: number; pending: number; otherBranches: string[] } | null>(null)
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
@@ -115,22 +113,6 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
       setData(res)
       setError('')
 
-      // When a chain-wide role is filtered to a single branch, also check if other branches have takeaways
-      if (chain && branchId && !forBranch) {
-        try {
-          const allQ = new URLSearchParams({ from, to, orderType: 'TAKEAWAY' })
-          const allRes = await get<OrderManagementResponse>(`/orders/manage?${allQ}`)
-          const otherOrders = (allRes.orders ?? []).filter((o) => o.branchId !== branchId)
-          const otherPending = otherOrders.filter((o) => o.status === 'AWAITING_PAYMENT' || o.takeawayStage === 'PENDING').length
-          const otherBranches = Array.from(new Set(otherOrders.map((o) => o.branchCode || `CN#${o.branchId}`)))
-          setChainOverview({ total: otherOrders.length, pending: otherPending, otherBranches })
-        } catch {
-          setChainOverview(null)
-        }
-      } else {
-        setChainOverview(null)
-      }
-
       const pendingNow = res.summary?.takeawayPending ?? 0
       if (prevPendingRef.current !== null && pendingNow > prevPendingRef.current) {
         toast(`Có đơn mang về mới chờ tiếp nhận (${pendingNow} đơn chờ)`)
@@ -141,7 +123,7 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
     } finally {
       setLoading(false)
     }
-  }, [branchId, chain, forBranch, canSeeAllTypes, from, to, typeFilter, statusFilter, stageFilter, paidFilter, debouncedSearch, toast])
+  }, [branchId, canSeeAllTypes, from, to, typeFilter, statusFilter, stageFilter, paidFilter, debouncedSearch, toast])
 
   useEffect(() => {
     void load()
@@ -295,42 +277,6 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
       )}
 
       {error && <ErrorNotice message={error} onRetry={() => void load()} />}
-
-      {chain && branchId && !forBranch && (
-        <div
-          role="status"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 10,
-            padding: '8px 12px',
-            marginBottom: 12,
-            borderRadius: 10,
-            border: chainOverview && chainOverview.total > 0 ? '1px solid #f59e0b' : '1px solid #cbd5e1',
-            background: chainOverview && chainOverview.total > 0 ? '#fffbeb' : '#f8fafc',
-            color: '#1e293b',
-            fontSize: 13,
-          }}
-        >
-          <span>
-            Đang lọc riêng phạm vi <strong>{activeBranchObj ? `${activeBranchObj.code} · ${activeBranchObj.name}` : `Chi nhánh #${branchId}`}</strong>.
-            {chainOverview && chainOverview.total > 0 ? (
-              <>
-                {' '}Toàn chuỗi hiện có{' '}
-                <strong>
-                  {chainOverview.total} đơn mang về{chainOverview.pending > 0 ? ` (${chainOverview.pending} chờ xác nhận)` : ''}
-                </strong>{' '}
-                tại chi nhánh khác ({chainOverview.otherBranches.join(', ')}).
-              </>
-            ) : null}
-          </span>
-          <button type="button" className="ap-primary" onClick={() => setBranchId(null)}>
-            Xem toàn chuỗi
-          </button>
-        </div>
-      )}
 
       {/* Compact Summary KPIs */}
       {summary && (

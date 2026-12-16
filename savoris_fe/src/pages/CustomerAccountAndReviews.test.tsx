@@ -166,4 +166,52 @@ describe('Customer account & dish reviews in dark-luxury UI', () => {
       comment: 'Rất ngon!',
     }))
   })
+
+  it('keeps customer signed in when changePassword returns 401 INVALID_CREDENTIALS and validates confirm password', async () => {
+    const profile: customerClient.CustomerProfile = {
+      id: 7,
+      fullName: 'Minh Anh',
+      phone: '0901234567',
+      points: 100,
+      totalSpent: 1000000,
+      tier: 'BRONZE',
+      earnMultiplier: 1.0,
+      nextTier: 'SILVER',
+      spendToNextTier: 0,
+    }
+    customerClient.saveCustomerSession({ accessToken: 'tok', customer: profile })
+    vi.mocked(customerClient.fetchCustomerMe).mockResolvedValue(profile)
+    vi.mocked(customerClient.fetchMyReservations).mockResolvedValue([{
+      id: 15,
+      branchId: 1,
+      branchName: 'Hoàn Kiếm',
+      reservedAt: '2026-12-20T18:30:00',
+      holdExpiresAt: '2026-12-16T12:15:00',
+      guestCount: 2,
+      status: 'PENDING',
+    }])
+    vi.mocked(customerClient.fetchMyOrders).mockResolvedValue([])
+
+    render(<MemoryRouter><CustomerAccountPage /></MemoryRouter>)
+    expect(await screen.findByText(/Giữ chỗ đến:/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: /Hồ sơ & bảo mật/ }))
+    fireEvent.change(screen.getByLabelText('Mật khẩu hiện tại'), { target: { value: 'WrongOldPass1' } })
+    fireEvent.change(screen.getByLabelText('Mật khẩu mới'), { target: { value: 'NewStrongPass9' } })
+    fireEvent.change(screen.getByLabelText('Nhập lại mật khẩu mới'), { target: { value: 'DifferentPass9' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cập nhật mật khẩu' }))
+    expect(await screen.findByText('Hai lần nhập mật khẩu mới chưa khớp')).toBeInTheDocument()
+
+    // Test real request() guard in customer-client when server returns 401 INVALID_CREDENTIALS
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: 'INVALID_CREDENTIALS', message: 'Mật khẩu hiện tại không đúng' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+    const { changeCustomerPassword } = await vi.importActual<typeof import('../api/customer-client')>('../api/customer-client')
+    await expect(changeCustomerPassword({ currentPassword: 'Wrong', newPassword: 'NewStrongPass9' })).rejects.toThrow()
+    expect(customerClient.getCustomerSession()).not.toBeNull()
+    fetchSpy.mockRestore()
+  })
 })

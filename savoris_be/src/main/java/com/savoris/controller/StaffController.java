@@ -81,14 +81,6 @@ public class StaffController {
         return ResponseEntity.ok(staffService.getStaffByBranch(actorId, branchId));
     }
 
-    @GetMapping("/search")
-    @PreAuthorize(Can.STAFF_VIEW)
-    @Operation(summary = "Tìm kiếm nhân viên")
-    @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<List<StaffDetailResponse>> searchStaff(@CurrentUser Integer actorId, @RequestParam(name = "q", required = false) String query) {
-        return ResponseEntity.ok(staffService.searchStaff(actorId, query));
-    }
-
     @GetMapping
     @PreAuthorize(Can.STAFF_VIEW)
     @Operation(summary = "Danh sách nhân viên", description = "Chủ chuỗi: toàn chuỗi, lọc theo chi nhánh/vai trò; quản lý: luôn là chi nhánh mình")

@@ -233,11 +233,6 @@ public class StaffServiceImpl implements StaffService {
             .toList();
     }
 
-    @Override
-    public List<StaffDetailResponse> searchStaff(Integer actorId, String fullName) {
-        return list(actorId, null, null, fullName);
-    }
-
     // Active first, then by branch and role
     private static final Comparator<StaffEntity> ORDER = Comparator
         .comparing((StaffEntity s) -> s.getStatus() == StaffStatus.ACTIVE ? 0 : 1)

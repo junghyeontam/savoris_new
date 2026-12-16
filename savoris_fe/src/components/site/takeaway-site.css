@@ -479,7 +479,7 @@
 
 .svt-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-columns: minmax(0, 1fr) 390px;
   gap: 20px;
   align-items: start;
 }
@@ -718,13 +718,17 @@
 .svt-cart-scroll {
   flex: 1 1 auto;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 11px;
-  padding: 12px 6px 12px 0;
-  margin-right: -6px;
+  padding: 12px 4px 16px 0;
+  margin-right: 0;
+}
+.svt-cart-scroll > * {
+  flex-shrink: 0;
 }
 .svt-cart-footer {
   flex: none;
@@ -839,6 +843,7 @@
   flex: none;
 }
 .svt-checkout-box .svt-field {
+  min-width: 0;
   gap: 5px;
 }
 .svt-checkout-box .svt-field > label,
@@ -863,15 +868,16 @@
 }
 .svt-field-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 .svt-pickup-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 .svt-pay-fieldset {
+  min-width: 0;
   border: 0;
   margin: 0;
   padding: 0;
@@ -890,6 +896,7 @@
   gap: 8px;
 }
 .svt-promo-row input {
+  min-width: 0;
   flex: 1;
 }
 .svt-money-lines {
@@ -939,6 +946,14 @@
   border: 1px solid #ffffff20;
   background: #141818;
   cursor: pointer;
+}
+.svt-pay-option input[type="radio"] {
+  flex: none;
+  margin-top: 2px;
+}
+.svt-pay-option > span {
+  flex: 1;
+  min-width: 0;
 }
 .svt-checkout-box .svt-pay-option {
   padding: 8px 10px;
@@ -997,7 +1012,7 @@
 
 @media (max-width: 1080px) {
   .svt-layout {
-    grid-template-columns: minmax(0, 1fr) 330px;
+    grid-template-columns: minmax(0, 1fr) 350px;
     gap: 16px;
   }
 }

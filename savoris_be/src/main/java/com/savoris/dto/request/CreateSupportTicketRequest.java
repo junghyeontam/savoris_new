@@ -9,7 +9,6 @@ public record CreateSupportTicketRequest(
     @NotBlank(message = "Số điện thoại là bắt buộc")
     @VietnamesePhone String customerPhone,
     Integer branchId,
-    @NotBlank(message = "Nội dung cần hỗ trợ là bắt buộc") @Size(max = 2000) String issue,
-    @Size(max = 4000) String conversationContext
+    @NotBlank(message = "Nội dung cần hỗ trợ là bắt buộc") @Size(max = 2000) String issue
 ) {
 }

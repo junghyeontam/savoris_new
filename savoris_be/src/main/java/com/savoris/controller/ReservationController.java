@@ -154,15 +154,6 @@ public class ReservationController {
         return ResponseEntity.ok(reservationService.getReservationsByDate(staffId, date, status));
     }
 
-    @GetMapping("/customer/{customerId}")
-    @PreAuthorize(Can.RESERVATION_VIEW)
-    @Operation(summary = "Danh sách đặt bàn theo khách hàng")
-    @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<List<ReservationResponse>> getByCustomer(@CurrentUser Integer staffId,
-                                                                    @PathVariable Integer customerId) {
-        return ResponseEntity.ok(reservationService.getReservationsByCustomer(staffId, customerId));
-    }
-
     // ── Public guest booking endpoints (no JWT required) ─────────────────────
 
     @GetMapping("/guest/slots")

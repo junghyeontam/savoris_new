@@ -2,6 +2,7 @@
 import { matchWebsiteBranch, usePublicWebsiteBranches } from '../api/site'
 import { Loading } from '../components/Feedback'
 import { RestaurantWebsite, WebsiteMenu } from '../components/site/RestaurantWebsite'
+import './public-branch.css'
 
 export function PublicBranch() {
   const { slug = '' } = useParams()

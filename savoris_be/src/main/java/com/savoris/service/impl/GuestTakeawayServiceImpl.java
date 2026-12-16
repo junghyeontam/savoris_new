@@ -267,7 +267,9 @@ public class GuestTakeawayServiceImpl implements GuestTakeawayService {
     @Override
     @Transactional
     public WebTakeawayResponse claimTransfer(String token) {
-        OrderEntity order = orderRepository.findByPublicToken(token)
+        OrderEntity found = orderRepository.findByPublicToken(token)
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Unknown takeaway order"));
+        OrderEntity order = orderRepository.findByIdForUpdate(found.getId())
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Unknown takeaway order"));
         if ((order.getStatus() != OrderStatus.AWAITING_PAYMENT && order.getStatus() != OrderStatus.OPEN)
             || order.getPayMethod() != PaymentMethod.BANK_TRANSFER

@@ -60,4 +60,33 @@ describe('TakeawayTrack', () => {
     expect(screen.getByText('Món của bạn (2)')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Hủy đơn hàng này/ })).toBeInTheDocument()
   })
+
+  it('does not show transfer-refund text when a CASH order is cancelled', async () => {
+    vi.mocked(get).mockResolvedValueOnce({
+      code: 'B1-261214-0002',
+      status: 'CANCELLED',
+      takeawayStage: 'CANCELLED',
+      branchName: 'Hoàn Kiếm',
+      guestName: 'Nguyễn Văn B',
+      payMethod: 'CASH',
+      paid: false,
+      canCancel: false,
+      cancelReason: 'Khách yêu cầu hủy',
+      subtotal: 95000,
+      vatAmount: 7600,
+      totalAmount: 102600,
+      items: [{ id: 1, itemName: 'Bún đậu mắm tôm', quantity: 1, amount: 95000, status: 'CANCELLED' }],
+    } as never)
+
+    render(
+      <MemoryRouter initialEntries={['/mang-ve/don/tok-cash']}>
+        <Routes>
+          <Route path="/mang-ve/don/:token" element={<TakeawayTrack />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText(/Khách yêu cầu hủy/)).toBeInTheDocument()
+    expect(screen.queryByText(/Nếu bạn đã chuyển khoản/)).not.toBeInTheDocument()
+  })
 })

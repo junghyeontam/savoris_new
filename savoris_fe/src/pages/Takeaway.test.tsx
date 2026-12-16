@@ -37,4 +37,28 @@ describe('Takeaway branch URL', () => {
     render(<MemoryRouter initialEntries={['/mang-ve/hoan-kiem']}><Routes><Route path="/mang-ve/:branchSlug" element={<Takeaway />} /></Routes></MemoryRouter>)
     expect(await screen.findByText('CN01 · Hoàn Kiếm')).toBeInTheDocument()
   })
+
+  it('hides categories without any takeaway-available dishes', async () => {
+    vi.mocked(useData).mockImplementation(((_load: unknown, deps: unknown[]) => deps.length === 0
+      ? { data: branches, loading: false, error: null, reload: vi.fn() }
+      : {
+          data: {
+            categories: [
+              { id: 1, name: 'Món chính' },
+              { id: 2, name: 'Chỉ dùng tại bàn' },
+            ],
+            menu: [
+              { menuItemId: 10, categoryId: 1, name: 'Bún chả', price: 95000, available: true, takeawayAvailable: true },
+              { menuItemId: 11, categoryId: 2, name: 'Lẩu đặc biệt', price: 350000, available: true, takeawayAvailable: false },
+            ],
+          },
+          loading: false,
+          error: null,
+          reload: vi.fn(),
+        }) as never)
+
+    render(<MemoryRouter initialEntries={['/mang-ve/cn01']}><Routes><Route path="/mang-ve/:branchSlug" element={<Takeaway />} /></Routes></MemoryRouter>)
+    expect(await screen.findByRole('button', { name: 'Món chính' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Chỉ dùng tại bàn' })).not.toBeInTheDocument()
+  })
 })

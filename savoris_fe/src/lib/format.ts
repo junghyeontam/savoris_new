@@ -9,11 +9,6 @@ export function money(value: number | undefined | null) {
   return `${vnd.format(Math.round(value ?? 0))} ₫`
 }
 
-// 35000 -> "35.000 ₫/giờ"; missing -> "—"
-export function hourly(value: number | undefined | null) {
-  return value == null ? EMPTY : `${money(value)}/giờ`
-}
-
 // 12.5 -> "12,5"
 export function number(value: number | undefined | null, digits = 0) {
   return new Intl.NumberFormat('vi-VN', { maximumFractionDigits: digits }).format(value ?? 0)
@@ -23,15 +18,6 @@ export function number(value: number | undefined | null, digits = 0) {
 export function quantity(value: number | undefined | null, unit?: string, digits = 2) {
   const n = number(value, digits)
   return unit ? `${n} ${unit}` : n
-}
-
-// 1250000 -> "1,3 tr" ; 950000 -> "950 N" — chart axes and tight tiles only
-export function compactMoney(value: number | undefined | null) {
-  const v = value ?? 0
-  if (Math.abs(v) >= 1_000_000_000) return `${number(v / 1_000_000_000, 1)} tỷ`
-  if (Math.abs(v) >= 1_000_000) return `${number(v / 1_000_000, 1)} tr`
-  if (Math.abs(v) >= 1_000) return `${number(v / 1_000, 0)} N`
-  return number(v)
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -66,26 +52,6 @@ export function phone(value?: string | null) {
   if (/^0\d{9}$/.test(digits)) return `${digits.slice(0, 4)} ${digits.slice(4, 7)} ${digits.slice(7)}`
   if (/^\+84\d{9}$/.test(digits)) return `+84 ${digits.slice(3, 6)} ${digits.slice(6, 9)} ${digits.slice(9)}`
   return value
-}
-
-// Local yyyy-MM-dd (toISOString would shift to UTC)
-export function isoDate(d: Date) {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
-
-export const ROLE_LABEL: Record<string, string> = {
-  OWNER: 'Quản trị chuỗi',
-  BRANCH_MANAGER: 'Quản lý cơ sở',
-  CASHIER: 'Máy POS Quầy',
-  KITCHEN: 'Màn hình Bếp & Bar',
-}
-
-/** Badge colour per role, used by <RoleBadge>. */
-export const ROLE_TONE: Record<string, 'accent' | 'info' | 'warning' | 'success' | 'violet' | 'neutral'> = {
-  OWNER: 'accent',
-  BRANCH_MANAGER: 'accent',
-  CASHIER: 'info',
-  KITCHEN: 'warning',
 }
 
 export const ORDER_TYPE_LABEL: Record<string, string> = {

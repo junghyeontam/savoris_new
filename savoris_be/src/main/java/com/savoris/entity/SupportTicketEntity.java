@@ -40,9 +40,6 @@ public class SupportTicketEntity {
     @Column(nullable = false, length = 2000)
     private String issue;
 
-    @Column(name = "conversation_context", length = 4000)
-    private String conversationContext;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private SupportTicketStatus status;

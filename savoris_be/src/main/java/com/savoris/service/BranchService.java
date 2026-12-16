@@ -21,5 +21,4 @@ public interface BranchService {
     BranchResponse unassignManager(Integer staffId, Integer branchId);
     /** Open branches; with includeAll (owner only) paused and archived ones too */
     List<BranchResponse> getAllBranches(Integer staffId, boolean includeAll);
-    List<BranchResponse> searchBranches(String name);
 }

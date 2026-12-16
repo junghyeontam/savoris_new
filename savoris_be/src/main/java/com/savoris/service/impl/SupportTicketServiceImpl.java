@@ -8,6 +8,7 @@ import com.savoris.dto.request.CreateSupportTicketRequest;
 import com.savoris.dto.request.SupportTicketStatusRequest;
 import com.savoris.dto.response.SupportMessageResponse;
 import com.savoris.dto.response.SupportTicketCreatedResponse;
+import com.savoris.dto.response.SupportTicketPublicStatusResponse;
 import com.savoris.dto.response.SupportTicketResponse;
 import com.savoris.entity.CustomerEntity;
 import com.savoris.entity.SupportMessageEntity;
@@ -102,7 +103,6 @@ public class SupportTicketServiceImpl implements SupportTicketService {
         ticket.setCustomerId(customerRepository.findByPhone(phone).map(CustomerEntity::getId).orElse(null));
         ticket.setBranchId(branchId);
         ticket.setIssue(request.issue().trim());
-        ticket.setConversationContext(blankToNull(request.conversationContext()));
         ticket.setStatus(SupportTicketStatus.OPEN);
         ticket.setCreatedAt(now);
         ticket.setUpdatedAt(now);
@@ -111,6 +111,21 @@ public class SupportTicketServiceImpl implements SupportTicketService {
         addMessage(saved.getId(), SupportSenderType.CUSTOMER, null, saved.getIssue(), now);
         log.info("Support ticket {} opened (branch {})", saved.getReferenceCode(), branchId);
         return new SupportTicketCreatedResponse(saved.getReferenceCode(), token, saved.getStatus().name());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SupportTicketPublicStatusResponse guestStatus(String referenceCode, String accessToken) {
+        SupportTicketEntity ticket = ticketRepository.findByReferenceCode(referenceCode)
+            .filter(t -> tokenMatches(t, accessToken))
+            .orElseThrow(SupportTicketServiceImpl::notFound);
+        return new SupportTicketPublicStatusResponse(
+            ticket.getReferenceCode(),
+            ticket.getStatus(),
+            ticket.getBranchId(),
+            ticket.getUpdatedAt(),
+            ticket.getResolvedAt()
+        );
     }
 
     @Override
@@ -348,10 +363,6 @@ public class SupportTicketServiceImpl implements SupportTicketService {
     /** One spelling per number, so the per-phone limit and the customer match cannot be dodged with spaces or +84 */
     static String normalizePhone(String phone) {
         return PhoneNumbers.normalizeRequired(phone);
-    }
-
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private static AppException notFound() {

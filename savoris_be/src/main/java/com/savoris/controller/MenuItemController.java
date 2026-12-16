@@ -72,14 +72,6 @@ public class MenuItemController {
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/category/{categoryId}")
-    @PreAuthorize(Can.MENU_VIEW)
-    @Operation(summary = "Danh sách mục theo danh mục")
-    @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<List<MenuItemResponse>> getByCategory(@PathVariable Integer categoryId) {
-        return ResponseEntity.ok(itemService.getItemsByCategory(categoryId));
-    }
-
     @GetMapping("/search")
     @PreAuthorize(Can.MENU_VIEW)
     @Operation(summary = "Tìm kiếm mục menu")

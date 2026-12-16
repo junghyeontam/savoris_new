@@ -6,7 +6,6 @@ import { usePublicWebsiteBranches } from '../../api/site'
 import { websiteContent, type WebsiteBranch } from '../../content/website'
 import { applySeo } from '../../lib/seo'
 import { cartTotals, useTakeawayCart } from '../../lib/takeaway-cart'
-import { SiteAssistant } from './SiteAssistant'
 import { SiteMenuShowcase } from './SiteMenuShowcase'
 import { useScrollReveal } from './useScrollReveal'
 import { scrollToWebsiteSection, useSectionNavigation } from './useSectionNavigation'
@@ -87,7 +86,7 @@ export function WebsiteHeader({ branch }: WebsiteProps) {
 }
 
 export function WebsiteFooter() {
-  return <footer className="sv-footer"><div className="sv-footer-top"><Link to="/" className="sv-wordmark">SAVORIS<span>VIETNAMESE CUISINE</span></Link><p>Hương vị Việt.<br/>Tinh tế trong từng khoảnh khắc.</p><nav aria-label="Liên kết cuối trang"><Link to="/dat-ban">Đặt bàn</Link><Link to="/thuc-don">Thực đơn</Link><Link to="/tai-khoan">Tài khoản hội viên</Link><Link to="/ho-tro">Chăm sóc khách hàng</Link><Link to="/nha-hang/dang-nhap">Khu vực nhân viên</Link></nav></div><div className="sv-footer-bottom"><span>© {new Date().getFullYear()} Savoris.</span><span>HÀ NỘI, VIỆT NAM</span><a href="#sv-main">Về đầu trang</a></div></footer>
+  return <footer className="sv-footer"><div className="sv-footer-top"><Link to="/" className="sv-wordmark">SAVORIS<span>VIETNAMESE CUISINE</span></Link><p>Hương vị Việt.<br/>Tinh tế trong từng khoảnh khắc.</p><nav aria-label="Liên kết cuối trang"><Link to="/dat-ban">Đặt bàn</Link><Link to="/thuc-don">Thực đơn</Link><Link to="/mang-ve">Đặt món mang về</Link><Link to="/tai-khoan">Tài khoản hội viên</Link><Link to="/ho-tro">Chăm sóc khách hàng</Link><Link to="/nhan-vien">Cổng nhân viên (HR)</Link><Link to="/nha-hang/dang-nhap">Khu vực nhân viên</Link></nav></div><div className="sv-footer-bottom"><span>© {new Date().getFullYear()} Savoris.</span><span>HÀ NỘI, VIỆT NAM</span><a href="#sv-main">Về đầu trang</a></div></footer>
 }
 
 function PhotoGallery() {
@@ -148,7 +147,7 @@ export function RestaurantWebsite({ branch }: WebsiteProps) {
       <PhotoGallery/>
       <section className="sv-branches sv-container" id="chi-nhanh"><div className="sv-section-heading"><div><span className="sv-eyebrow">HẸN GẶP BẠN TẠI</span><h2>{hanoiFour ? <>Một Hà Nội.<br/><em>Bốn điểm hẹn.</em></> : <>Hệ thống Savoris.<br/><em>{liveBranches.length} điểm hẹn.</em></>}</h2></div><p>Tìm một góc Savoris gần bạn.<br/>Mỗi cuộc gặp, một câu chuyện riêng.</p></div><div className="sv-branch-list">{liveBranches.map(item => <Link className="sv-branch-row" to={`/chi-nhanh/${item.slug}`} key={item.code}><span>{item.city}</span><h3>{item.name}</h3><span className="sv-branch-code">{item.code}</span><span className="sv-branch-discover">Khám phá chi nhánh</span></Link>)}</div></section>
       <section className="sv-contact sv-container" id="lien-he"><span className="sv-eyebrow">BÀN ĐÃ SẴN SÀNG CHO CÂU CHUYỆN CỦA BẠN</span><h2>Hẹn bạn ở <em>Savoris.</em></h2><p>Chọn chi nhánh và thời gian phù hợp.<br/>Phần còn lại, hãy để bữa ăn dẫn lối.</p><div><Link className="sv-button sv-button--filled" to={booking}>Đặt bàn</Link><Link className="sv-text-link" to="/ho-tro">Liên hệ với chúng tôi</Link></div></section>
-    </main><WebsiteFooter/><SiteAssistant branches={liveBranches} currentBranch={branch}/>
+    </main><WebsiteFooter/>
   </div>
 }
 

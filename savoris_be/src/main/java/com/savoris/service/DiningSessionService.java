@@ -106,6 +106,11 @@ public class DiningSessionService {
         if (order.getReservationId() == null) {
             order.setReservationId(session.getReservationId());
         }
+        if (order.getCustomerId() == null && order.getReservationId() != null) {
+            reservationRepository.findById(order.getReservationId())
+                .map(com.savoris.entity.ReservationEntity::getCustomerId)
+                .ifPresent(order::setCustomerId);
+        }
         orderRepository.save(order);
         refresh(session);
     }

@@ -14,7 +14,6 @@ public record InventoryBatchResponse(
     String ingredientName,
     String unit,
     Integer purchaseOrderId,
-    Integer stockTransferId,
     String batchCode,
     BigDecimal receivedQuantity,
     BigDecimal remainingQuantity,
@@ -29,7 +28,7 @@ public record InventoryBatchResponse(
             b.getId(), b.getBranchId(), b.getIngredientId(),
             ingredient != null ? ingredient.getName() : null,
             ingredient != null ? ingredient.getUnit() : null,
-            b.getPurchaseOrderId(), b.getStockTransferId(), b.getBatchCode(),
+            b.getPurchaseOrderId(), b.getBatchCode(),
             b.getReceivedQuantity(), b.getRemainingQuantity(), b.getUnitCost(),
             b.getExpiryDate(), expired, b.getReceivedAt()
         );

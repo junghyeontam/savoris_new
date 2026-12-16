@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import {
   ArrowLeft,
   Check,
@@ -8,18 +8,18 @@ import {
   MessageSquarePlus,
   Send,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react'
 import { ApiError, get, post, getWithHeaders, postWithHeaders } from '../api/client'
+import { getCustomerSession } from '../api/customer-client'
 import { branchLabel, resolvePublicBranches } from '../api/site'
 import { VN_PHONE_ERROR, isValidVnPhone, normalizeVnPhone } from '../lib/phone'
 import './customer-support.css'
 
 type Ticket = { referenceCode: string; accessToken: string; status: string }
-type Handoff = { question?: string; answer?: string }
+type TicketStatusPayload = { referenceCode?: string; status?: string }
 type Branch = { id: number; name: string; code: string }
-type SupportMessage = { id: number; senderType: 'CUSTOMER' | 'STAFF' | 'ASSISTANT'; body: string; createdAt: string }
-const ACTIVE_TICKET_KEY = 'alibibee.support.active'
+type SupportMessage = { id: number; senderType: 'CUSTOMER' | 'STAFF'; body: string; createdAt: string }
+const ACTIVE_TICKET_KEY = 'savoris.support.active'
 
 function readActiveTicket(): Ticket | null {
   try {
@@ -46,12 +46,11 @@ function formatMessageTime(iso?: string) {
 }
 
 export function CustomerSupport() {
-  const { state } = useLocation()
-  const handoff = (state ?? {}) as Handoff
-  const [name, setName] = useState('')
-  const [phone, setPhone] = useState('')
+  const customerSession = getCustomerSession()
+  const [name, setName] = useState(() => customerSession?.customer.fullName ?? '')
+  const [phone, setPhone] = useState(() => customerSession?.customer.phone ?? '')
   const [branchId, setBranchId] = useState('')
-  const [issue, setIssue] = useState(handoff.question ?? '')
+  const [issue, setIssue] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [branches, setBranches] = useState<Branch[]>([])
@@ -69,32 +68,59 @@ export function CustomerSupport() {
       .catch(() => setBranches([]))
   }, [])
 
+  const activeRefCode = activeTicket?.referenceCode
+  const activeToken = activeTicket?.accessToken
+
   useEffect(() => {
-    if (!activeTicket) return
+    if (!activeRefCode || !activeToken) return
     let live = true
+    let timer: number | undefined
     const refresh = async () => {
       try {
-        const result = await getWithHeaders<SupportMessage[]>(
-          `/public/support-tickets/${activeTicket.referenceCode}/messages`,
-          { 'X-Support-Token': activeTicket.accessToken },
-        )
-        if (live) {
-          setMessages(result)
-          setError('')
+        const [result, statusRes] = await Promise.all([
+          getWithHeaders<SupportMessage[]>(
+            `/public/support-tickets/${activeRefCode}/messages`,
+            { 'X-Support-Token': activeToken },
+          ),
+          getWithHeaders<TicketStatusPayload>(
+            `/public/support-tickets/${activeRefCode}`,
+            { 'X-Support-Token': activeToken },
+          ).catch((err: unknown) => {
+            if (err instanceof ApiError && (err.status === 401 || err.status === 404)) throw err
+            return null
+          }),
+        ])
+        if (!live) return
+        setMessages(result)
+        setError('')
+        const nextStatus = statusRes && !Array.isArray(statusRes) && typeof statusRes === 'object' ? statusRes.status : undefined
+        if (nextStatus) {
+          setActiveTicket((prev) => {
+            if (!prev || prev.status === nextStatus) return prev
+            const updated = { ...prev, status: nextStatus }
+            sessionStorage.setItem(ACTIVE_TICKET_KEY, JSON.stringify(updated))
+            return updated
+          })
         }
-      } catch {
-        if (live) setError('Mình đang thử kết nối lại với nhân viên hỗ trợ…')
+      } catch (cause) {
+        if (!live) return
+        if (cause instanceof ApiError && (cause.status === 401 || cause.status === 404)) {
+          if (timer !== undefined) window.clearInterval(timer)
+          setError('Phiên theo dõi yêu cầu này không còn hợp lệ hoặc đã hết hạn. Bạn có thể tạo yêu cầu mới.')
+          return
+        }
+        setError('Mình đang thử kết nối lại với nhân viên hỗ trợ…')
       }
     }
     void refresh()
-    const timer = window.setInterval(() => {
+    timer = window.setInterval(() => {
       void refresh()
     }, 4000)
     return () => {
       live = false
-      window.clearInterval(timer)
+      if (timer !== undefined) window.clearInterval(timer)
     }
-  }, [activeTicket])
+  }, [activeRefCode, activeToken])
 
   useEffect(() => {
     if (messages.length > prevMsgCountRef.current) {
@@ -106,8 +132,16 @@ export function CustomerSupport() {
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (busy) return
+    if (!name.trim()) {
+      setError('Vui lòng nhập họ và tên.')
+      return
+    }
     if (!isValidVnPhone(phone)) {
       setError(VN_PHONE_ERROR)
+      return
+    }
+    if (!issue.trim()) {
+      setError('Vui lòng mô tả nội dung cần hỗ trợ.')
       return
     }
     setBusy(true)
@@ -117,8 +151,7 @@ export function CustomerSupport() {
         customerName: name.trim(),
         customerPhone: normalizeVnPhone(phone),
         branchId: branchId ? Number(branchId) : null,
-        issue,
-        conversationContext: handoff.answer ? `Trả lời của trợ lý: ${handoff.answer}` : null,
+        issue: issue.trim(),
       })
       sessionStorage.setItem(ACTIVE_TICKET_KEY, JSON.stringify(result))
       prevMsgCountRef.current = 0
@@ -167,6 +200,7 @@ export function CustomerSupport() {
     prevMsgCountRef.current = 0
     setActiveTicket(null)
     setMessages([])
+    setIssue('')
     setChatDraft('')
     setError('')
   }
@@ -183,7 +217,7 @@ export function CustomerSupport() {
   }
 
   function senderName(senderType: SupportMessage['senderType']) {
-    return senderType === 'CUSTOMER' ? 'Bạn' : senderType === 'STAFF' ? 'Nhân viên Savoris' : 'Trợ lí alibibee'
+    return senderType === 'CUSTOMER' ? 'Bạn' : 'Nhân viên Savoris'
   }
 
   const hasStaffReply = messages.some(m => m.senderType === 'STAFF')
@@ -241,7 +275,7 @@ export function CustomerSupport() {
                 </div>
 
                 <p className="cs-ticket-card__note">
-                  Trợ lí alibibee đã chuyển yêu cầu đến nhân viên Savoris.
+                  Yêu cầu của bạn đã được chuyển đến nhân viên Savoris.
                 </p>
               </div>
 
@@ -289,7 +323,7 @@ export function CustomerSupport() {
               <div className="support-chat__messages" aria-live="polite">
                 {messages.length === 0 ? (
                   <div className="support-chat__waiting">
-                    <Sparkles size={18} aria-hidden="true" />
+                    <Clock size={16} aria-hidden="true" />
                     <p>Đang kết nối với nhân viên hỗ trợ…</p>
                   </div>
                 ) : (
@@ -303,7 +337,7 @@ export function CustomerSupport() {
                             className={`support-chat__msg-avatar support-chat__msg-avatar--${role}`}
                             aria-hidden="true"
                           >
-                            {message.senderType === 'ASSISTANT' ? <Sparkles size={13} /> : 'SV'}
+                            SV
                           </div>
                         )}
                         <article className={`support-chat__message support-chat__message--${role}`}>
@@ -355,13 +389,13 @@ export function CustomerSupport() {
               <div className="cs-card support-chat__intro">
                 <div className="cs-intro-head">
                   <span className="cs-intro-badge" aria-hidden="true">
-                    <Sparkles size={14} />
+                    <ShieldCheck size={14} />
                   </span>
-                  <strong>Trợ lí alibibee</strong>
+                  <strong>Chăm sóc khách hàng Savoris</strong>
                 </div>
                 <p>
-                  Xin chào, tôi sẽ chuyển cuộc trò chuyện này cho nhân viên Savoris. Cho tôi xin tên và số điện thoại để
-                  nhân viên hỗ trợ bạn nhé.
+                  Cho chúng tôi biết họ tên, số điện thoại và nội dung cần hỗ trợ để nhân viên Savoris phản hồi bạn
+                  sớm nhất.
                 </p>
               </div>
 
@@ -374,13 +408,6 @@ export function CustomerSupport() {
                   <li>Hóa đơn, ưu đãi thành viên và góp ý dịch vụ</li>
                 </ul>
               </div>
-
-              {handoff.answer && (
-                <details className="customer-support__context">
-                  <summary>Ngữ cảnh từ trợ lý</summary>
-                  <p>{handoff.answer}</p>
-                </details>
-              )}
             </aside>
 
             <form className="customer-support__form" onSubmit={submit}>

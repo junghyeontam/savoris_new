@@ -31,7 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Phase 4 (partial PO receive, FEFO batches/expiry, supplier AP, stock transfers, waste & dish COGS),
+ * Phase 4 (partial PO receive, FEFO batches/expiry, supplier AP, waste & dish COGS),
  * Phase 5 (loyalty tiers & earn multiplier), and Phase 6 (cost & gross profit report).
  */
 class InventorySupplyAndProfitTest extends IntegrationTestSupport {
@@ -77,7 +77,7 @@ class InventorySupplyAndProfitTest extends IntegrationTestSupport {
     }
 
     @Test
-    void partialPurchaseReceive_createsFefoBatches_tracksPayable_andStockTransferMovesCostAcrossBranches() throws Exception {
+    void partialPurchaseReceive_createsFefoBatches_tracksPayable_andComputesDishCogsAndGrossProfit() throws Exception {
         // 1. Draft & order PO for 10 kg beef @ 200,000 VND at branchA
         String draft = mockMvc.perform(post("/purchase-orders").with(as(managerA))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -142,31 +142,13 @@ class InventorySupplyAndProfitTest extends IntegrationTestSupport {
             .andExpect(jsonPath("$", hasSize(1)))
             .andExpect(jsonPath("$[0].batchCode").value("LOT-A"));
 
-        // 4. Stock transfer: Branch B requests 5 kg from Branch A
-        String tr = mockMvc.perform(post("/stock-transfers").with(as(managerB))
+        // 4. FEFO depletion verified directly at Branch A via 5 kg waste (depletes 4 kg LOT-A first, leaves 5 kg LOT-B)
+        mockMvc.perform(post("/inventory/branch/" + branchA.getId() + "/waste").with(as(managerA))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"fromBranchId\":" + branchA.getId() + ",\"toBranchId\":" + branchB.getId()
-                    + ",\"note\":\"Cần gấp\",\"items\":[{\"ingredientId\":" + beef.getId() + ",\"quantity\":5}]}"))
-            .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.status").value("REQUESTED"))
-            .andReturn().getResponse().getContentAsString();
-        int trId = JsonPath.read(tr, "$.id");
-
-        // Destination branch cannot approve or dispatch source branch stock
-        mockMvc.perform(put("/stock-transfers/" + trId + "/approve").with(as(managerB))).andExpect(status().isForbidden());
-        mockMvc.perform(put("/stock-transfers/" + trId + "/approve").with(as(managerA)))
+                .content("{\"ingredientId\":" + beef.getId() + ",\"quantity\":5,\"reason\":\"Kiểm tra xuất FEFO\"}"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("APPROVED"));
-        mockMvc.perform(put("/stock-transfers/" + trId + "/dispatch").with(as(managerA)))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("IN_TRANSIT"))
-            .andExpect(jsonPath("$.items[0].unitCostSnapshot").value(200000.0));
+            .andExpect(jsonPath("$.quantity").value(5));
 
-        // Cannot cancel once IN_TRANSIT; source branch cannot receive for destination
-        mockMvc.perform(put("/stock-transfers/" + trId + "/cancel").with(as(managerA))).andExpect(status().isConflict());
-        mockMvc.perform(put("/stock-transfers/" + trId + "/receive").with(as(managerA))).andExpect(status().isForbidden());
-
-        // FEFO verified: LOT-A (4 kg) is depleted, LOT-B has 5 kg left at Branch A
         assertThat(batchRepository.findActiveByBranch(branchA.getId()))
             .singleElement()
             .satisfies(b -> {
@@ -174,13 +156,16 @@ class InventorySupplyAndProfitTest extends IntegrationTestSupport {
                 assertThat(b.getRemainingQuantity()).isEqualByComparingTo("5");
             });
 
-        // Destination branch confirms receipt
-        mockMvc.perform(put("/stock-transfers/" + trId + "/receive").with(as(managerB)))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("RECEIVED"));
-
         assertThat(inventoryRepository.findByBranchIdAndIngredientId(branchA.getId(), beef.getId()).orElseThrow().getQuantity())
             .isEqualByComparingTo("5");
+
+        // Branch B direct-receives 5 kg beef @ 200,000 VND for recipe COGS & gross profit test
+        mockMvc.perform(post("/purchase-orders/direct-receive").with(as(managerB))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"branchId\":" + branchB.getId() + ",\"supplierId\":" + supplier.getId()
+                    + ",\"paid\":true,\"paymentMethod\":\"CASH\",\"items\":[{\"ingredientId\":"
+                    + beef.getId() + ",\"quantity\":5,\"unitPrice\":200000}]}"))
+            .andExpect(status().isCreated());
         var invB = inventoryRepository.findByBranchIdAndIngredientId(branchB.getId(), beef.getId()).orElseThrow();
         assertThat(invB.getQuantity()).isEqualByComparingTo("5");
         assertThat(invB.getAvgUnitCost()).isEqualByComparingTo("200000");

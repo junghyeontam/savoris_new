@@ -277,15 +277,6 @@ public class BranchServiceImpl implements BranchService {
         return rows.stream().sorted(Comparator.comparing(BranchEntity::getCode)).map(this::view).toList();
     }
 
-    @Override
-    public List<BranchResponse> searchBranches(String name) {
-        return branchRepository.findByNameContainingIgnoreCase(name)
-            .stream()
-            .filter(b -> b.getStatus() == BranchStatus.ACTIVE)
-            .map(this::view)
-            .toList();
-    }
-
     private void assertSafeToArchive(Integer branchId) {
         int openOrders = orderRepository.findByBranchIdAndStatusInOrderByIdAsc(
             branchId, List.of(OrderStatus.OPEN, OrderStatus.AWAITING_PAYMENT)).size();

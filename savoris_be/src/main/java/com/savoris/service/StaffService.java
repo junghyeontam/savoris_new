@@ -19,5 +19,4 @@ public interface StaffService {
     List<StaffDetailResponse> getStaffByBranch(Integer actorId, Integer branchId);
     /** The owner's list across the chain; a manager always gets their own branch */
     List<StaffDetailResponse> list(Integer actorId, Integer branchId, StaffRole role, String query);
-    List<StaffDetailResponse> searchStaff(Integer actorId, String fullName);
 }

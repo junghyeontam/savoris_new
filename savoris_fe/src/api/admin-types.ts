@@ -42,27 +42,6 @@ export interface ReservationPolicy {
   effectiveCapacity: number; pendingHoldMinutes: number; noShowGraceMinutes: number
 }
 
-/** One role a staff member holds in one scope (GET/POST/DELETE /staff/{id}/assignments) */
-export interface RoleAssignmentResponse {
-  id: number
-  staffId: number
-  role: string
-  roleName: string
-  scopeType: 'GLOBAL' | 'BRANCH' | 'REGION' | 'DEPARTMENT' | 'ASSIGNED' | 'OWN'
-  branchId?: number | null
-  source: string
-  status: 'ACTIVE' | 'INACTIVE' | 'REVOKED'
-  /** ACTIVE and inside its validity window right now */
-  effective: boolean
-  /** Mirrors the role on the staff profile; changed through the edit form, not here */
-  primary: boolean
-  validFrom: string
-  validTo?: string | null
-  createdBy?: number | null
-  revokedAt?: string | null
-  revokedBy?: number | null
-}
-
 export interface ApprovalResponse {
   id: number
   branchId: number
@@ -269,48 +248,6 @@ export interface ProfitReportResponse {
     grossProfit: number
     grossMarginPercent: number
     costKnown: boolean
-  }[]
-}
-
-export interface InventoryBatchResponse {
-  id: number
-  branchId: number
-  ingredientId: number
-  ingredientName?: string
-  unit?: string
-  purchaseOrderId?: number
-  stockTransferId?: number
-  batchCode: string
-  receivedQuantity: number
-  remainingQuantity: number
-  unitCost: number
-  expiryDate?: string
-  expired: boolean
-  receivedAt: string
-}
-
-export interface StockTransferResponse {
-  id: number
-  code: string
-  fromBranchId: number
-  fromBranchName?: string
-  toBranchId: number
-  toBranchName?: string
-  status: 'REQUESTED' | 'APPROVED' | 'IN_TRANSIT' | 'RECEIVED' | 'CANCELLED'
-  note?: string
-  requestedAt: string
-  dispatchedAt?: string
-  receivedAt?: string
-  items: {
-    id: number
-    ingredientId: number
-    ingredientName?: string
-    unit?: string
-    requestedQuantity: number
-    dispatchedQuantity?: number
-    receivedQuantity?: number
-    unitCostSnapshot?: number
-    expiryDate?: string
   }[]
 }
 

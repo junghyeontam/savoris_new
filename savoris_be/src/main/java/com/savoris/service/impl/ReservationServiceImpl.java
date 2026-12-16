@@ -269,13 +269,14 @@ public class ReservationServiceImpl implements ReservationService {
     }
 
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = ExpiredHoldException.class)
     public ReservationResponse assignTable(Integer staffId, Integer reservationId, Integer tableId) {
         ReservationEntity reservation = findForUpdate(staffId, reservationId, Permission.RESERVATION_MANAGE);
         if (!EnumSet.of(ReservationStatus.PENDING, ReservationStatus.CONFIRMED, ReservationStatus.CHECKED_IN)
             .contains(reservation.getStatus())) {
             throw new AppException(ErrorCode.INVALID_STATE, "Reservation is already " + reservation.getStatus());
         }
+        expireIfHoldElapsed(reservation);
         lockActiveBranch(reservation.getBranchId());
         Integer before = reservation.getTableId();
         reservation.setTableId(tableId == null ? null : checkTable(reservation, tableId).getId());
@@ -380,17 +381,6 @@ public class ReservationServiceImpl implements ReservationService {
             .toList();
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public List<ReservationResponse> getReservationsByCustomer(Integer staffId, Integer customerId) {
-        boolean global = branchAccessGuard.hasGlobal(staffId, Permission.RESERVATION_VIEW);
-        return reservationRepository.findByCustomerId(customerId)
-            .stream()
-            .filter(row -> global || branchAccessGuard.hasAtBranch(staffId, row.getBranchId(), Permission.RESERVATION_VIEW))
-            .map(ReservationResponse::from)
-            .toList();
-    }
-
     /** Public: the slots of that day inside the branch's opening windows (no branch-wide capacity cap) */
     @Override
     @Transactional(readOnly = true)
@@ -398,6 +388,9 @@ public class ReservationServiceImpl implements ReservationService {
         BranchEntity branch = branchRepository.findById(branchId)
             .filter(b -> b.getStatus() == BranchStatus.ACTIVE)
             .orElseThrow(() -> new AppException(ErrorCode.BRANCH_NOT_FOUND));
+        if (!Boolean.TRUE.equals(branch.getOnlineBookingEnabled())) {
+            return List.of();
+        }
         int slotMinutes = branch.getReservationSlotMinutes();
         int duration = branch.getReservationDurationMinutes();
         LocalDateTime now = LocalDateTime.now();

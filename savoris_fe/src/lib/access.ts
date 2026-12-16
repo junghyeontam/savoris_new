@@ -132,7 +132,7 @@ export const ROLE_MATRIX: RoleMatrixRow[] = [
     label: 'Quản lý cơ sở',
     scope: 'Chi nhánh được giao',
     home: '/admin/overview',
-    capabilities: 'Tổng quan & Báo cáo CN, Quản lý & tiếp nhận Đơn hàng & Mang về, Đặt bàn & Hàng chờ, Sơ đồ bàn & Bố cục, Xem Bếp/Bar, Phê duyệt 2 cấp (hủy món, giảm giá vượt ngưỡng, hoàn tiền), Kho & Lô FEFO & Chuyển kho & Nhập hàng, Nhân sự & Chấm công CN (hồ sơ NV, ca mẫu, điểm danh, chốt công tháng), Hỗ trợ KH, Bật/tắt món CN, Khách hàng, Giờ mở cửa CN, Tài khoản máy trạm CN (POS/KDS), Nhật ký CN.',
+    capabilities: 'Tổng quan & Báo cáo CN, Quản lý & tiếp nhận Đơn hàng & Mang về, Đặt bàn & Hàng chờ, Sơ đồ bàn & Bố cục, Xem Bếp/Bar, Phê duyệt 2 cấp (hủy món, giảm giá vượt ngưỡng, hoàn tiền), Kho & Nhập hàng & Kiểm kho/Báo hủy, Nhân sự & Chấm công CN (hồ sơ NV, ca mẫu, điểm danh, chốt công tháng), Hỗ trợ KH, Bật/tắt món CN, Khách hàng, Giờ mở cửa CN, Tài khoản máy trạm CN (POS/KDS), Nhật ký CN.',
     restrictions: 'Không xem/sửa chi nhánh khác; không tạo/sửa thực đơn gốc, khuyến mãi, VAT, ngân hàng; không mở khóa kỳ công đã chốt; không tự duyệt yêu cầu của chính mình.',
   },
   {

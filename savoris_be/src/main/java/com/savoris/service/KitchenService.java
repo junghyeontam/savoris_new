@@ -14,7 +14,6 @@ public interface KitchenService {
     default List<KitchenTicketResponse> getQueue(Integer staffId, Integer branchId) {
         return getQueue(staffId, branchId, null);
     }
-    List<KitchenTicketResponse> getVoidQueue(Integer staffId, Integer branchId);
     KitchenTicketResponse startCooking(Integer staffId, Integer itemId);
     /** The kitchen reports a problem on a dish; out of stock also marks the dish sold out at the branch */
     KitchenTicketResponse reportIssue(Integer staffId, Integer itemId, com.savoris.constant.KitchenIssueType type, String note);

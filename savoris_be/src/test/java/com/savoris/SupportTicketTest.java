@@ -37,6 +37,8 @@ class SupportTicketTest extends IntegrationTestSupport {
         assertThat(code).matches("HT\\d{6}-[A-Z2-9]{4}");
 
         // The request is the first message; only the right token reads it, and an unknown code looks the same
+        mockMvc.perform(get("/public/support-tickets/" + code).header(TOKEN, token))
+            .andExpect(status().isOk());
         String thread = mockMvc.perform(get("/public/support-tickets/" + code + "/messages").header(TOKEN, token))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(JsonPath.<List<String>>read(thread, "$[*].senderType")).containsExactly("CUSTOMER");

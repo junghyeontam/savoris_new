@@ -27,7 +27,16 @@ describe('Public booking page', () => {
       branchId: 1, guestName: 'Khách demo', guestPhone: '0912345678', reservationDate: '2026-10-26T15:30:00', numberOfGuests: 2,
     })))
     expect(await screen.findByText('DB-41')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Hẹn gặp bạn tại Savoris' })).toBeInTheDocument()
+    expect(screen.getByText(/CN01 · Hoàn Kiếm/)).toBeInTheDocument()
+    expect(screen.getByText('15:30 · 26/10/2026')).toBeInTheDocument()
+    expect(screen.getByText('2 khách')).toBeInTheDocument()
+    expect(screen.getByText('Khách demo')).toBeInTheDocument()
+    expect(screen.getByText('0912345678')).toBeInTheDocument()
     expect(getMock).not.toHaveBeenCalledWith('/public/site')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đặt bàn khác' }))
+    expect(await screen.findByRole('heading', { name: 'Đặt bàn tại Savoris' })).toBeInTheDocument()
   })
 
   it('allows clearing Số khách without sticking at 0 and strips leading zeros on input', async () => {

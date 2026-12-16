@@ -181,4 +181,28 @@ describe('OrdersAdminPage compact master-detail and filters', () => {
       { timeout: 1500 },
     )
   })
+
+  it('does not render a redundant scope warning banner when OWNER filters to one branch', async () => {
+    mockAuthState = {
+      can: (p: string) => ['CHAIN_SCOPE', 'ORDER_VIEW', 'PRICE_VIEW', 'TAKEAWAY_VIEW'].includes(p),
+      branchId: 2,
+      branches: [
+        { id: 1, code: 'CN01', name: 'Hoàn Kiếm' },
+        { id: 2, code: 'CN02', name: 'Cầu Giấy' },
+      ],
+      setBranchId: vi.fn(),
+    }
+
+    render(
+      <MemoryRouter>
+        <OrdersAdminPage />
+      </MemoryRouter>,
+    )
+
+    await screen.findByRole('list', { name: 'Danh sách mã đơn hàng' })
+    expect(screen.queryByText(/Đang lọc riêng phạm vi/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Xem toàn chuỗi' })).not.toBeInTheDocument()
+    expect(vi.mocked(get)).toHaveBeenCalledTimes(1)
+    expect(String(vi.mocked(get).mock.calls[0]?.[0] ?? '')).toContain('branchId=2')
+  })
 })

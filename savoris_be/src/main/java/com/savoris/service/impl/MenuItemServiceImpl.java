@@ -118,15 +118,6 @@ public class MenuItemServiceImpl implements MenuItemService {
     }
 
     @Override
-    public List<MenuItemResponse> getItemsByCategory(Integer categoryId) {
-        return itemRepository.findByCategoryId(categoryId)
-            .stream()
-            .filter(item -> Boolean.TRUE.equals(item.getIsActive()) && item.getDeletedAt() == null)
-            .map(MenuItemResponse::from)
-            .toList();
-    }
-
-    @Override
     public List<MenuItemResponse> searchItems(String name) {
         return itemRepository.findByNameContainingIgnoreCase(name)
             .stream()

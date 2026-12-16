@@ -137,8 +137,11 @@ async function request<T>(method: string, path: string, body?: unknown, auth = f
     try { parsed = JSON.parse(text) } catch { parsed = undefined }
   }
   if (!res.ok) {
-    if (auth && res.status === 401) saveCustomerSession(null)
-    throw new ApiError(res.status, parsed as ErrorResponse | undefined)
+    const errBody = parsed as ErrorResponse | undefined
+    if (auth && res.status === 401 && errBody?.code !== 'INVALID_CREDENTIALS') {
+      saveCustomerSession(null)
+    }
+    throw new ApiError(res.status, errBody)
   }
   return parsed as T
 }

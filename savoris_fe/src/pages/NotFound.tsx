@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router-dom'
+import './public-branch.css'
 
 export function NotFound() {
   const { pathname } = useLocation()

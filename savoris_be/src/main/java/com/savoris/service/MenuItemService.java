@@ -11,6 +11,5 @@ public interface MenuItemService {
     MenuItemResponse getItem(Integer itemId);
     MenuItemResponse updateItem(Integer itemId, UpdateMenuItemRequest request);
     void deleteItem(Integer itemId);
-    List<MenuItemResponse> getItemsByCategory(Integer categoryId);
     List<MenuItemResponse> searchItems(String name);
 }

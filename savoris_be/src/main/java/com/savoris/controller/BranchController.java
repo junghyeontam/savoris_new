@@ -129,24 +129,6 @@ public class BranchController {
         return ResponseEntity.ok(response);
     }
 
-    @GetMapping("/search")
-    @Operation(
-        summary = "Tìm kiếm chi nhánh",
-        description = "Tìm kiếm chi nhánh theo tên"
-    )
-    @SecurityRequirement(name = "bearerAuth")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Danh sách chi nhánh tìm kiếm được"),
-        @ApiResponse(responseCode = "401", description = "Chưa xác thực",
-            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    })
-    public ResponseEntity<List<BranchResponse>> searchBranches(
-        @RequestParam(name = "q") String query
-    ) {
-        List<BranchResponse> response = branchService.searchBranches(query);
-        return ResponseEntity.ok(response);
-    }
-
     @PutMapping("/{branchId}/status")
     @PreAuthorize(Can.BRANCH_MANAGE)
     @Operation(summary = "Đổi trạng thái chi nhánh", description = "ACTIVE: Đang hoạt động, INACTIVE: Tạm ngưng, CLOSED: Lưu trữ")

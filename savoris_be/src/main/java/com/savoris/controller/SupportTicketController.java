@@ -5,6 +5,7 @@ import com.savoris.dto.request.SupportMessageRequest;
 import com.savoris.dto.request.SupportTicketStatusRequest;
 import com.savoris.dto.response.SupportMessageResponse;
 import com.savoris.dto.response.SupportTicketCreatedResponse;
+import com.savoris.dto.response.SupportTicketPublicStatusResponse;
 import com.savoris.dto.response.SupportTicketResponse;
 import com.savoris.security.Can;
 import com.savoris.security.CurrentUser;
@@ -37,6 +38,13 @@ public class SupportTicketController {
     @Operation(summary = "Khách gửi yêu cầu hỗ trợ", description = "Trả về mã yêu cầu và access token (chỉ hiện một lần)")
     public ResponseEntity<SupportTicketCreatedResponse> open(@Valid @RequestBody CreateSupportTicketRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(supportTicketService.open(request));
+    }
+
+    @GetMapping("/public/support-tickets/{referenceCode}")
+    @Operation(summary = "Khách xem trạng thái yêu cầu", description = "Cần header X-Support-Token")
+    public ResponseEntity<SupportTicketPublicStatusResponse> guestStatus(
+        @PathVariable String referenceCode, @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+        return ResponseEntity.ok(supportTicketService.guestStatus(referenceCode, token));
     }
 
     @GetMapping("/public/support-tickets/{referenceCode}/messages")

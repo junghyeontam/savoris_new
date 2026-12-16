@@ -617,6 +617,7 @@ public class OrderServiceImpl implements OrderService {
         order.setTakeawayStage(TakeawayStage.COMPLETED);
         order.setClosedBy(staffId);
         order.setClosedAt(now);
+        linkCustomerByPhoneIfMissing(order);
         orderRepository.save(order);
         loyaltyService.earn(order);
         auditLogger.log(staffId, order.getBranchId(), "TAKEAWAY_HANDOVER_COMPLETED", "ORDER", orderId, null,
@@ -1056,7 +1057,9 @@ public class OrderServiceImpl implements OrderService {
         split.setBranchId(source.getBranchId());
         split.setType(source.getType());
         split.setTableId(source.getTableId());
-        split.setCustomerId(null);
+        split.setCustomerId(source.getCustomerId());
+        split.setGuestPhone(source.getGuestPhone());
+        split.setGuestName(source.getGuestName());
         split.setStatus(OrderStatus.OPEN);
         split.setOpenedBy(source.getOpenedBy());
         split.setDiningSessionId(source.getDiningSessionId());
@@ -1254,6 +1257,7 @@ public class OrderServiceImpl implements OrderService {
         }
         order.setClosedBy(staffId);
         order.setClosedAt(LocalDateTime.now());
+        linkCustomerByPhoneIfMissing(order);
         orderRepository.save(order);
         releaseTable(order, TableStatus.CLEANING, staffId, "PAID");
         loyaltyService.earn(order);
@@ -1296,7 +1300,8 @@ public class OrderServiceImpl implements OrderService {
         }
         LocalDateTime now = LocalDateTime.now();
         // The guest said the money left their account: whoever cancels owes them a refund unless it never arrives
-        if (order.getStatus() == OrderStatus.AWAITING_PAYMENT && order.getPayMethod() == PaymentMethod.BANK_TRANSFER
+        if ((order.getStatus() == OrderStatus.AWAITING_PAYMENT || order.getStatus() == OrderStatus.OPEN)
+            && order.getPayMethod() == PaymentMethod.BANK_TRANSFER
             && order.getTransferClaimedAt() != null) {
             order.setRefundDueAt(now);
         }
@@ -1321,6 +1326,15 @@ public class OrderServiceImpl implements OrderService {
 
         log.info("Cancelled order {}", order.getCode());
         return enrichResponse(order, orderItemRepository.findByOrderId(orderId));
+    }
+
+    private void linkCustomerByPhoneIfMissing(OrderEntity order) {
+        if (order.getCustomerId() != null || order.getGuestPhone() == null || order.getGuestPhone().isBlank()) {
+            return;
+        }
+        customerRepository.findByPhone(order.getGuestPhone().trim())
+            .map(com.savoris.entity.CustomerEntity::getId)
+            .ifPresent(order::setCustomerId);
     }
 
     @Override
@@ -1353,26 +1367,6 @@ public class OrderServiceImpl implements OrderService {
             auditLogger.json(Map.of("order", order.getCode())));
         log.info("Refund for cancelled order {} settled by staff {}", order.getCode(), staffId);
         return toResponse(order, orderItemRepository.findByOrderId(orderId));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<OrderResponse> getOrdersByCustomer(Integer staffId, Integer customerId) {
-        // Customers are shared across the chain, but branch staff only see the orders placed at their own branch
-        StaffEntity staff = branchAccessGuard.staff(staffId);
-        List<OrderEntity> orders;
-        if (branchAccessGuard.hasGlobal(staffId, Permission.ORDER_VIEW)) {
-            orders = orderRepository.findByCustomerId(customerId);
-        } else {
-            if (staff.getBranchId() == null) {
-                throw new AppException(ErrorCode.FORBIDDEN, "Choose a branch to view customer orders");
-            }
-            // This endpoint has no branch selector. Multi-branch accounts fail closed instead of mixing scopes.
-            branchAccessGuard.check(staffId, staff.getBranchId());
-            branchAccessGuard.check(staffId, staff.getBranchId(), Permission.ORDER_VIEW);
-            orders = orderRepository.findByCustomerIdAndBranchId(customerId, staff.getBranchId());
-        }
-        return toResponses(orders);
     }
 
     private OrderEntity findOrder(Integer orderId) {

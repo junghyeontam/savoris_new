@@ -1,4 +1,4 @@
-import { Award, CalendarDays, ExternalLink, LockKeyhole, LogOut, Mail, Phone, ReceiptText, RefreshCw, ShoppingBag, User, UtensilsCrossed, XCircle } from 'lucide-react'
+import { Award, CalendarDays, Eye, EyeOff, ExternalLink, LockKeyhole, LogOut, Mail, Phone, ReceiptText, RefreshCw, ShoppingBag, User, UtensilsCrossed, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
@@ -21,10 +21,12 @@ import {
   type CustomerSession,
 } from '../api/customer-client'
 import { WebsiteFooter, WebsiteHeader } from '../components/site/RestaurantWebsite'
+import { confirmDialog } from '../components/ui/Dialog'
 import { RESERVATION_STATUS_LABEL } from '../lib/access'
 import { money, ORDER_TYPE_LABEL } from '../lib/format'
 import { VN_PHONE_ERROR, isValidVnPhone, normalizeVnPhone } from '../lib/phone'
 import { applySeo } from '../lib/seo'
+import { passwordProblem } from './ChangePassword'
 import './customer-account.css'
 
 const TIER_LABEL: Record<string, string> = {
@@ -49,7 +51,7 @@ const TAKEAWAY_STAGE_LABEL: Record<string, string> = {
   READY_FOR_PICKUP: 'Sẵn sàng nhận món',
   COMPLETED: 'Đã bàn giao',
   CANCELLED: 'Đã hủy',
-  REJECTED: 'Bị từ chối',
+  REJECTED: 'Đã từ chối',
 }
 
 function formatDateTime(iso?: string) {
@@ -101,6 +103,8 @@ export function CustomerAccountPage() {
 
   const [curPass, setCurPass] = useState('')
   const [newPass, setNewPass] = useState('')
+  const [confirmPass, setConfirmPass] = useState('')
+  const [showPass, setShowPass] = useState(false)
   const [passMsg, setPassMsg] = useState('')
   const [passErr, setPassErr] = useState('')
   const [passBusy, setPassBusy] = useState(false)
@@ -115,13 +119,23 @@ export function CustomerAccountPage() {
   const loadMemberData = useCallback(async () => {
     setLoadingData(true)
     try {
-      const [, resList, orderList] = await Promise.all([
-        fetchCustomerMe().catch(() => null),
-        fetchMyReservations().catch(() => []),
-        fetchMyOrders().catch(() => []),
+      const [, resOut, orderOut] = await Promise.allSettled([
+        fetchCustomerMe(),
+        fetchMyReservations(),
+        fetchMyOrders(),
       ])
-      setReservations(resList)
-      setOrders(orderList)
+      if (resOut.status === 'fulfilled') {
+        setReservations(Array.isArray(resOut.value) ? resOut.value : [])
+        setResErr('')
+      } else {
+        setResErr(resOut.reason instanceof ApiError ? resOut.reason.message : 'Không tải được lịch đặt bàn')
+      }
+      if (orderOut.status === 'fulfilled') {
+        setOrders(Array.isArray(orderOut.value) ? orderOut.value : [])
+        setOrderErr('')
+      } else {
+        setOrderErr(orderOut.reason instanceof ApiError ? orderOut.reason.message : 'Không tải được lịch sử đơn hàng')
+      }
     } finally {
       setLoadingData(false)
     }
@@ -135,6 +149,13 @@ export function CustomerAccountPage() {
   }, [session?.customer.id, loadMemberData])
 
   async function handleCancelReservation(r: CustomerReservationSummary) {
+    const ok = await confirmDialog({
+      title: `Hủy lịch đặt bàn DB-${r.id}?`,
+      message: `Lịch đặt tại ${publicBranchDisplayName(r.branchName)} lúc ${formatDateTime(r.reservedAt)} sẽ bị hủy.`,
+      confirmLabel: 'Hủy đặt bàn',
+      danger: true,
+    })
+    if (!ok) return
     setResErr(''); setResMsg('')
     setCancellingId(r.id)
     try {
@@ -143,17 +164,26 @@ export function CustomerAccountPage() {
       setResMsg(`Đã hủy lịch đặt bàn DB-${r.id}.`)
     } catch (err) {
       setResErr(err instanceof ApiError ? err.message : 'Không thể hủy lịch đặt bàn lúc này')
+      void loadMemberData()
     } finally {
       setCancellingId(null)
     }
   }
 
   async function handleCancelOrder(o: CustomerOrderSummary) {
+    const ok = await confirmDialog({
+      title: `Hủy đơn hàng ${o.code}?`,
+      message: 'Đơn hàng sẽ bị hủy và hoàn lại điểm thưởng đã sử dụng (nếu có).',
+      confirmLabel: 'Hủy đơn hàng',
+      danger: true,
+    })
+    if (!ok) return
     setOrderErr(''); setOrderMsg('')
     setCancellingOrderId(o.id)
     try {
       const updated = await cancelMyOrder(o.id)
       setOrders((prev) => prev.map((item) => (item.id === o.id ? updated : item)))
+      void fetchCustomerMe().catch(() => null)
       setOrderMsg(`Đã hủy đơn hàng ${o.code}.`)
     } catch (err) {
       setOrderErr(err instanceof ApiError ? err.message : 'Không thể hủy đơn hàng lúc này')
@@ -208,10 +238,27 @@ export function CustomerAccountPage() {
     e.preventDefault()
     if (passBusy) return
     setPassErr(''); setPassMsg('')
+    if (!curPass) {
+      setPassErr('Vui lòng nhập mật khẩu hiện tại')
+      return
+    }
+    const pwErr = passwordProblem(newPass, session?.customer.phone)
+    if (pwErr) {
+      setPassErr(pwErr.replace('tên đăng nhập', 'số điện thoại'))
+      return
+    }
+    if (newPass === curPass) {
+      setPassErr('Mật khẩu mới phải khác mật khẩu hiện tại')
+      return
+    }
+    if (newPass !== confirmPass) {
+      setPassErr('Hai lần nhập mật khẩu mới chưa khớp')
+      return
+    }
     setPassBusy(true)
     try {
       await changeCustomerPassword({ currentPassword: curPass, newPassword: newPass })
-      setCurPass(''); setNewPass('')
+      setCurPass(''); setNewPass(''); setConfirmPass('')
       setPassMsg('Đã đổi mật khẩu thành công.')
     } catch (err) {
       setPassErr(err instanceof ApiError ? err.message : 'Không đổi được mật khẩu')
@@ -354,7 +401,7 @@ export function CustomerAccountPage() {
                   </div>
                   {resMsg && <div className="svc-alert svc-alert--ok" role="status" style={{ marginBottom: 12 }}>{resMsg}</div>}
                   {resErr && <div className="svc-alert" role="alert" style={{ marginBottom: 12 }}>{resErr}</div>}
-                  {loadingData ? <div className="svc-empty"><p>Đang tải lịch đặt bàn…</p></div> : reservations.length === 0 ? (
+                  {loadingData && reservations.length === 0 ? <div className="svc-empty"><p>Đang tải lịch đặt bàn…</p></div> : reservations.length === 0 ? (
                     <div className="svc-empty">
                       <span className="svc-empty-icon" aria-hidden="true"><CalendarDays size={20} /></span>
                       <h3>Chưa có lịch đặt bàn</h3>
@@ -376,6 +423,9 @@ export function CustomerAccountPage() {
                               <div className="svc-card-code">MÃ ĐẶT BÀN · DB-{r.id}{r.tableName ? ` · BÀN ${r.tableName}` : ''}</div>
                               <h3>{publicBranchDisplayName(r.branchName)}</h3>
                               <p>{formatDateTime(r.reservedAt)} · {r.guestCount} khách</p>
+                              {r.status === 'PENDING' && r.holdExpiresAt && (
+                                <p className="svc-card-note">Giữ chỗ đến: {formatDateTime(r.holdExpiresAt)}</p>
+                              )}
                               {r.note && <p className="svc-card-note">Ghi chú: {r.note}</p>}
                               {r.statusReason && (
                                 <p className="svc-card-reason">Lý do: {r.statusReason}</p>
@@ -412,7 +462,7 @@ export function CustomerAccountPage() {
                   </div>
                   {orderMsg && <div className="svc-alert svc-alert--ok" role="status" style={{ marginBottom: 12 }}>{orderMsg}</div>}
                   {orderErr && <div className="svc-alert" role="alert" style={{ marginBottom: 12 }}>{orderErr}</div>}
-                  {loadingData ? <div className="svc-empty"><p>Đang tải lịch sử đơn hàng…</p></div> : orders.length === 0 ? (
+                  {loadingData && orders.length === 0 ? <div className="svc-empty"><p>Đang tải lịch sử đơn hàng…</p></div> : orders.length === 0 ? (
                     <div className="svc-empty">
                       <span className="svc-empty-icon" aria-hidden="true"><ReceiptText size={20} /></span>
                       <h3>Chưa có lịch sử đơn hàng</h3>
@@ -488,8 +538,8 @@ export function CustomerAccountPage() {
                         <p>Tên hiển thị trên thẻ hội viên và các đánh giá món ăn.</p>
                       </div>
                     </div>
-                    {profileMsg && <div className="svc-alert svc-alert--ok">{profileMsg}</div>}
-                    {profileErr && <div className="svc-alert">{profileErr}</div>}
+                    {profileMsg && <div className="svc-alert svc-alert--ok" role="status">{profileMsg}</div>}
+                    {profileErr && <div className="svc-alert" role="alert">{profileErr}</div>}
                     <label className="svc-field">
                       <span>Họ và tên</span>
                       <input required minLength={2} value={editName} onChange={(e) => setEditName(e.target.value)} />
@@ -503,7 +553,7 @@ export function CustomerAccountPage() {
                     </div>
                   </form>
 
-                  <form className="svc-box svc-form" onSubmit={savePassword}>
+                  <form className="svc-box svc-form" onSubmit={savePassword} noValidate>
                     <div className="svc-box-head">
                       <span className="svc-box-icon" aria-hidden="true"><LockKeyhole size={16} /></span>
                       <div>
@@ -511,15 +561,56 @@ export function CustomerAccountPage() {
                         <p>Mật khẩu mới tối thiểu 8 ký tự, bao gồm cả chữ và số.</p>
                       </div>
                     </div>
-                    {passMsg && <div className="svc-alert svc-alert--ok">{passMsg}</div>}
-                    {passErr && <div className="svc-alert">{passErr}</div>}
+                    {passMsg && <div className="svc-alert svc-alert--ok" role="status">{passMsg}</div>}
+                    {passErr && <div className="svc-alert" role="alert">{passErr}</div>}
                     <label className="svc-field">
                       <span>Mật khẩu hiện tại</span>
-                      <input required type="password" value={curPass} onChange={(e) => setCurPass(e.target.value)} placeholder="Nhập mật khẩu hiện tại" />
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                        <input
+                          required
+                          type={showPass ? 'text' : 'password'}
+                          maxLength={72}
+                          autoComplete="current-password"
+                          value={curPass}
+                          onChange={(e) => setCurPass(e.target.value)}
+                          placeholder="Nhập mật khẩu hiện tại"
+                          style={{ flex: 1 }}
+                        />
+                        <button
+                          type="button"
+                          className="svc-btn svc-btn--ghost svc-btn--sm"
+                          onClick={() => setShowPass((v) => !v)}
+                          aria-label={showPass ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                        >
+                          {showPass ? <EyeOff size={14} /> : <Eye size={14} />}
+                        </button>
+                      </div>
                     </label>
                     <label className="svc-field">
                       <span>Mật khẩu mới</span>
-                      <input required type="password" minLength={8} value={newPass} onChange={(e) => setNewPass(e.target.value)} placeholder="Ít nhất 8 ký tự, gồm chữ và số" />
+                      <input
+                        required
+                        type={showPass ? 'text' : 'password'}
+                        minLength={8}
+                        maxLength={72}
+                        autoComplete="new-password"
+                        value={newPass}
+                        onChange={(e) => setNewPass(e.target.value)}
+                        placeholder="Ít nhất 8 ký tự, gồm chữ và số"
+                      />
+                    </label>
+                    <label className="svc-field">
+                      <span>Nhập lại mật khẩu mới</span>
+                      <input
+                        required
+                        type={showPass ? 'text' : 'password'}
+                        minLength={8}
+                        maxLength={72}
+                        autoComplete="new-password"
+                        value={confirmPass}
+                        onChange={(e) => setConfirmPass(e.target.value)}
+                        placeholder="Nhập lại mật khẩu mới"
+                      />
                     </label>
                     <div className="svc-form-foot">
                       <button type="submit" className="svc-btn svc-btn--outline" disabled={passBusy}>{passBusy ? 'Đang cập nhật…' : 'Cập nhật mật khẩu'}</button>

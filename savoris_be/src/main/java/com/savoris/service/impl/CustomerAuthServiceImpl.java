@@ -194,8 +194,14 @@ public class CustomerAuthServiceImpl implements CustomerAuthService {
             .toList();
     }
 
+    private static final class ExpiredHoldException extends AppException {
+        ExpiredHoldException() {
+            super(ErrorCode.INVALID_STATE, "Lịch đặt bàn này đã hết hạn giữ chỗ.");
+        }
+    }
+
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = ExpiredHoldException.class)
     public ReservationSummary cancelMyReservation(Integer customerId, Integer reservationId, String reason) {
         CustomerEntity customer = requireCustomer(customerId);
         ReservationEntity reservation = reservationRepository.findByIdForUpdate(reservationId)
@@ -209,6 +215,13 @@ public class CustomerAuthServiceImpl implements CustomerAuthService {
         if (reservation.getStatus() != com.savoris.constant.ReservationStatus.PENDING
             && reservation.getStatus() != com.savoris.constant.ReservationStatus.CONFIRMED) {
             throw new AppException(ErrorCode.INVALID_STATE, "Chỉ có thể hủy lịch đặt đang chờ xác nhận hoặc đã xác nhận");
+        }
+        if (reservation.getStatus() == com.savoris.constant.ReservationStatus.PENDING
+            && reservation.getHoldExpiresAt() != null
+            && reservation.getHoldExpiresAt().isBefore(LocalDateTime.now())) {
+            reservationTransitions.move(reservation, com.savoris.constant.ReservationStatus.EXPIRED, null,
+                "Không được xác nhận trong thời hạn giữ chỗ");
+            throw new ExpiredHoldException();
         }
         if (reservation.getCustomerId() == null) {
             reservation.setCustomerId(customerId);

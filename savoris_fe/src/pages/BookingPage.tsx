@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { Calendar, Check, FileText, MapPin, User, Users } from 'lucide-react'
 import { get, post, postWithHeaders, ApiError } from '../api/client'
 import { getCustomerSession } from '../api/customer-client'
-import type { PublicBranchResponse, ReservationResponse } from '../api/types'
-import type { SlotAvailability } from '../api/reservation'
+import type { PublicBranchResponse, ReservationResponse, SlotAvailability } from '../api/types'
 import { branchLabel, formatBranchAddress, getBranches, type PublicBranch } from '../api/site'
 import { findWebsiteBranch } from '../content/website'
 import { ErrorNotice, Loading } from '../components/Feedback'
@@ -15,6 +15,16 @@ type Branch = PublicBranchResponse & PublicBranch & { slug?: string }
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
 const nowTimeHm = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date())
 const slugKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '')
+
+function formatReservationMoment(iso?: string): { time: string; date: string } {
+  if (!iso) return { time: '—', date: '—' }
+  const timeMatch = iso.match(/T(\d{2}:\d{2})/)
+  const dateMatch = iso.match(/^(\d{4})-(\d{2})-(\d{2})/)
+  return {
+    time: timeMatch ? timeMatch[1] : '—',
+    date: dateMatch ? `${dateMatch[3]}/${dateMatch[2]}/${dateMatch[1]}` : iso,
+  }
+}
 
 export function BookingPage() {
   const [params] = useSearchParams()
@@ -56,6 +66,8 @@ export function BookingPage() {
   useEffect(() => {
     if (!branchId || !date) { setSlots([]); setSlotsLoading(false); return }
     let active = true
+    setCustomTimeOpen(false)
+    setCustomTime('')
     const key = `${branchId}:${date}`
     const cached = slotsCacheRef.current.get(key)
     if (cached) {
@@ -120,6 +132,14 @@ export function BookingPage() {
 
   if (loading) return <main className="venue-booking"><Loading label="Đang tải chi nhánh…" /></main>
   if (confirmed) {
+    const moment = formatReservationMoment(confirmed.reservationDate ?? slot)
+    const confirmedBranch = branch ? branchLabel(branch) : `Chi nhánh #${confirmed.branchId ?? branchId ?? ''}`
+    const confirmedGuests = confirmed.numberOfGuests ?? Number(guests || 2)
+    const confirmedName = confirmed.customerName ?? guestName.trim()
+    const confirmedPhone = confirmed.customerPhone ?? normalizeVnPhone(guestPhone)
+    const confirmedNote = (confirmed.notes ?? notes).trim()
+    const hasSession = Boolean(getCustomerSession())
+
     return (
       <main className="venue-booking">
         <header>
@@ -128,13 +148,88 @@ export function BookingPage() {
             <Link to="/" className="booking-back">← Trang chủ</Link>
           </div>
         </header>
-        <section className="booking-confirm">
-          <span>ĐÃ GỬI YÊU CẦU</span>
-          <h1>Hẹn gặp bạn<br />tại Savoris.</h1>
-          <p>Mã đặt bàn <strong>DB-{confirmed.id}</strong>. Chi nhánh sẽ liên hệ để xác nhận lịch hẹn.</p>
-          <div className="booking-confirm-actions">
-            {getCustomerSession() && <Link className="venue-button" to="/tai-khoan">Xem lịch đặt của tôi</Link>}
-            <Link className="venue-button venue-button--ghost" to="/">Về trang chủ</Link>
+        <section className="booking-confirm-shell" aria-labelledby="booking-confirm-title">
+          <div className="booking-confirm-card">
+            <div className="booking-confirm-head">
+              <div className="booking-confirm-icon" aria-hidden="true">
+                <Check size={22} strokeWidth={2.2} />
+              </div>
+              <span className="booking-confirm-eyebrow">ĐÃ GỬI YÊU CẦU ĐẶT BÀN</span>
+              <h1 id="booking-confirm-title">Hẹn gặp bạn tại Savoris</h1>
+              <p className="booking-confirm-sub">
+                Cảm ơn bạn đã chọn Savoris. Chi nhánh sẽ liên hệ xác nhận lịch hẹn trong thời gian sớm nhất.
+              </p>
+            </div>
+
+            <div className="booking-confirm-code" role="status">
+              <div className="booking-confirm-code-copy">
+                <span>Mã đặt bàn</span>
+                <strong>DB-{confirmed.id}</strong>
+              </div>
+              <span className="booking-confirm-badge">Chờ xác nhận</span>
+            </div>
+
+            <dl className="booking-confirm-grid">
+              <div className="booking-confirm-item">
+                <dt><MapPin size={14} aria-hidden="true" /> Chi nhánh</dt>
+                <dd>
+                  <strong>{confirmedBranch}</strong>
+                  {branch?.address && <small>{formatBranchAddress(branch.address, branch.city)}</small>}
+                </dd>
+              </div>
+              <div className="booking-confirm-item">
+                <dt><Calendar size={14} aria-hidden="true" /> Thời gian</dt>
+                <dd>
+                  <strong>{moment.time} · {moment.date}</strong>
+                  <small>Giữ bàn theo khung giờ đã chọn</small>
+                </dd>
+              </div>
+              <div className="booking-confirm-item">
+                <dt><Users size={14} aria-hidden="true" /> Số khách</dt>
+                <dd><strong>{confirmedGuests} khách</strong></dd>
+              </div>
+              <div className="booking-confirm-item">
+                <dt><User size={14} aria-hidden="true" /> Thông tin liên hệ</dt>
+                <dd>
+                  <strong>{confirmedName || 'Khách hàng'}</strong>
+                  <small>{confirmedPhone}</small>
+                </dd>
+              </div>
+              {confirmedNote && (
+                <div className="booking-confirm-item booking-confirm-item--full">
+                  <dt><FileText size={14} aria-hidden="true" /> Ghi chú</dt>
+                  <dd>{confirmedNote}</dd>
+                </div>
+              )}
+            </dl>
+
+            <div className="booking-confirm-actions">
+              {hasSession ? (
+                <>
+                  <Link className="venue-button" to="/tai-khoan">Xem lịch đặt của tôi</Link>
+                  <Link className="venue-button venue-button--ghost" to="/">Về trang chủ</Link>
+                </>
+              ) : (
+                <>
+                  <Link className="venue-button" to="/">Về trang chủ</Link>
+                  <Link className="venue-button venue-button--ghost" to="/thuc-don">Xem thực đơn</Link>
+                </>
+              )}
+              <button
+                type="button"
+                className="venue-button venue-button--ghost"
+                onClick={() => {
+                  setConfirmed(null)
+                  setSlot('')
+                  setCustomTimeOpen(false)
+                  setCustomTime('')
+                  setNotes('')
+                  setError('')
+                }}
+              >
+                Đặt bàn khác
+              </button>
+            </div>
           </div>
         </section>
       </main>
@@ -196,7 +291,7 @@ export function BookingPage() {
                 )}
               </div>
               {customTimeOpen && slots.length > 0 && <label className="booking-time-field">Giờ khác
-                <input type="time" min={date === today() ? nowTimeHm() : undefined} value={customTime} step={slotStepMinutes * 60}
+                <input type="time" min={date === today() ? nowTimeHm() : undefined} value={customTime} step={60}
                   onChange={(e) => { const value = e.target.value; setCustomTime(value); setSlot(value ? `${date}T${value}:00` : '') }}
                   required aria-label="Nhập giờ đặt bàn" />
               </label>}

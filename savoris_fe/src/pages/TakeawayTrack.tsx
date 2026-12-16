@@ -235,8 +235,10 @@ export function TakeawayTrack() {
                     <span className="trk-pill trk-pill--bad">{o.takeawayStage === 'REJECTED' ? 'Đã từ chối' : 'Đã hủy'}</span>
                   </div>
                   <p className="trk-transfer-note" style={{ marginBottom: 16 }}>
-                    {o.cancelReason ? `${o.cancelReason}. ` : ''}
-                    Nếu bạn đã chuyển khoản, vui lòng liên hệ quầy chi nhánh {branchDisplay} để được hỗ trợ hoàn tiền.
+                    {o.cancelReason ? `${o.cancelReason}. ` : 'Đơn hàng đã được hủy. '}
+                    {o.payMethod === 'BANK_TRANSFER' && (
+                      <>Nếu bạn đã chuyển khoản, vui lòng liên hệ quầy chi nhánh {branchDisplay} để được hỗ trợ hoàn tiền.</>
+                    )}
                   </p>
                   <Link to="/mang-ve" className="trk-btn trk-btn--gold trk-btn--block">Đặt đơn mới</Link>
                 </section>

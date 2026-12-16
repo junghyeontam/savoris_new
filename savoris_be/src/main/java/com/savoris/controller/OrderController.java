@@ -160,14 +160,6 @@ public class OrderController {
         return ResponseEntity.ok(orderService.settleRefund(staffId, orderId));
     }
 
-    @GetMapping("/customer/{customerId}")
-    @PreAuthorize(Can.ORDER_VIEW)
-    @Operation(summary = "Danh sách đơn hàng theo khách hàng")
-    @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<List<OrderResponse>> getOrdersByCustomer(@CurrentUser Integer staffId, @PathVariable Integer customerId) {
-        return ResponseEntity.ok(orderService.getOrdersByCustomer(staffId, customerId));
-    }
-
     @PostMapping("/{orderId}/items")
     @PreAuthorize(Can.ORDER_TAKE)
     @Operation(summary = "Gọi thêm món", description = "Thêm món vào đơn đang mở (chưa thanh toán); tổng tiền, khuyến mãi, VAT được tính lại")

@@ -48,14 +48,6 @@ public class KitchenController {
         return ResponseEntity.ok(kitchenService.getQueue(staffId, branchId, station));
     }
 
-    @GetMapping("/branches/{branchId}/void-queue")
-    @PreAuthorize(Can.KITCHEN_VIEW)
-    @Operation(summary = "Danh sách yêu cầu hủy món chờ bếp xử lý")
-    @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<List<KitchenTicketResponse>> getVoidQueue(@CurrentUser Integer staffId, @PathVariable Integer branchId) {
-        return ResponseEntity.ok(kitchenService.getVoidQueue(staffId, branchId));
-    }
-
     @GetMapping("/branches/{branchId}/load")
     @PreAuthorize(Can.KITCHEN_VIEW)
     @Operation(summary = "Tải bếp", description = "Số phần đang chờ/nấu, % công suất, thời gian chờ ước tính")

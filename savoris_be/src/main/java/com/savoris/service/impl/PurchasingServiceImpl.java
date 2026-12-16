@@ -19,7 +19,6 @@ import com.savoris.entity.IngredientEntity;
 import com.savoris.entity.InventoryBatchEntity;
 import com.savoris.entity.PurchaseOrderEntity;
 import com.savoris.entity.PurchaseOrderItemEntity;
-import com.savoris.entity.PurchaseOrderReceiptEntity;
 import com.savoris.entity.StockMovementEntity;
 import com.savoris.entity.SupplierEntity;
 import com.savoris.entity.SupplierPaymentEntity;
@@ -29,7 +28,6 @@ import com.savoris.repository.BranchRepository;
 import com.savoris.repository.IngredientRepository;
 import com.savoris.repository.InventoryBatchRepository;
 import com.savoris.repository.PurchaseOrderItemRepository;
-import com.savoris.repository.PurchaseOrderReceiptRepository;
 import com.savoris.repository.PurchaseOrderRepository;
 import com.savoris.repository.StockMovementRepository;
 import com.savoris.repository.SupplierPaymentRepository;
@@ -74,7 +72,6 @@ public class PurchasingServiceImpl implements PurchasingService {
     private final IngredientRepository ingredientRepository;
     private final PurchaseOrderRepository purchaseOrderRepository;
     private final PurchaseOrderItemRepository purchaseOrderItemRepository;
-    private final PurchaseOrderReceiptRepository receiptRepository;
     private final SupplierPaymentRepository supplierPaymentRepository;
     private final InventoryBatchRepository batchRepository;
     private final BranchRepository branchRepository;
@@ -239,15 +236,6 @@ public class PurchasingServiceImpl implements PurchasingService {
                 saved.getCode() + "-" + line.getIngredientId(), null, movementNote, staffId, now);
         }
 
-        PurchaseOrderReceiptEntity receipt = new PurchaseOrderReceiptEntity();
-        receipt.setPurchaseOrderId(saved.getId());
-        receipt.setBranchId(saved.getBranchId());
-        receipt.setTotalReceivedAmount(total);
-        receipt.setNote(cleanNote);
-        receipt.setReceivedBy(staffId);
-        receipt.setReceivedAt(now);
-        receiptRepository.save(receipt);
-
         if (markPaid && total.signum() > 0) {
             saveSupplierPayment(saved, total, method, null, "Thanh toán khi nhập hàng", staffId, now);
         }
@@ -383,15 +371,7 @@ public class PurchasingServiceImpl implements PurchasingService {
 
         purchaseOrderItemRepository.saveAll(items);
 
-        PurchaseOrderReceiptEntity receipt = new PurchaseOrderReceiptEntity();
-        receipt.setPurchaseOrderId(order.getId());
-        receipt.setBranchId(order.getBranchId());
-        receipt.setTotalReceivedAmount(deliveryAmount.setScale(0, RoundingMode.HALF_UP));
-        receipt.setNote(request != null ? request.getNote() : null);
-        receipt.setReceivedBy(staffId);
-        receipt.setReceivedAt(now);
-        receiptRepository.save(receipt);
-
+        BigDecimal deliveryTotal = deliveryAmount.setScale(0, RoundingMode.HALF_UP);
         BigDecimal roundedCumulative = cumulativeAmount.setScale(0, RoundingMode.HALF_UP);
         order.setReceivedAmount(roundedCumulative);
 
@@ -411,7 +391,7 @@ public class PurchasingServiceImpl implements PurchasingService {
 
         auditLogger.log(staffId, order.getBranchId(), "PURCHASE_ORDER_RECEIVED", "PURCHASE_ORDER", order.getId(), null,
             auditLogger.json(Map.of("code", order.getCode(), "status", order.getStatus().name(),
-                "deliveryAmount", receipt.getTotalReceivedAmount(), "receivedAmount", roundedCumulative)));
+                "deliveryAmount", deliveryTotal, "receivedAmount", roundedCumulative)));
         log.info("Received purchase order {} ({}) at branch {}", order.getCode(), order.getStatus(), order.getBranchId());
         return toResponse(order);
     }
