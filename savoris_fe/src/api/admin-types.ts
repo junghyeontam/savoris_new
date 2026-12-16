@@ -1,5 +1,5 @@
 // Responses of the admin screens added with the role & approval model
-import type { ReservationResponse, TableResponse } from './types'
+import type { PaymentTenderLine, ReservationResponse, TableResponse } from './types'
 
 /** A table with its party and the booking that holds it (computed from booking times) */
 export type TableView = Omit<TableResponse, 'status'> & {
@@ -100,6 +100,7 @@ export interface InvoiceResponse {
   refundedAmount?: number
   /** Refunds asked, approved or being sent back */
   refundPendingAmount?: number
+  tenders?: PaymentTenderLine[]
 }
 
 export interface CashSessionResponse {

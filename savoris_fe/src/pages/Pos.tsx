@@ -17,7 +17,7 @@ import { chime, unlockSound } from '../lib/chime'
 import { Empty, ErrorNotice, Loading } from '../components/Feedback'
 import { Chip, LoadState } from '../components/State'
 import { useToast } from '../components/Toast'
-import { ITEM_STATUS_LABEL, ORDER_TYPE_LABEL, money, time } from '../lib/format'
+import { ITEM_STATUS_LABEL, ORDER_TYPE_LABEL, money, time, waitDuration } from '../lib/format'
 import { useData } from '../lib/useData'
 import { Counter } from '../components/Counter'
 import { confirmDialog, promptDialog } from '../components/ui/Dialog'
@@ -45,7 +45,7 @@ export function Pos() {
   const navigate = useNavigate()
   const { branchId, role, branches } = auth
   const checkPerm = (p: Permission) => (typeof auth.can === 'function' ? auth.can(p) : true)
-  const canViewKitchen = checkPerm('KITCHEN_VIEW')
+  const canViewKitchen = checkPerm('KITCHEN_VIEW') || checkPerm('ORDER_TAKE') || checkPerm('TAKEAWAY_MANAGE') || checkPerm('PAYMENT_TAKE')
   const canViewPayment = checkPerm('PAYMENT_VIEW')
   const canTakePayment = typeof auth.can === 'function' ? auth.can('PAYMENT_TAKE') : can.cash(role)
   const canManageCustomer = checkPerm('CUSTOMER_MANAGE')
@@ -149,13 +149,13 @@ export function Pos() {
     try {
       ch = new BroadcastChannel('savoris-kitchen')
       ch.onmessage = (ev) => {
-        if (ev.data?.type !== 'DISH_READY') return
         if (ev.data?.type === 'VOID_RESOLVED') {
           const { resolution, itemName: vName } = ev.data
           const label = resolution === 'ACCEPT' ? 'Bếp chấp nhận hủy' : resolution === 'REMAKE' ? 'Bếp làm lại' : 'Bếp giữ, khách vẫn trả'
           toast(`${vName}: ${label}`)
           return
         }
+        if (ev.data?.type !== 'DISH_READY') return
         chime(2)
         const { itemName, orderType, tableName: tName, orderCode, tableId } = ev.data
         const where = orderType === 'DINE_IN' ? `Bàn ${tName}` : `Mang về #${orderCode?.split('-').pop()}`
@@ -304,7 +304,7 @@ export function Pos() {
       <div className="pos-notices">
         <ReadyDishAlerts alerts={overdueReadyDishes} tableName={(id) => tables.data?.find((table) => table.id === id)?.name ?? `#${id}`}
           onOpen={(orderId) => { setMode('floor'); select({ kind: 'order', orderId }) }} />
-        <TakeawayAlerts alerts={reminders.alerts} onDismiss={reminders.dismiss} onRefunded={refunded} settling={settling}
+        <TakeawayAlerts alerts={reminders.alerts} onDismiss={reminders.dismiss} onDismissAll={reminders.dismissAll} onRefunded={refunded} settling={settling}
           onOpen={(orderId) => { setMode('takeaway'); select({ kind: 'order', orderId }) }} />
         {stockPanel && (
           <ReadyMadeStock items={(menu.data ?? []).filter((m) => !m.needsKitchen)} branchId={branchId!} canToggle={can.manage(role)} onChanged={menu.reload} />
@@ -425,7 +425,7 @@ function ReadyDishAlerts({ alerts, tableName, onOpen }: {
         <div key={`${order.id}-${item.id}`} className="t-alert t-alert-uncollected">
           <Clock size={18} aria-hidden="true" />
           <div className="t-alert-text">
-            <strong>{item.itemName} · Bàn {tableName(order.tableId!)} chờ bưng {minutes} phút</strong>
+            <strong>{item.itemName} · Bàn {tableName(order.tableId!)} chờ bưng {waitDuration(minutes)}</strong>
             <span>Món đã sẵn sàng nhưng chưa được xác nhận đã bưng.</span>
           </div>
           <button className="btn btn-sm btn-primary" onClick={() => onOpen(order.id!)}>Mở đơn</button>
@@ -608,21 +608,28 @@ function TakeawayList({ orders, paused, wait, selected, onSelect }: {
         <Empty title="Chưa có đơn mang đi nào đang mở" />
       ) : (
         <div className="takeaway-list">
-          {orders.filter((o) => o.status !== 'AWAITING_PAYMENT').map((o) => (
-            <button key={o.id} className={`ticket${selected?.kind === 'order' && selected.orderId === o.id ? ' selected' : ''}`} onClick={() => onSelect(o.id!)}>
-              <span className="row" style={{ justifyContent: 'space-between' }}>
-                <span className="code">{o.code}</span>
-                <Chip tone={o.takeawayStage === 'READY_FOR_PICKUP' ? 'ok' : 'info'}>
-                  {o.takeawayStage ? (TAKEAWAY_STAGE_LABEL[o.takeawayStage] ?? o.takeawayStage) : ORDER_TYPE_LABEL[o.orderType!]}
-                </Chip>
-              </span>
-              {o.guestName && <span style={{ fontWeight: 'var(--fw-semibold)' }}>{o.guestName}</span>}
-              <span className="muted" style={{ fontSize: 'var(--fs-13)' }}>
-                {o.items?.filter((i) => i.status !== 'CANCELLED').length} món · {o.pickupAt ? `nhận ${time(o.pickupAt)}` : time(o.createdAt)} · {o.paid ? 'Đã thanh toán' : 'Chưa thanh toán'}
-              </span>
-              <span className="num" style={{ fontWeight: 'var(--fw-semibold)' }}>{money(o.totalAmount)}</span>
-            </button>
-          ))}
+          {orders.filter((o) => o.status !== 'AWAITING_PAYMENT').map((o) => {
+            const liveItems = (o.items ?? []).filter((i) => i.status !== 'CANCELLED')
+            const kitchenDone = o.status === 'OPEN' && liveItems.length > 0 && liveItems.every((i) => i.status === 'READY' || i.status === 'SERVED')
+            const readyWaitingPack = kitchenDone && o.takeawayStage !== 'PACKING' && o.takeawayStage !== 'READY_FOR_PICKUP'
+            return (
+              <button key={o.id} className={`ticket${selected?.kind === 'order' && selected.orderId === o.id ? ' selected' : ''}`} onClick={() => onSelect(o.id!)}>
+                <span className="row" style={{ justifyContent: 'space-between' }}>
+                  <span className="code">{o.code}</span>
+                  <Chip tone={o.takeawayStage === 'READY_FOR_PICKUP' ? 'ok' : readyWaitingPack ? 'warn' : 'info'}>
+                    {readyWaitingPack
+                      ? 'Bếp đã xong · Chờ đóng gói'
+                      : o.takeawayStage ? (TAKEAWAY_STAGE_LABEL[o.takeawayStage] ?? o.takeawayStage) : ORDER_TYPE_LABEL[o.orderType!]}
+                  </Chip>
+                </span>
+                {o.guestName && <span style={{ fontWeight: 'var(--fw-semibold)' }}>{o.guestName}</span>}
+                <span className="muted" style={{ fontSize: 'var(--fs-13)' }}>
+                  {liveItems.length} món · {o.pickupAt ? `nhận ${time(o.pickupAt)}` : time(o.createdAt)} · {o.paid ? 'Đã thanh toán' : 'Chưa thanh toán'}
+                </span>
+                <span className="num" style={{ fontWeight: 'var(--fw-semibold)' }}>{money(o.totalAmount)}</span>
+              </button>
+            )
+          })}
         </div>
       )}
     </div>
@@ -966,7 +973,7 @@ function OrderColumn(props: {
                 {it.notes && <span className="order-item-notes">Ghi chú: {it.notes}</span>}
                 {(it as KitchenLine).allergyNote && <span className="void-reason-tag">Dị ứng: {(it as KitchenLine).allergyNote}</span>}
                 {(it as KitchenLine).issueType && <span className="void-reason-tag" role="status">{ISSUE_TEXT[(it as KitchenLine).issueType!]}{(it as KitchenLine).issueNote ? `: ${(it as KitchenLine).issueNote}` : ''}
-                  <button className="btn btn-sm" disabled={busy} onClick={() => run(async () => { await put(`/kitchen/items/${it.id}/issue/resolve`) }, 'Đã ghi nhận: đã báo khách')}>Đã báo khách</button></span>}
+                  <button className="btn btn-sm" disabled={busy} onClick={() => run(async () => { await put(`/kitchen/items/${it.id}/issue/resolve`); await props.onChanged() }, 'Đã ghi nhận: đã báo khách')}>Đã báo khách</button></span>}
                 {it.cancelReason && <span>· {it.cancelReason}</span>}
                 {voidPending && it.voidReason && <span className="void-reason-tag">"{it.voidReason}"</span>}
                 <span style={{ marginLeft: 'auto' }} className="row">
@@ -1129,9 +1136,34 @@ function OrderColumn(props: {
           </button>
         )}
         {order && awaiting && order.orderType !== 'DINE_IN' && order.payMethod === 'BANK_TRANSFER' && (
-          <div className="notice notice-warn" role="status">
-            Đang chờ SePay xác nhận giao dịch. Đơn chưa PAID nên bếp chưa nhận món; không xác nhận chỉ dựa trên mã QR hoặc thông báo của khách.
-          </div>
+          <>
+            <div className="notice notice-warn" role="status">
+              Đang chờ SePay xác nhận giao dịch. Đơn chưa PAID nên bếp chưa nhận món; không xác nhận chỉ dựa trên mã QR hoặc thông báo của khách.
+            </div>
+            {canTakePayment && (
+              <button className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={() => onGoBilling(order.id!)}>
+                <Wallet size={16} aria-hidden="true" /> Thu tiền / Đối soát tại quầy
+              </button>
+            )}
+            <button
+              className="btn btn-secondary btn-block"
+              disabled={busy}
+              onClick={async () => {
+                const ok = await confirmDialog({
+                  title: `Xác nhận gửi bếp đơn chưa thanh toán ${order.code}?`,
+                  message: 'Đơn chọn Chuyển khoản nhưng chưa ghi nhận PAID. Chỉ xác nhận gửi bếp trước nếu chi nhánh cho phép nấu trước khi tiền về.',
+                  confirmLabel: 'Xác nhận gửi bếp',
+                })
+                if (!ok) return
+                await run(async () => {
+                  await put(`/orders/${order.id}/takeaway/confirm`)
+                  await props.onChanged()
+                }, `Đã xác nhận đơn ${order.code} và chuyển xuống bếp`)
+              }}
+            >
+              <Check size={16} aria-hidden="true" /> Xác nhận &amp; gửi bếp
+            </button>
+          </>
         )}
         {order && awaiting && order.orderType !== 'DINE_IN' && order.payMethod !== 'BANK_TRANSFER' && canTakePayment && (
           <button className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={() => onGoBilling(order.id!)}>

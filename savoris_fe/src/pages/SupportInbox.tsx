@@ -12,7 +12,7 @@ const FILTERS: { key: Filter; label: string }[] = [{ key: 'ALL', label: 'Tất c
 const timeLabel = (value?: string) => value ? new Date(value).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : ''
 const avatarChar = (name?: string) => (name?.trim().charAt(0) || 'K').toLocaleUpperCase('vi')
 
-function TicketConversation({ ticket, onChanged }: { ticket: Ticket; onChanged?: () => void }) {
+function TicketConversation({ ticket, claimBranchId, onChanged }: { ticket: Ticket; claimBranchId?: number | null; onChanged?: () => void }) {
   const [messages, setMessages] = useState<Message[]>([])
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
@@ -37,8 +37,9 @@ function TicketConversation({ ticket, onChanged }: { ticket: Ticket; onChanged?:
     if (!body || busy || ticket.status === 'RESOLVED') return
     setBusy(true); setError('')
     try {
-      setMessages(await api<Message[]>('POST', `/support-tickets/${ticket.id}/messages`, { body })); setDraft('')
-      if (ticket.status === 'OPEN') onChanged?.()
+      const payload = ticket.branchId == null && claimBranchId != null ? { body, branchId: claimBranchId } : { body }
+      setMessages(await api<Message[]>('POST', `/support-tickets/${ticket.id}/messages`, payload)); setDraft('')
+      if (ticket.status === 'OPEN' || ticket.branchId == null) onChanged?.()
     }
     catch (cause) { setError(cause instanceof ApiError ? cause.message : 'Không gửi được phản hồi.') }
     finally { setBusy(false) }
@@ -250,7 +251,7 @@ export function SupportInbox({ claimBranchId }: { claimBranchId?: number | null 
 
           {selected ? (
             <>
-              <TicketConversation key={selected.id} ticket={selected} onChanged={() => void load()} />
+              <TicketConversation key={selected.id} ticket={selected} claimBranchId={claimBranchId} onChanged={() => void load()} />
               <aside className="support-inbox__details" aria-label="Thông tin yêu cầu">
                 <div className="support-inbox__details-head">
                   <span className="support-inbox__eyebrow">HỒ SƠ YÊU CẦU</span>

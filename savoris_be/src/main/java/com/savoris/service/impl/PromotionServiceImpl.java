@@ -139,6 +139,27 @@ public class PromotionServiceImpl implements PromotionService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<PromotionResponse> getPromotions(Integer staffId) {
+        List<PromotionResponse> all = getPromotions();
+        if (branchAccessGuard.hasGlobal(staffId, Permission.CHAIN_SCOPE)) {
+            return all;
+        }
+        java.util.Set<Integer> allowedBranches = new java.util.LinkedHashSet<>(branchAccessGuard.branchesWith(staffId, Permission.DISCOUNT_APPLY));
+        allowedBranches.addAll(branchAccessGuard.branchesWith(staffId, Permission.MENU_MANAGE));
+        if (allowedBranches.isEmpty()) {
+            Integer fallbackBranch = branchAccessGuard.scope(staffId, null);
+            if (fallbackBranch != null) {
+                allowedBranches.add(fallbackBranch);
+            }
+        }
+        return all.stream()
+            .filter(p -> p.getBranchIds() == null || p.getBranchIds().isEmpty()
+                || p.getBranchIds().stream().anyMatch(allowedBranches::contains))
+            .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public PromotionCheckResponse check(Integer staffId, String code, Integer branchId, BigDecimal orderAmount) {
         branchAccessGuard.checkAny(staffId, branchId, Permission.DISCOUNT_APPLY, Permission.MENU_MANAGE);
         PromotionEntity promotion = validate(code, branchId, orderAmount);

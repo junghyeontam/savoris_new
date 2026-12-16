@@ -107,9 +107,12 @@ public class LoyaltyServiceImpl implements LoyaltyService {
             .filter(t -> t.getNote() != null && t.getNote().startsWith(EARNED))
             .mapToInt(PointTransactionEntity::getPoints)
             .sum();
-        int available = customerRepository.findById(order.getCustomerId()).map(CustomerEntity::getPoints).orElse(0);
-        int points = Math.min(earned, available);
-        customerRepository.addPoints(order.getCustomerId(), -points, order.getTotalAmount().negate());
+        CustomerEntity customer = customerRepository.findById(order.getCustomerId()).orElse(null);
+        int available = customer != null && customer.getPoints() != null ? customer.getPoints() : 0;
+        int points = Math.max(0, Math.min(earned, available));
+        BigDecimal currentSpent = customer != null && customer.getTotalSpent() != null ? customer.getTotalSpent() : BigDecimal.ZERO;
+        BigDecimal reverseSpent = order.getTotalAmount() != null ? order.getTotalAmount().min(currentSpent) : BigDecimal.ZERO;
+        customerRepository.addPoints(order.getCustomerId(), -points, reverseSpent.negate());
         syncTier(order.getCustomerId());
         if (points > 0) {
             record(order.getCustomerId(), order, -points, TAKEN_BACK + order.getCode());

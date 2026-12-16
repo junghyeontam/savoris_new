@@ -2,10 +2,28 @@ import { BellRing, Clock, HandCoins, Landmark, PackageCheck, Phone, X } from 'lu
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { OrderResponse } from '../api/types'
 import { chime } from '../lib/chime'
-import { money } from '../lib/format'
+import { money, waitDuration } from '../lib/format'
 
 const WAIT_WARN_MINUTES = 10
 const PICKUP_WARN_MINUTES = 10
+const DISMISS_STORAGE_KEY = 'savoris_dismissed_takeaway_alerts'
+
+function loadDismissedAlerts(): Set<string> {
+  try {
+    const raw = window.sessionStorage.getItem(DISMISS_STORAGE_KEY)
+    if (!raw) return new Set()
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? new Set(parsed.filter((v): v is string => typeof v === 'string')) : new Set()
+  } catch {
+    return new Set()
+  }
+}
+
+function saveDismissedAlerts(keys: Set<string>) {
+  try {
+    window.sessionStorage.setItem(DISMISS_STORAGE_KEY, JSON.stringify([...keys].slice(-200)))
+  } catch { /* sessionStorage unavailable */ }
+}
 
 type Kind = 'new' | 'claimed' | 'waiting' | 'uncollected' | 'refund'
 interface Alert { key: string; kind: Kind; order: OrderResponse; minutes: number }
@@ -26,7 +44,7 @@ export function useTakeawayReminders(orders: OrderResponse[] | undefined, refund
   const [now, setNow] = useState(() => Date.now())
   const seen = useRef<Set<number> | null>(null)
   const [fresh, setFresh] = useState<number[]>([])
-  const [dismissed, setDismissed] = useState<Set<string>>(() => new Set())
+  const [dismissed, setDismissed] = useState<Set<string>>(loadDismissedAlerts)
   const rung = useRef<Set<string>>(new Set())
 
   useEffect(() => {
@@ -91,23 +109,65 @@ export function useTakeawayReminders(orders: OrderResponse[] | undefined, refund
   }, [alerts.length])
 
   function dismiss(a: Alert) {
-    if (a.kind === 'new') setFresh((f) => f.filter((id) => id !== a.order.id))
-    else setDismissed((d) => new Set(d).add(a.key))
+    if (a.kind === 'new') {
+      setFresh((f) => f.filter((id) => id !== a.order.id))
+      return
+    }
+    setDismissed((d) => {
+      const next = new Set(d).add(a.key)
+      saveDismissedAlerts(next)
+      return next
+    })
   }
 
-  return { alerts, dismiss }
+  function dismissAll() {
+    const dismissibleKeys = alerts.filter((a) => a.kind !== 'refund' && a.kind !== 'new').map((a) => a.key)
+    const freshIds = new Set(alerts.filter((a) => a.kind === 'new').map((a) => a.order.id))
+    if (freshIds.size > 0) setFresh((f) => f.filter((id) => !freshIds.has(id)))
+    if (dismissibleKeys.length > 0) {
+      setDismissed((d) => {
+        const next = new Set(d)
+        dismissibleKeys.forEach((k) => next.add(k))
+        saveDismissedAlerts(next)
+        return next
+      })
+    }
+  }
+
+  return { alerts, dismiss, dismissAll }
 }
 
 const ICON = { new: BellRing, claimed: Landmark, waiting: Clock, uncollected: PackageCheck, refund: HandCoins }
 
-export function TakeawayAlerts({ alerts, onOpen, onDismiss, onRefunded, settling }: {
+export function TakeawayAlerts({ alerts, onOpen, onDismiss, onDismissAll, onRefunded, settling }: {
   alerts: Alert[]; onOpen: (orderId: number) => void; onDismiss: (a: Alert) => void
-  onRefunded: (orderId: number) => void; settling: number | null
+  onDismissAll?: () => void; onRefunded: (orderId: number) => void; settling: number | null
 }) {
+  const [expanded, setExpanded] = useState(false)
   if (alerts.length === 0) return null
+  const dismissibleCount = alerts.filter((a) => a.kind !== 'refund').length
+  const visibleAlerts = !expanded && alerts.length > 3 ? alerts.slice(0, 3) : alerts
+  const hiddenCount = alerts.length - visibleAlerts.length
   return (
     <section className="takeaway-alerts" aria-live="polite" aria-label="Nhắc nhở đơn mang về">
-      {alerts.map((a) => {
+      {(alerts.length > 3 || (onDismissAll && dismissibleCount > 2)) && (
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', fontSize: 12, padding: '2px 4px' }}>
+          <span className="muted">Có {alerts.length} nhắc nhở đơn mang về</span>
+          <div className="row" style={{ gap: 6 }}>
+            {alerts.length > 3 && (
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setExpanded((v) => !v)}>
+                {expanded ? 'Thu gọn' : `Xem thêm ${hiddenCount}`}
+              </button>
+            )}
+            {onDismissAll && dismissibleCount > 2 && (
+              <button type="button" className="btn btn-sm btn-ghost" onClick={onDismissAll}>
+                Đóng tất cả
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {visibleAlerts.map((a) => {
         const Icon = ICON[a.kind]
         const o = a.order
         const pay = o.payMethod === 'BANK_TRANSFER' ? 'chuyển khoản' : 'tiền mặt'
@@ -117,8 +177,8 @@ export function TakeawayAlerts({ alerts, onOpen, onDismiss, onRefunded, settling
             <div className="t-alert-text">
               {a.kind === 'new' && <><strong>Đơn mang về mới {o.code}</strong><span>{o.guestName} · {pay} {money(o.totalAmount)}</span></>}
               {a.kind === 'claimed' && <><strong>{o.code}: khách báo đã chuyển {money(o.totalAmount)}</strong><span>Mở app ngân hàng kiểm tra nội dung {o.code}, rồi bấm “Đã nhận chuyển khoản”.</span></>}
-              {a.kind === 'waiting' && <><strong>{o.code} chờ thanh toán {a.minutes} phút</strong><span>{o.guestName} · {pay} · đơn tự huỷ sau 30 phút nếu chưa trả</span></>}
-              {a.kind === 'uncollected' && <><strong>{o.code} đã xong {a.minutes} phút, khách chưa lấy</strong>
+              {a.kind === 'waiting' && <><strong>{o.code} chờ thanh toán {waitDuration(a.minutes)}</strong><span>{o.guestName} · {pay} · đơn tự huỷ sau 30 phút nếu chưa trả</span></>}
+              {a.kind === 'uncollected' && <><strong>{o.code} đã xong {waitDuration(a.minutes)}, khách chưa lấy</strong>
                 <span>{o.guestName ?? 'Khách mang về'}{o.guestPhone && <> · <a href={`tel:${o.guestPhone}`}><Phone size={12} aria-hidden="true" /> {o.guestPhone}</a></>}</span></>}
               {a.kind === 'refund' && <><strong>{o.code} đã huỷ nhưng khách đã chuyển {money(o.totalAmount)}: cần hoàn tiền</strong>
                 <span>Kiểm tra tiền về trong app ngân hàng rồi chuyển trả cho {o.guestName ?? 'khách'}

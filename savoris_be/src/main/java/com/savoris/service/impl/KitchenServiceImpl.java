@@ -187,6 +187,9 @@ public class KitchenServiceImpl implements KitchenService {
         if (order.getStatus() == OrderStatus.AWAITING_PAYMENT) {
             throw new AppException(ErrorCode.INVALID_STATE, "Order " + order.getCode() + " has not been paid yet");
         }
+        if (order.getStatus() != OrderStatus.OPEN) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Order " + order.getCode() + " is already " + order.getStatus());
+        }
 
         // Atomic check-and-update: when two cooks tap the same dish, exactly one wins
         LocalDateTime now = LocalDateTime.now();
@@ -228,7 +231,8 @@ public class KitchenServiceImpl implements KitchenService {
     @Override
     @Transactional(readOnly = true)
     public BranchLoadResponse getLoad(Integer staffId, Integer branchId) {
-        branchAccessGuard.check(staffId, branchId, Permission.KITCHEN_VIEW);
+        branchAccessGuard.checkAny(staffId, branchId,
+            Permission.KITCHEN_VIEW, Permission.ORDER_TAKE, Permission.TAKEAWAY_MANAGE, Permission.PAYMENT_TAKE);
         BranchEntity branch = branchRepository.findById(branchId)
             .orElseThrow(() -> new AppException(ErrorCode.BRANCH_NOT_FOUND));
         return computeLoad(branch);

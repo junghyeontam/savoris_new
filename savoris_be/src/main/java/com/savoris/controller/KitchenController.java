@@ -49,7 +49,7 @@ public class KitchenController {
     }
 
     @GetMapping("/branches/{branchId}/load")
-    @PreAuthorize(Can.KITCHEN_VIEW)
+    @PreAuthorize("hasAnyAuthority('KITCHEN_VIEW','ORDER_TAKE','TAKEAWAY_MANAGE','PAYMENT_TAKE')")
     @Operation(summary = "Tải bếp", description = "Số phần đang chờ/nấu, % công suất, thời gian chờ ước tính")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<BranchLoadResponse> getLoad(@CurrentUser Integer staffId, @PathVariable Integer branchId) {

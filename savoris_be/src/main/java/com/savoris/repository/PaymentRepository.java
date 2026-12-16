@@ -40,6 +40,10 @@ public interface PaymentRepository extends JpaRepository<PaymentEntity, Integer>
     List<Object[]> findWithOrdersRefundedBetween(@Param("branchId") Integer branchId, @Param("from") LocalDateTime from,
                                                  @Param("to") LocalDateTime to);
 
-    // What one cashier took since a point in time
-    List<PaymentEntity> findByReceivedByAndPaidAtGreaterThanEqual(Integer cashierId, LocalDateTime since);
+    // What one cashier took since a point in time at the session's branch
+    @Query("select p from PaymentEntity p join OrderEntity o on o.id = p.orderId "
+        + "where p.receivedBy = :cashierId and o.branchId = :branchId and p.paidAt >= :since")
+    List<PaymentEntity> findByReceivedByAndBranchIdAndPaidAtGreaterThanEqual(@Param("cashierId") Integer cashierId,
+                                                                               @Param("branchId") Integer branchId,
+                                                                               @Param("since") LocalDateTime since);
 }

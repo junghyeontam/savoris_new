@@ -1,7 +1,9 @@
 package com.savoris.service.impl;
 
+import com.savoris.constant.BranchStatus;
 import com.savoris.constant.PhoneNumbers;
 import com.savoris.constant.WaitlistStatus;
+import com.savoris.entity.BranchEntity;
 import com.savoris.entity.ReservationWaitlistEntity;
 import com.savoris.exception.AppException;
 import com.savoris.exception.ErrorCode;
@@ -17,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -35,8 +38,10 @@ public class WaitlistServiceImpl implements WaitlistService {
     @Transactional
     public WaitlistEntryResponse add(Integer staffId, Integer branchId, CreateWaitlistRequest request) {
         branchAccessGuard.check(staffId, branchId, Permission.RESERVATION_MANAGE);
-        if (!branchRepository.existsById(branchId)) {
-            throw new AppException(ErrorCode.BRANCH_NOT_FOUND);
+        BranchEntity branch = branchRepository.findById(branchId)
+            .orElseThrow(() -> new AppException(ErrorCode.BRANCH_NOT_FOUND));
+        if (branch.getStatus() != BranchStatus.ACTIVE) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Chi nhánh chưa hoạt động, không thể thêm hàng chờ");
         }
         if (request == null || request.guestName() == null || request.guestName().isBlank()
             || request.guestPhone() == null || request.guestPhone().isBlank()) {
@@ -76,14 +81,18 @@ public class WaitlistServiceImpl implements WaitlistService {
     @Transactional(readOnly = true)
     public List<WaitlistEntryResponse> list(Integer staffId, Integer branchId, boolean activeOnly) {
         branchAccessGuard.check(staffId, branchId, Permission.RESERVATION_VIEW);
+        List<ReservationWaitlistEntity> activeQueue = waitlistRepository
+            .findByBranchIdAndStatusInOrderByCreatedAtAscIdAsc(branchId, ACTIVE);
+        Map<Integer, Integer> activePositions = new HashMap<>();
+        for (int i = 0; i < activeQueue.size(); i++) {
+            activePositions.put(activeQueue.get(i).getId(), i + 1);
+        }
         List<ReservationWaitlistEntity> rows = activeOnly
-            ? waitlistRepository.findByBranchIdAndStatusInOrderByCreatedAtAscIdAsc(branchId, ACTIVE)
+            ? activeQueue
             : waitlistRepository.findByBranchIdOrderByCreatedAtDescIdDesc(branchId);
         List<WaitlistEntryResponse> out = new ArrayList<>();
-        int activeIdx = 0;
         for (ReservationWaitlistEntity row : rows) {
-            int pos = ACTIVE.contains(row.getStatus()) ? ++activeIdx : 0;
-            out.add(toResponse(row, pos));
+            out.add(toResponse(row, activePositions.getOrDefault(row.getId(), 0)));
         }
         return out;
     }
@@ -94,13 +103,17 @@ public class WaitlistServiceImpl implements WaitlistService {
         if (nextStatus == null) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Target status is required");
         }
-        ReservationWaitlistEntity entry = waitlistRepository.findById(waitlistId)
+        ReservationWaitlistEntity entry = waitlistRepository.findByIdForUpdate(waitlistId)
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Waitlist entry not found: " + waitlistId));
         branchAccessGuard.check(staffId, entry.getBranchId(), Permission.RESERVATION_MANAGE);
 
         WaitlistStatus from = entry.getStatus();
         if (from == WaitlistStatus.SEATED || from == WaitlistStatus.CANCELLED || from == WaitlistStatus.EXPIRED) {
             throw new AppException(ErrorCode.INVALID_STATE, "Waitlist entry is already " + from);
+        }
+        if (nextStatus == WaitlistStatus.WAITING || from == nextStatus) {
+            throw new AppException(ErrorCode.INVALID_STATE,
+                "Không thể chuyển trạng thái hàng chờ từ " + from + " sang " + nextStatus);
         }
         LocalDateTime now = LocalDateTime.now();
         if (nextStatus == WaitlistStatus.NOTIFIED) {
@@ -113,7 +126,18 @@ public class WaitlistServiceImpl implements WaitlistService {
 
         auditLogger.log(staffId, entry.getBranchId(), "WAITLIST_STATUS_CHANGED", "WAITLIST", entry.getId(),
             from.name(), nextStatus.name());
-        return toResponse(saved, 0);
+        int pos = 0;
+        if (ACTIVE.contains(nextStatus)) {
+            List<ReservationWaitlistEntity> queue = waitlistRepository
+                .findByBranchIdAndStatusInOrderByCreatedAtAscIdAsc(saved.getBranchId(), ACTIVE);
+            for (int i = 0; i < queue.size(); i++) {
+                if (queue.get(i).getId().equals(saved.getId())) {
+                    pos = i + 1;
+                    break;
+                }
+            }
+        }
+        return toResponse(saved, pos);
     }
 
     private static WaitlistEntryResponse toResponse(ReservationWaitlistEntity e, int pos) {

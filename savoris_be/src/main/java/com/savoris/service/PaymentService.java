@@ -20,7 +20,11 @@ public interface PaymentService {
     /** Dynamic VietQR (or static branch QR fallback) for any open/awaiting-payment order at the cashier's branch */
     OrderVietQrResponse getOrderVietQr(Integer staffId, Integer orderId, BigDecimal amount);
     /** The cashier asks the branch manager to refund all or part of a paid bill (never more than is left to refund) */
-    ApprovalRequestEntity requestRefund(Integer staffId, Integer paymentId, BigDecimal amount, String reason);
+    default ApprovalRequestEntity requestRefund(Integer staffId, Integer paymentId, BigDecimal amount, String reason) {
+        return requestRefund(staffId, paymentId, amount, reason, null);
+    }
+    ApprovalRequestEntity requestRefund(Integer staffId, Integer paymentId, BigDecimal amount, String reason,
+                                        com.savoris.constant.PaymentMethod method);
     /** Carries out an approved refund: cash leaves the till at once, card / transfer wait for the bank (PROCESSING). Returns what was done */
     String executeRefund(Integer deciderId, ApprovalRequestEntity approval);
     /** An approved refund could not be carried out: the record reads FAILED and its amount is free again */
@@ -34,7 +38,10 @@ public interface PaymentService {
     List<com.savoris.dto.response.RefundResponse> refunds(Integer staffId, Integer paymentId);
     // A transfer the bank reported through SePay: pays the web takeaway order whose code is in the content.
     // Returns the paid order's code, or null when no unpaid transfer order matched
-    String confirmBankTransfer(String content, BigDecimal amount, String reference, String accountNumber, String subAccount);
+    default String confirmBankTransfer(String content, BigDecimal amount, String reference, String accountNumber, String subAccount) {
+        return confirmBankTransfer(null, content, amount, reference, accountNumber, subAccount);
+    }
+    String confirmBankTransfer(Long sepayTxId, String content, BigDecimal amount, String reference, String accountNumber, String subAccount);
     /** Bills paid in a date range; branch accounts always get their own branch */
     List<InvoiceResponse> invoices(Integer staffId, Integer branchId, LocalDate from, LocalDate to);
     CashSessionResponse openCashSession(Integer staffId, BigDecimal openingCash);

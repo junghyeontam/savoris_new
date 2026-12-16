@@ -27,7 +27,11 @@ public interface SupportTicketService {
 
     List<SupportMessageResponse> staffMessages(Integer staffId, Integer ticketId);
 
-    List<SupportMessageResponse> staffReply(Integer staffId, Integer ticketId, String body);
+    default List<SupportMessageResponse> staffReply(Integer staffId, Integer ticketId, String body) {
+        return staffReply(staffId, ticketId, body, null);
+    }
+
+    List<SupportMessageResponse> staffReply(Integer staffId, Integer ticketId, String body, Integer branchId);
 
     SupportTicketResponse changeStatus(Integer staffId, Integer ticketId, SupportTicketStatusRequest request);
 }

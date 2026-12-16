@@ -118,8 +118,10 @@ public class FloorServiceImpl implements FloorService {
     @Override
     @Transactional
     public TableResponse setStatus(Integer staffId, Integer tableId, TableStatus status) {
-        DiningTableEntity table = findTable(staffId, tableId, Permission.FLOOR_MANAGE);
+        DiningTableEntity table = diningTableRepository.findByIdForUpdate(tableId)
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Table not found: " + tableId));
         Integer tableBranchId = areaRepository.findById(table.getAreaId()).orElseThrow().getBranchId();
+        branchAccessGuard.check(staffId, tableBranchId, Permission.FLOOR_MANAGE);
         if (status == TableStatus.AWAITING_PAYMENT) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "A table waits for payment when its bill is requested");
         }
@@ -135,6 +137,13 @@ public class FloorServiceImpl implements FloorService {
         if (status == TableStatus.MAINTENANCE && seated) {
             throw new AppException(ErrorCode.INVALID_STATE, "Bàn " + table.getName() + " đang có khách");
         }
+        if (status == TableStatus.MAINTENANCE && reservationRepository.existsByTableIdAndStatusIn(tableId, List.of(
+            com.savoris.constant.ReservationStatus.PENDING,
+            com.savoris.constant.ReservationStatus.CONFIRMED,
+            com.savoris.constant.ReservationStatus.CHECKED_IN,
+            com.savoris.constant.ReservationStatus.SEATED))) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Bàn " + table.getName() + " đang có lịch đặt bàn hoạt động");
+        }
         if (status == TableStatus.OCCUPIED) {
             if (table.getStatus() == TableStatus.MAINTENANCE) {
                 throw new AppException(ErrorCode.INVALID_STATE, "Bàn " + table.getName() + " đang bảo trì");
@@ -142,6 +151,8 @@ public class FloorServiceImpl implements FloorService {
             if (!seated) {
                 // Walk-in guests sit down: their party starts here
                 diningSessionService.open(tableBranchId, tableId, staffId, null, null);
+                auditLogger.log(staffId, tableBranchId, "TABLE_STATUS_CHANGED", "TABLE", tableId, null,
+                    auditLogger.json(java.util.Map.of("status", TableStatus.OCCUPIED.name())), "Bàn " + table.getName());
                 return TableResponse.from(diningTableRepository.findById(tableId).orElseThrow());
             }
         } else if (seated) {

@@ -184,7 +184,7 @@ public class SupportTicketServiceImpl implements SupportTicketService {
 
     @Override
     @Transactional
-    public List<SupportMessageResponse> staffReply(Integer staffId, Integer ticketId, String body) {
+    public List<SupportMessageResponse> staffReply(Integer staffId, Integer ticketId, String body, Integer branchId) {
         SupportTicketEntity ticket = ticketRepository.findByIdForUpdate(ticketId).orElseThrow(SupportTicketServiceImpl::notFound);
         requireHandler(staffId, ticket);
         if (ticket.getStatus() == SupportTicketStatus.RESOLVED) {
@@ -194,8 +194,14 @@ public class SupportTicketServiceImpl implements SupportTicketService {
         if (ticket.getStatus() == SupportTicketStatus.OPEN) {
             // Answering a waiting request is taking it
             Map<String, Object> before = snapshot(ticket);
-            take(staffId, ticket, null);
+            take(staffId, ticket, branchId);
             ticket.setStatus(SupportTicketStatus.IN_PROGRESS);
+            ticket.setUpdatedAt(now);
+            ticketRepository.save(ticket);
+            audit(staffId, ticket, before);
+        } else if (ticket.getBranchId() == null && !branchAccessGuard.hasGlobal(staffId, Permission.SUPPORT_HANDLE)) {
+            Map<String, Object> before = snapshot(ticket);
+            take(staffId, ticket, branchId);
             ticket.setUpdatedAt(now);
             ticketRepository.save(ticket);
             audit(staffId, ticket, before);

@@ -133,11 +133,6 @@ public class CustomerServiceImpl implements CustomerService {
             }
             customer.setRegisteredBranchId(requestedBranchId);
         }
-        if (request.getPassword() != null && !request.getPassword().isEmpty()) {
-            passwordPolicy.check(request.getPassword(), phone);
-            customer.setPasswordHash(passwordEncoder.encode(request.getPassword()));
-        }
-
         CustomerEntity updated = customerRepository.save(customer);
         auditLogger.log(actorId, updated.getRegisteredBranchId(), "CUSTOMER_UPDATED", "CUSTOMER",
             customerId, before, auditLogger.json(personal(updated)));

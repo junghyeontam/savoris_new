@@ -461,6 +461,7 @@ export interface OrderResponse {
   code?: string;
   branchId?: number;
   tableId?: number;
+  tableName?: string;
   customerId?: number;
   staffId?: number;
   orderType?: 'DINE_IN' | 'TAKEAWAY' | 'DELIVERY';
@@ -523,6 +524,14 @@ export interface OrderManagementResponse {
   orders: OrderResponse[];
 }
 
+export interface PaymentTenderLine {
+  method?: 'CASH' | 'CARD' | 'BANK_TRANSFER' | 'E_WALLET';
+  amount?: number;
+  cashReceived?: number;
+  changeAmount?: number;
+  referenceCode?: string;
+}
+
 export interface PaymentResponse {
   id?: number;
   orderId?: number;
@@ -535,6 +544,7 @@ export interface PaymentResponse {
   paidAt?: string;
   refundedBy?: number;
   refundedAt?: string;
+  tenders?: PaymentTenderLine[];
 }
 
 export interface PointTransactionResponse {

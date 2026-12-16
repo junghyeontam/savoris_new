@@ -94,6 +94,11 @@ public class ReservationServiceImpl implements ReservationService {
         if (request.getCustomerId() != null) {
             customer = customerRepository.findById(request.getCustomerId())
                 .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Customer not found: " + request.getCustomerId()));
+            if (customer.getRegisteredBranchId() != null
+                && !branchAccessGuard.hasGlobal(staffId, Permission.CUSTOMER_MANAGE)
+                && !customerRepository.existsInBranch(customer.getId(), customer.getPhone(), request.getBranchId())) {
+                throw new AppException(ErrorCode.FORBIDDEN, "Khách hàng không thuộc phạm vi chi nhánh này");
+            }
         } else if (request.getCustomerPhone() != null && !request.getCustomerPhone().isBlank()) {
             requestedPhone = PhoneNumbers.normalizeRequired(request.getCustomerPhone());
             customer = customerRepository.findByPhone(requestedPhone).orElse(null);
@@ -241,12 +246,13 @@ public class ReservationServiceImpl implements ReservationService {
     }
 
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = ExpiredHoldException.class)
     public ReservationResponse markNoShow(Integer staffId, Integer reservationId) {
         ReservationEntity reservation = findForUpdate(staffId, reservationId, Permission.RESERVATION_MANAGE);
         if (reservation.getStatus() != ReservationStatus.PENDING && reservation.getStatus() != ReservationStatus.CONFIRMED) {
             throw new AppException(ErrorCode.INVALID_STATE, "Reservation is already " + reservation.getStatus());
         }
+        expireIfHoldElapsed(reservation);
         if (LocalDateTime.now().isBefore(reservation.getReservedAt())) {
             throw new AppException(ErrorCode.INVALID_STATE, "Chưa đến giờ đặt bàn: chưa thể báo khách không đến");
         }

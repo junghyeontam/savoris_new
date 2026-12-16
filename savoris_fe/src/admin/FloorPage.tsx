@@ -182,7 +182,7 @@ export function FloorPage({ branchId: forBranch, viewOnly: forcedView }: { branc
           <button type="button" className="ap-secondary" onClick={() => void act('Bàn đã trống', () => put(`/tables/${table.id}/status`, { status: 'AVAILABLE' }))}>Đánh dấu trống</button>}
         {table.status === 'OCCUPIED' && !(orderOf.get(table.id!)?.length) &&
           <button type="button" className="ap-secondary" onClick={() => void act('Bàn cần dọn', () => put(`/tables/${table.id}/status`, { status: 'CLEANING' }))}>Khách đã rời · cần dọn</button>}
-        {(table.status === 'AVAILABLE' || table.status === 'CLEANING') && !table.activeSessionId &&
+        {(table.status === 'AVAILABLE' || table.status === 'CLEANING') && !table.activeSessionId && !table.reservedNow &&
           <button type="button" className="ap-secondary" onClick={() => void act('Bàn chuyển sang bảo trì', () => put(`/tables/${table.id}/status`, { status: 'MAINTENANCE' }))}>Bảo trì</button>}
         {table.status === 'MAINTENANCE' &&
           <button type="button" onClick={() => void act('Bàn đã sẵn sàng', () => put(`/tables/${table.id}/status`, { status: 'AVAILABLE' }))}>Hết bảo trì</button>}
@@ -249,7 +249,7 @@ function BillMoves({ order, tables, orders, onMove }: { order: OrderResponse; ta
   const [splitting, setSplitting] = useState<number[]>([])
   // Dishes that can leave this bill for a new one (at least one must stay)
   const splittable = (order.items ?? []).filter((i) => i.status !== 'CANCELLED' && i.status !== 'VOID_REQUESTED')
-  const free = tables.filter((t) => t.id !== order.tableId && t.status === 'AVAILABLE' && !t.activeSessionId)
+  const free = tables.filter((t) => t.id !== order.tableId && (t.status === 'AVAILABLE' || t.status === 'CLEANING') && !t.activeSessionId && !t.reservedNow)
   const others = orders.filter((o) => o.id !== order.id && o.tableId && o.status === 'OPEN')
   const tableName = (id?: number) => tables.find((t) => t.id === id)?.name ?? '?'
   return <div className="ad-moves">

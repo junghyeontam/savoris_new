@@ -154,12 +154,23 @@ public class OrderController {
         return ResponseEntity.ok(orderService.getRefundsDue(staffId, branchId));
     }
 
+    public record SettleRefundRequest(com.savoris.constant.PaymentMethod method,
+                                      @jakarta.validation.constraints.Size(max = 100) String reference,
+                                      @jakarta.validation.constraints.Size(max = 500) String note) {
+    }
+
     @PutMapping("/{orderId}/refund-settled")
     @PreAuthorize(Can.PAYMENT_TAKE)
     @Operation(summary = "Đã hoàn tiền cho đơn chuyển khoản bị huỷ")
     @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<OrderResponse> settleRefund(@CurrentUser Integer staffId, @PathVariable Integer orderId) {
-        return ResponseEntity.ok(orderService.settleRefund(staffId, orderId));
+    public ResponseEntity<OrderResponse> settleRefund(@CurrentUser Integer staffId, @PathVariable Integer orderId,
+                                                      @Valid @RequestBody(required = false) SettleRefundRequest request) {
+        return ResponseEntity.ok(orderService.settleRefund(
+            staffId,
+            orderId,
+            request != null ? request.method() : null,
+            request != null ? request.reference() : null,
+            request != null ? request.note() : null));
     }
 
     @PostMapping("/{orderId}/items")

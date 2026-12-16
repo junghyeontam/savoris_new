@@ -6,6 +6,7 @@ import com.savoris.constant.PaymentStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /** A paid bill as the till and the accountant see it */
 public record InvoiceResponse(
@@ -18,6 +19,7 @@ public record InvoiceResponse(
     /** Refunded so far (partial refunds included); the payment itself keeps its amount */
     BigDecimal refundedAmount,
     /** Refunds requested, approved or being sent back that are not done yet */
-    BigDecimal refundPendingAmount
+    BigDecimal refundPendingAmount,
+    List<PaymentResponse.TenderLine> tenders
 ) {
 }

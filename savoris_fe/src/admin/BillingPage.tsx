@@ -173,7 +173,7 @@ function Till({ branchId }: { branchId: number }) {
         <div className="ad-till">
           <ul className="ad-bill-list" aria-label="Hóa đơn chờ thanh toán">
             {sorted.map((o) => <li key={o.id}><button className={`${selected === o.id ? 'is-on ' : ''}${o.status === 'AWAITING_PAYMENT' || o.takeawayStage === 'PENDING' ? 'is-asked' : ''}`} onClick={() => setSelected(o.id!)}>
-              <strong>{o.orderType === 'DINE_IN' ? `Bàn ${o.tableId}` : ORDER_TYPE_LABEL[o.orderType ?? ''] ?? 'Mang về'} · {o.code}</strong>
+              <strong>{o.orderType === 'DINE_IN' ? (o.tableName ? `Bàn ${o.tableName}` : `Bàn ${o.tableId}`) : ORDER_TYPE_LABEL[o.orderType ?? ''] ?? 'Mang về'} · {o.code}</strong>
               <span>
                 {o.guestName ? `${o.guestName} · ` : ''}
                 {o.takeawayStage ? `${TAKEAWAY_STAGE_LABEL[o.takeawayStage] ?? o.takeawayStage} · ` : ''}
@@ -256,12 +256,14 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
     && splittableItems.length > 1
   const canCancelUnpaid = !paid && order.orderType !== 'DINE_IN'
   const total = order.totalAmount ?? 0
+  const altSplitMethods = (['CASH', 'CARD', 'BANK_TRANSFER'] as const).filter((m) => m !== method)
+  const effectiveSplitMethod2 = splitMethod2 === method ? altSplitMethods[0] : splitMethod2
   const part1 = splitMode ? Math.max(0, Number(splitAmount1) || 0) : total
   const part2 = splitMode ? Math.max(0, total - part1) : 0
-  const splitValid = !splitMode || (part1 > 0 && part2 > 0 && part1 + part2 === total)
-  const cashTarget = splitMode ? (method === 'CASH' ? part1 : splitMethod2 === 'CASH' ? part2 : 0) : (method === 'CASH' ? total : 0)
+  const splitValid = !splitMode || (part1 > 0 && part2 > 0 && part1 + part2 === total && method !== effectiveSplitMethod2)
+  const cashTarget = splitMode ? (method === 'CASH' ? part1 : effectiveSplitMethod2 === 'CASH' ? part2 : 0) : (method === 'CASH' ? total : 0)
   const transferTarget = splitMode
-    ? (method === 'BANK_TRANSFER' ? part1 : 0) + (splitMethod2 === 'BANK_TRANSFER' ? part2 : 0)
+    ? (method === 'BANK_TRANSFER' ? part1 : 0) + (effectiveSplitMethod2 === 'BANK_TRANSFER' ? part2 : 0)
     : (method === 'BANK_TRANSFER' ? total : 0)
   const change = cashTarget > 0 && cash ? Number(cash) - cashTarget : null
   const cashQuickOptions = cashTarget > 0 ? [cashTarget, ...[100000, 200000, 500000, 1000000].filter((v) => v > cashTarget)].slice(0, 4) : []
@@ -345,7 +347,7 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
               orderId: order.id,
               tenders: [
                 { method, amount: part1, cashReceived: method === 'CASH' ? Number(cash) : undefined, referenceCode: method !== 'CASH' ? (reference || undefined) : undefined },
-                { method: splitMethod2, amount: part2, cashReceived: splitMethod2 === 'CASH' ? Number(cash) : undefined, referenceCode: splitMethod2 !== 'CASH' ? (reference || undefined) : undefined },
+                { method: effectiveSplitMethod2, amount: part2, cashReceived: effectiveSplitMethod2 === 'CASH' ? Number(cash) : undefined, referenceCode: effectiveSplitMethod2 !== 'CASH' ? (reference || undefined) : undefined },
               ],
             }
           : { orderId: order.id, paymentMethod: method, cashReceived: method === 'CASH' ? Number(cash) : undefined, referenceCode: reference || undefined }
@@ -377,7 +379,7 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
       <header>
         <h2>Hóa đơn {order.code}</h2>
         <span>
-          {order.orderType === 'DINE_IN' ? `Bàn ${order.tableId}` : ORDER_TYPE_LABEL[order.orderType ?? '']} · {dayTime(order.createdAt)}
+          {order.orderType === 'DINE_IN' ? (order.tableName ? `Bàn ${order.tableName}` : `Bàn ${order.tableId}`) : ORDER_TYPE_LABEL[order.orderType ?? '']} · {dayTime(order.createdAt)}
           {order.guestName ? ` · ${order.guestName}${order.guestPhone ? ` (${order.guestPhone})` : ''}` : ''}
           {order.pickupAt ? ` · Nhận ${dayTime(order.pickupAt)}` : ''}
           {order.takeawayStage ? ` · ${TAKEAWAY_STAGE_LABEL[order.takeawayStage] ?? order.takeawayStage}` : ''}
@@ -467,8 +469,8 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
       </div>
       {splitMode && <div className="ad-row">
         <label className="ad-field">Phần 1 ({PAYMENT_METHOD_LABEL[method]})<input type="number" min={1} max={Math.max(1, total - 1)} value={splitAmount1} onChange={(e) => setSplitAmount1(readIntInput(e, { max: Math.max(1, total - 1) }))} /></label>
-        <label className="ad-field">Phần 2 · {vnd(part2)}<select value={splitMethod2} onChange={(e) => setSplitMethod2(e.target.value as 'CASH' | 'CARD' | 'BANK_TRANSFER')}>
-          {(['CASH', 'CARD', 'BANK_TRANSFER'] as const).map((m) => <option key={m} value={m}>{PAYMENT_METHOD_LABEL[m]}</option>)}
+        <label className="ad-field">Phần 2 · {vnd(part2)}<select value={effectiveSplitMethod2} onChange={(e) => setSplitMethod2(e.target.value as 'CASH' | 'CARD' | 'BANK_TRANSFER')}>
+          {altSplitMethods.map((m) => <option key={m} value={m}>{PAYMENT_METHOD_LABEL[m]}</option>)}
         </select></label>
       </div>}
       {order.transferClaimedAt && (
@@ -593,7 +595,7 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
             ))}
           </div>
           {change != null && <small className={change < 0 ? 'ad-down' : ''}>{change < 0 ? `Còn thiếu ${vnd(-change)}` : `Trả lại ${vnd(change)}`}</small>}</label>}
-        {(method !== 'CASH' || (splitMode && splitMethod2 !== 'CASH')) && <label className="ad-field">Mã giao dịch thẻ / VietQR (không bắt buộc)<input value={reference} onChange={(e) => setReference(e.target.value)} /></label>}
+        {(method !== 'CASH' || (splitMode && effectiveSplitMethod2 !== 'CASH')) && <label className="ad-field">Mã giao dịch thẻ / VietQR (không bắt buộc)<input value={reference} onChange={(e) => setReference(e.target.value)} /></label>}
       </div>
       {splitBillOpen && canSplitBill && (
         <fieldset className="ad-field" style={{ marginBottom: 10 }}>
@@ -799,6 +801,7 @@ function Invoices({ branchId, canRefund, canSettle }: { branchId?: number; canRe
   const [to, setTo] = useState(todayIso)
   const [invoiceType, setInvoiceType] = useState<'ALL' | 'DINE_IN' | 'TAKEAWAY'>('ALL')
   const [rows, setRows] = useState<InvoiceResponse[]>([])
+  const [refundDraft, setRefundDraft] = useState<{ invoice: InvoiceResponse; method: string; amount: string; reason: string; busy: boolean } | null>(null)
   const [error, setError] = useState('')
   const load = useCallback(async () => {
     try {
@@ -814,6 +817,11 @@ function Invoices({ branchId, canRefund, canSettle }: { branchId?: number; canRe
   )
 
   async function refund(r: InvoiceResponse) {
+    if (r.tenders && r.tenders.length > 1) {
+      const defaultMethod = r.tenders[0].method ?? r.method
+      setRefundDraft({ invoice: r, method: defaultMethod, amount: String(r.tenders[0].amount ?? refundableOf(r)), reason: '', busy: false })
+      return
+    }
     const left = refundableOf(r)
     const value = await promptDialog({ title: `Hoàn tiền ${r.orderCode}`, message: `Còn có thể hoàn tối đa ${vnd(left)} (đã thu ${vnd(r.amount)})`, label: 'Số tiền hoàn (đ)', type: 'number', minLength: 1, confirmLabel: 'Tiếp tục' })
     if (!value) return
@@ -823,6 +831,27 @@ function Invoices({ branchId, canRefund, canSettle }: { branchId?: number; canRe
     if (!reason) return
     try { await put(`/payments/${r.paymentId}/refund`, { reason, amount }); toast('Đã gửi yêu cầu hoàn tiền'); await load() }
     catch (e) { toast(e instanceof ApiError ? e.message : 'Không gửi được yêu cầu', true) }
+  }
+
+  async function submitMultiTenderRefund() {
+    if (!refundDraft || refundDraft.busy) return
+    const { invoice, method: rfMethod, amount: amtStr, reason } = refundDraft
+    const amount = Number(amtStr)
+    const left = refundableOf(invoice)
+    if (!Number.isFinite(amount) || amount <= 0 || amount > left) {
+      toast(`Số tiền hoàn phải từ 1 đến ${vnd(left)}`, true); return
+    }
+    if (reason.trim().length < 3) { toast('Nhập lý do tối thiểu 3 ký tự', true); return }
+    setRefundDraft((d) => (d ? { ...d, busy: true } : d))
+    try {
+      await put(`/payments/${invoice.paymentId}/refund`, { reason: reason.trim(), amount, method: rfMethod })
+      toast('Đã gửi yêu cầu hoàn tiền')
+      setRefundDraft(null)
+      await load()
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'Không gửi được yêu cầu', true)
+      setRefundDraft((d) => (d ? { ...d, busy: false } : d))
+    }
   }
 
   async function showRefunds(r: InvoiceResponse) {
@@ -886,7 +915,11 @@ function Invoices({ branchId, canRefund, canSettle }: { branchId?: number; canRe
         <td className="is-left">{r.tableName ? `Bàn ${r.tableName}` : ORDER_TYPE_LABEL[r.orderType]}</td>
         <td>{r.discount ? vnd(r.discount) : '—'}</td>
         <td><b>{vnd(r.amount)}</b></td>
-        <td className="is-left">{PAYMENT_METHOD_LABEL[r.method] ?? r.method}</td>
+        <td className="is-left">
+          {r.tenders && r.tenders.length > 1
+            ? r.tenders.map((t) => `${PAYMENT_METHOD_LABEL[t.method ?? ''] ?? t.method} ${vnd(t.amount)}`).join(' + ')
+            : (PAYMENT_METHOD_LABEL[r.method] ?? r.method)}
+        </td>
         <td className="is-left">{r.cashierName ?? (r.referenceCode?.startsWith('SEPAY-') ? 'SePay (Tự động)' : '—')}</td>
         <td className="is-left">{dayTime(r.paidAt)}</td>
         <td>{canRefund && refundableOf(r) > 0 && <button className="ap-text-button" onClick={() => void refund(r)}><Undo2 size={14} /> Hoàn tiền</button>}
@@ -899,6 +932,40 @@ function Invoices({ branchId, canRefund, canSettle }: { branchId?: number; canRe
       </Fragment>)}
         {visibleRows.length === 0 && <tr><td colSpan={branchId ? 8 : 9} className="ad-muted">Không có hóa đơn phù hợp trong khoảng ngày này.</td></tr>}</tbody>
     </table></div>
+    {refundDraft && (
+      <div className="ad-modal-backdrop" role="presentation" onClick={() => setRefundDraft(null)}>
+        <div className="ad-modal" role="dialog" aria-modal="true" aria-label={`Hoàn tiền hóa đơn ${refundDraft.invoice.orderCode}`} onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440, padding: 20 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <h3 style={{ margin: 0 }}>Hoàn tiền · {refundDraft.invoice.orderCode}</h3>
+            <button type="button" className="ap-secondary" aria-label="Đóng" onClick={() => setRefundDraft(null)}><X size={16} /></button>
+          </div>
+          <p className="ad-muted" style={{ fontSize: 13 }}>Hóa đơn thanh toán kết hợp. Còn có thể hoàn: <b>{vnd(refundableOf(refundDraft.invoice))}</b>.</p>
+          <div style={{ display: 'grid', gap: 10 }}>
+            <label className="ad-field">Phương thức hoàn
+              <select value={refundDraft.method} onChange={(e) => setRefundDraft((d) => (d ? { ...d, method: e.target.value } : d))}>
+                {(refundDraft.invoice.tenders ?? []).map((t) => (
+                  <option key={t.method} value={t.method}>{PAYMENT_METHOD_LABEL[t.method ?? ''] ?? t.method} (đã thu {vnd(t.amount)})</option>
+                ))}
+              </select>
+            </label>
+            <label className="ad-field">Số tiền hoàn (VND)
+              <input type="number" min={1} max={refundableOf(refundDraft.invoice)} value={refundDraft.amount}
+                onChange={(e) => setRefundDraft((d) => (d ? { ...d, amount: readIntInput(e, { max: refundableOf(refundDraft.invoice) }) } : d))} />
+            </label>
+            <label className="ad-field">Lý do hoàn tiền (cần quản lý duyệt)
+              <input value={refundDraft.reason} placeholder="Nhập lý do tối thiểu 3 ký tự…"
+                onChange={(e) => setRefundDraft((d) => (d ? { ...d, reason: e.target.value } : d))} />
+            </label>
+          </div>
+          <div className="ad-row" style={{ justifyContent: 'flex-end', marginTop: 14, gap: 8 }}>
+            <button type="button" className="ap-secondary" onClick={() => setRefundDraft(null)}>Hủy</button>
+            <button type="button" disabled={refundDraft.busy} onClick={() => void submitMultiTenderRefund()}>
+              {refundDraft.busy ? 'Đang gửi…' : 'Gửi yêu cầu hoàn'}
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
   </section>
 }
 

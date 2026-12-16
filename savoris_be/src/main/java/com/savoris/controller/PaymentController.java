@@ -93,7 +93,7 @@ public class PaymentController {
     public ResponseEntity<ApprovalResponse> requestRefund(@CurrentUser Integer staffId, @PathVariable Integer paymentId,
                                                           @Valid @RequestBody RefundRequest request) {
         return ResponseEntity.status(HttpStatus.ACCEPTED)
-            .body(approvalService.view(paymentService.requestRefund(staffId, paymentId, request.amount(), request.reason())));
+            .body(approvalService.view(paymentService.requestRefund(staffId, paymentId, request.amount(), request.reason(), request.method())));
     }
 
     @GetMapping("/{paymentId}/refunds")

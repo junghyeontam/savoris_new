@@ -68,3 +68,19 @@ export const ITEM_STATUS_LABEL: Record<string, string> = {
   SERVED: 'Đã phục vụ',
   CANCELLED: 'Đã hủy',
 }
+
+/** Human-readable elapsed wait duration for kitchen/takeaway alerts (avoids raw "4825 phút") */
+export function waitDuration(minutes: number): string {
+  const m = Math.max(0, Math.floor(minutes))
+  if (m >= 1440) {
+    const days = Math.floor(m / 1440)
+    const hours = Math.floor((m % 1440) / 60)
+    return hours > 0 ? `${days} ngày ${hours}g` : `${days} ngày`
+  }
+  if (m >= 60) {
+    const hours = Math.floor(m / 60)
+    const mins = m % 60
+    return mins > 0 ? `${hours}g ${mins}p` : `${hours} giờ`
+  }
+  return `${m} phút`
+}

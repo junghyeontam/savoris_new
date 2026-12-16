@@ -85,8 +85,8 @@ public class PromotionController {
     @PreAuthorize(Can.DISCOUNT_CODES)
     @Operation(summary = "Danh sách mã khuyến mãi")
     @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<List<PromotionResponse>> list() {
-        return ResponseEntity.ok(promotionService.getPromotions());
+    public ResponseEntity<List<PromotionResponse>> list(@CurrentUser Integer staffId) {
+        return ResponseEntity.ok(promotionService.getPromotions(staffId));
     }
 
     @GetMapping("/check")

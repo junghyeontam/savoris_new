@@ -66,9 +66,7 @@ public class DiningSessionService {
             || orderRepository.existsByTableIdAndStatus(tableId, OrderStatus.OPEN)) {
             throw new AppException(ErrorCode.TABLE_OCCUPIED, "Bàn " + table.getName() + " đang có khách");
         }
-        if (reservationId == null) {
-            requireNotHeld(table, branchId);
-        }
+        requireNotHeld(table, branchId, reservationId);
         if (guestCount != null && guestCount < 1) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Số lượng khách phải ít nhất là 1");
         }
@@ -101,7 +99,10 @@ public class DiningSessionService {
             throw new AppException(ErrorCode.INVALID_STATE, "Bàn " + table.getName() + " đang bảo trì");
         }
         DiningSessionEntity session = sessionRepository.findActiveByTable(order.getTableId())
-            .orElseGet(() -> newSession(order.getBranchId(), order.getTableId(), staffId));
+            .orElseGet(() -> {
+                requireNotHeld(table, order.getBranchId(), order.getReservationId());
+                return newSession(order.getBranchId(), order.getTableId(), staffId);
+            });
         order.setDiningSessionId(session.getId());
         if (order.getReservationId() == null) {
             order.setReservationId(session.getReservationId());
@@ -134,22 +135,29 @@ public class DiningSessionService {
         sessionRepository.findActiveByTable(tableId).ifPresent(session -> close(session, staffId, reason));
     }
 
-    /**
-     * A bill moved to another table. It joins the party already there, or takes its session along when it was the
-     * only open bill of its party; otherwise it starts a session of its own at the new table.
-     */
+    /** A bill moved to another free table: takes its session along and keeps any reservation table linkage accurate. */
     @Transactional
     public void moveOrder(OrderEntity order, Integer fromTableId, Integer staffId) {
         DiningSessionEntity source = order.getDiningSessionId() == null ? null
             : sessionRepository.findById(order.getDiningSessionId()).filter(s -> s.getStatus() != DiningSessionStatus.CLOSED).orElse(null);
-        lockTable(order.getTableId(), order.getBranchId());
+        DiningTableEntity targetTable = lockTable(order.getTableId(), order.getBranchId());
         DiningSessionEntity target = sessionRepository.findActiveByTable(order.getTableId()).orElse(null);
         boolean alone = source != null && orderRepository.findByDiningSessionIdAndStatus(source.getId(), OrderStatus.OPEN)
             .stream().allMatch(o -> o.getId().equals(order.getId()));
+        Integer bookingId = source != null ? source.getReservationId() : order.getReservationId();
+        requireNotHeld(targetTable, order.getBranchId(), bookingId);
 
         if (target == null && source != null && alone) {
             source.setTableId(order.getTableId());
             sessionRepository.save(source);
+            if (source.getReservationId() != null) {
+                reservationRepository.findByIdForUpdate(source.getReservationId())
+                    .filter(r -> r.getStatus() == ReservationStatus.SEATED)
+                    .ifPresent(r -> {
+                        r.setTableId(order.getTableId());
+                        reservationRepository.save(r);
+                    });
+            }
             refresh(source);
             return;
         }
@@ -230,13 +238,47 @@ public class DiningSessionService {
         }
     }
 
+    /** Transfers any linked SEATED reservation from source session onto target session when merging two tables */
+    @Transactional
+    public void preserveReservationOnMerge(OrderEntity source, OrderEntity target) {
+        if (source == null || target == null || source.getDiningSessionId() == null || target.getDiningSessionId() == null) {
+            return;
+        }
+        DiningSessionEntity fromSession = sessionRepository.findById(source.getDiningSessionId())
+            .filter(s -> s.getStatus() != DiningSessionStatus.CLOSED).orElse(null);
+        DiningSessionEntity intoSession = sessionRepository.findById(target.getDiningSessionId())
+            .filter(s -> s.getStatus() != DiningSessionStatus.CLOSED).orElse(null);
+        preserveReservationOnMerge(fromSession, intoSession);
+    }
+
+    @Transactional
+    public void preserveReservationOnMerge(DiningSessionEntity fromSession, DiningSessionEntity intoSession) {
+        if (fromSession == null || intoSession == null || fromSession.getId().equals(intoSession.getId())) {
+            return;
+        }
+        if (fromSession.getReservationId() != null && intoSession.getReservationId() == null) {
+            Integer resId = fromSession.getReservationId();
+            fromSession.setReservationId(null);
+            sessionRepository.save(fromSession);
+            intoSession.setReservationId(resId);
+            sessionRepository.save(intoSession);
+            reservationRepository.findByIdForUpdate(resId)
+                .filter(r -> r.getStatus() == ReservationStatus.SEATED)
+                .ifPresent(r -> {
+                    r.setDiningSessionId(intoSession.getId());
+                    r.setTableId(intoSession.getTableId());
+                    reservationRepository.save(r);
+                });
+        }
+    }
+
     private void close(DiningSessionEntity session, Integer staffId, String reason) {
         session.setStatus(DiningSessionStatus.CLOSED);
         session.setClosedAt(LocalDateTime.now());
         session.setClosedBy(staffId);
         session.setCloseReason(reason);
         sessionRepository.save(session);
-        if (session.getReservationId() != null) {
+        if (session.getReservationId() != null && !"MERGED".equals(reason) && !"MOVED".equals(reason)) {
             reservationRepository.findByIdForUpdate(session.getReservationId())
                 .filter(r -> r.getStatus() == ReservationStatus.SEATED)
                 .ifPresent(r -> reservationTransitions.move(r, ReservationStatus.COMPLETED, staffId, "Khách đã rời bàn"));
@@ -244,13 +286,14 @@ public class DiningSessionService {
         log.info("Dining session {} closed ({})", session.getId(), reason);
     }
 
-    /** Walk-ins do not take a table a booking holds right now (from the lead time before it until it ends) */
-    private void requireNotHeld(DiningTableEntity table, Integer branchId) {
+    /** Walk-ins and table moves do not take a table a booking holds right now (except the booking being seated/moved) */
+    public void requireNotHeld(DiningTableEntity table, Integer branchId, Integer exceptReservationId) {
         LocalDateTime now = LocalDateTime.now();
         int lead = branchRepository.findById(branchId).orElseThrow().getReservationSlotMinutes();
         reservationRepository.findHolding(branchId, java.util.EnumSet.of(ReservationStatus.PENDING, ReservationStatus.CONFIRMED,
                     ReservationStatus.CHECKED_IN), now.minusHours(12), now.plusMinutes(lead))
             .stream()
+            .filter(r -> !java.util.Objects.equals(r.getId(), exceptReservationId))
             .filter(r -> table.getId().equals(r.getTableId()) && r.endsAt().isAfter(now)
                 && !now.isBefore(r.getReservedAt().minusMinutes(lead)))
             .findFirst()

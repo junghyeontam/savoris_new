@@ -14,6 +14,7 @@ public interface PromotionService {
     PromotionResponse deactivatePromotion(Integer promotionId);
     PromotionResponse activatePromotion(Integer promotionId);
     List<PromotionResponse> getPromotions();
+    List<PromotionResponse> getPromotions(Integer staffId);
     PromotionCheckResponse check(Integer staffId, String code, Integer branchId, BigDecimal orderAmount);
     PromotionCheckResponse checkPublic(String code, Integer branchId, BigDecimal orderAmount);
 

@@ -71,4 +71,7 @@ public class RefundEntity {
 
     @Column(name = "failure_reason", length = 500)
     private String failureReason;
+
+    @Column(name = "cash_session_id")
+    private Integer cashSessionId;
 }

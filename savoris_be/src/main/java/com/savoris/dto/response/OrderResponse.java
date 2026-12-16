@@ -23,6 +23,7 @@ public class OrderResponse {
     private String code;
     private Integer branchId;
     private Integer tableId;
+    private String tableName;
     private Integer customerId;
     private Integer staffId;
     private OrderType orderType;

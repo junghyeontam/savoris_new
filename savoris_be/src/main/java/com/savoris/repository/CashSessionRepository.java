@@ -11,6 +11,8 @@ public interface CashSessionRepository extends JpaRepository<CashSessionEntity, 
 
     Optional<CashSessionEntity> findFirstByCashierIdAndClosedAtIsNullOrderByOpenedAtDesc(Integer cashierId);
 
+    Optional<CashSessionEntity> findFirstByBranchIdAndClosedAtIsNullOrderByOpenedAtDesc(Integer branchId);
+
     List<CashSessionEntity> findByBranchIdAndOpenedAtAfterOrderByOpenedAtDesc(Integer branchId, LocalDateTime since);
 
     List<CashSessionEntity> findByOpenedAtAfterOrderByOpenedAtDesc(LocalDateTime since);

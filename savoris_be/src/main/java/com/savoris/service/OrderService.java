@@ -58,5 +58,8 @@ public interface OrderService {
     List<OrderResponse> getOrdersByBranch(Integer staffId, Integer branchId);
     // Cancelled transfer orders the counter still has to pay back
     List<OrderResponse> getRefundsDue(Integer staffId, Integer branchId);
-    OrderResponse settleRefund(Integer staffId, Integer orderId);
+    default OrderResponse settleRefund(Integer staffId, Integer orderId) {
+        return settleRefund(staffId, orderId, null, null, null);
+    }
+    OrderResponse settleRefund(Integer staffId, Integer orderId, com.savoris.constant.PaymentMethod method, String reference, String note);
 }

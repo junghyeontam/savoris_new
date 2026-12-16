@@ -49,10 +49,13 @@ public class SepayWebhookController {
             log.warn("SePay webhook refused: wrong or missing API key");
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
+        if (tx == null || tx.id() == null) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Missing SePay transaction id"));
+        }
         String order = null;
         if ("in".equalsIgnoreCase(tx.transferType())) {
             String reference = ("SEPAY-" + tx.id() + (tx.referenceCode() != null ? " " + tx.referenceCode() : ""));
-            order = paymentService.confirmBankTransfer(tx.content(), tx.transferAmount(),
+            order = paymentService.confirmBankTransfer(tx.id(), tx.content(), tx.transferAmount(),
                 reference.length() > 100 ? reference.substring(0, 100) : reference, tx.accountNumber(), tx.subAccount());
         }
         // Always answer success once the call is genuine: SePay retries otherwise, and a retry would not match either

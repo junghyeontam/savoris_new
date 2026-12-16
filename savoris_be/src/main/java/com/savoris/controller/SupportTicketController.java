@@ -88,7 +88,7 @@ public class SupportTicketController {
     public ResponseEntity<List<SupportMessageResponse>> staffReply(@CurrentUser Integer staffId,
                                                                    @PathVariable Integer ticketId,
                                                                    @Valid @RequestBody SupportMessageRequest request) {
-        return ResponseEntity.ok(supportTicketService.staffReply(staffId, ticketId, request.body()));
+        return ResponseEntity.ok(supportTicketService.staffReply(staffId, ticketId, request.body(), request.branchId()));
     }
 
     @PatchMapping("/support-tickets/{ticketId}")

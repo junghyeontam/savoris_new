@@ -30,6 +30,13 @@ public interface RefundRepository extends JpaRepository<RefundEntity, Integer> {
     BigDecimal heldAmount(@Param("paymentId") Integer paymentId);
 
     @Query("select coalesce(sum(r.amount), 0) from RefundEntity r where r.paymentId = :paymentId "
+        + "and r.method = :method and r.status in "
+        + "(com.savoris.constant.RefundStatus.REQUESTED, com.savoris.constant.RefundStatus.APPROVED, "
+        + "com.savoris.constant.RefundStatus.PROCESSING, com.savoris.constant.RefundStatus.REFUNDED)")
+    BigDecimal sumHeldByPaymentIdAndMethod(@Param("paymentId") Integer paymentId,
+                                           @Param("method") com.savoris.constant.PaymentMethod method);
+
+    @Query("select coalesce(sum(r.amount), 0) from RefundEntity r where r.paymentId = :paymentId "
         + "and r.status = com.savoris.constant.RefundStatus.REFUNDED")
     BigDecimal refundedAmount(@Param("paymentId") Integer paymentId);
 
@@ -44,10 +51,15 @@ public interface RefundRepository extends JpaRepository<RefundEntity, Integer> {
     List<Object[]> findRefundedBetween(@Param("branchId") Integer branchId, @Param("from") LocalDateTime from,
                                        @Param("to") LocalDateTime to);
 
-    /** Cash handed back from one cashier's till (the cashier who asked for the refund) within [since, until) */
-    @Query("select coalesce(sum(r.amount), 0) from RefundEntity r where r.requestedBy = :staffId "
-        + "and r.method = com.savoris.constant.PaymentMethod.CASH and r.status = com.savoris.constant.RefundStatus.REFUNDED "
+    @Query("select coalesce(sum(r.amount), 0) from RefundEntity r where r.cashSessionId = :sessionId "
+        + "and r.method = com.savoris.constant.PaymentMethod.CASH and r.status = com.savoris.constant.RefundStatus.REFUNDED")
+    BigDecimal cashRefundedForSession(@Param("sessionId") Integer sessionId);
+
+    /** Legacy fallback for cash refunds without cashSessionId inside one branch & cashier shift window */
+    @Query("select coalesce(sum(r.amount), 0) from RefundEntity r where r.cashSessionId is null and r.requestedBy = :staffId "
+        + "and r.branchId = :branchId and r.method = com.savoris.constant.PaymentMethod.CASH "
+        + "and r.status = com.savoris.constant.RefundStatus.REFUNDED "
         + "and r.refundedAt >= :since and r.refundedAt < :until")
-    BigDecimal cashRefundedFromTill(@Param("staffId") Integer staffId, @Param("since") LocalDateTime since,
-                                    @Param("until") LocalDateTime until);
+    BigDecimal cashRefundedFromTill(@Param("staffId") Integer staffId, @Param("branchId") Integer branchId,
+                                    @Param("since") LocalDateTime since, @Param("until") LocalDateTime until);
 }

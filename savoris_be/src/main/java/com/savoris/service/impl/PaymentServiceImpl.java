@@ -77,6 +77,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final com.savoris.repository.RefundRepository refundRepository;
     private final com.savoris.repository.PaymentTenderRepository paymentTenderRepository;
     private final com.savoris.service.IdempotencyService idempotencyService;
+    private final com.savoris.repository.SepayWebhookEventRepository sepayWebhookEventRepository;
 
     @Override
     @Transactional
@@ -157,6 +158,8 @@ public class PaymentServiceImpl implements PaymentService {
         } else if (method != PaymentMethod.CARD && method != PaymentMethod.BANK_TRANSFER) {
             // Card on the terminal and bank transfer (VietQR on the bill) are the other ways to pay at the counter
             throw new AppException(ErrorCode.PAYMENT_METHOD_NOT_SUPPORTED);
+        } else if (request.getCashReceived() != null) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Không nhập tiền khách đưa cho phương thức " + method);
         }
         if (request.getReferenceCode() != null && !request.getReferenceCode().isBlank()) {
             payment.setReferenceCode(request.getReferenceCode().trim());
@@ -180,12 +183,17 @@ public class PaymentServiceImpl implements PaymentService {
         boolean hasCash = false;
         PaymentMethod primaryMethod = tenders.get(0).getMethod();
         BigDecimal maxTenderAmt = BigDecimal.ZERO;
+        java.util.Set<PaymentMethod> seenMethods = new java.util.HashSet<>();
         List<com.savoris.entity.PaymentTenderEntity> entities = new java.util.ArrayList<>();
 
         for (CreatePaymentRequest.Tender t : tenders) {
             PaymentMethod m = t.getMethod();
             if (m != PaymentMethod.CASH && m != PaymentMethod.CARD && m != PaymentMethod.BANK_TRANSFER) {
                 throw new AppException(ErrorCode.PAYMENT_METHOD_NOT_SUPPORTED);
+            }
+            if (!seenMethods.add(m)) {
+                throw new AppException(ErrorCode.INVALID_REQUEST,
+                    "Mỗi phương thức thanh toán chỉ xuất hiện một lần khi thanh toán kết hợp");
             }
             BigDecimal amt = t.getAmount().setScale(0, java.math.RoundingMode.HALF_UP);
             if (amt.signum() <= 0) {
@@ -201,7 +209,10 @@ public class PaymentServiceImpl implements PaymentService {
             te.setAmount(amt);
             if (m == PaymentMethod.CASH) {
                 hasCash = true;
-                BigDecimal given = t.getCashReceived() != null ? t.getCashReceived() : amt;
+                BigDecimal given = t.getCashReceived();
+                if (given == null) {
+                    throw new AppException(ErrorCode.INVALID_REQUEST, "Cash received is required");
+                }
                 if (given.compareTo(amt) < 0) {
                     throw new AppException(ErrorCode.INSUFFICIENT_CASH,
                         "Cash tender is " + amt.toPlainString() + " but only " + given.toPlainString() + " was received");
@@ -211,6 +222,8 @@ public class PaymentServiceImpl implements PaymentService {
                 te.setChangeAmount(chg);
                 cashReceivedTotal = cashReceivedTotal.add(given);
                 cashChangeTotal = cashChangeTotal.add(chg);
+            } else if (t.getCashReceived() != null) {
+                throw new AppException(ErrorCode.INVALID_REQUEST, "Không nhập tiền khách đưa cho phương thức " + m);
             }
             if (t.getReferenceCode() != null && !t.getReferenceCode().isBlank()) {
                 te.setReferenceCode(t.getReferenceCode().trim());
@@ -250,7 +263,12 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     @Transactional
-    public String confirmBankTransfer(String content, BigDecimal amount, String reference, String accountNumber, String subAccount) {
+    public String confirmBankTransfer(Long sepayTxId, String content, BigDecimal amount, String reference,
+                                      String accountNumber, String subAccount) {
+        if (sepayTxId != null && sepayWebhookEventRepository.existsBySepayTxId(sepayTxId)) {
+            log.info("SePay webhook tx {} already processed: skipping replay", sepayTxId);
+            return null;
+        }
         String cleanRef = (reference != null && !reference.isBlank()) ? reference.trim() : null;
         if (cleanRef != null && paymentRepository.existsByReferenceCode(cleanRef)) {
             log.info("SePay webhook {} already processed: skipping duplicate delivery", cleanRef);
@@ -269,18 +287,31 @@ public class PaymentServiceImpl implements PaymentService {
             }
             if (order.getStatus() == OrderStatus.CANCELLED) {
                 // Money for an order that already expired or was cancelled: the counter has to pay it back
-                if (order.getRefundDueAt() == null || order.getRefundSettledAt() != null) {
+                if (order.getRefundDueAt() == null) {
                     order.setRefundDueAt(LocalDateTime.now());
                     order.setRefundSettledAt(null);
                     order.setRefundSettledBy(null);
                     orderRepository.save(order);
+                } else if (order.getRefundSettledAt() != null && sepayTxId != null) {
+                    order.setRefundDueAt(LocalDateTime.now());
+                    order.setRefundSettledAt(null);
+                    order.setRefundSettledBy(null);
+                    orderRepository.save(order);
+                    auditLogger.log(null, order.getBranchId(), "SEPAY_LATE_TRANSFER_AFTER_SETTLE", "ORDER", order.getId(), null,
+                        auditLogger.json(Map.of("order", code, "amount", nz(amount), "reference", cleanRef != null ? cleanRef : "")));
                 }
+                recordSepayEvent(sepayTxId, cleanRef, code, nz(amount), "LATE_CANCELLED");
                 log.warn("Transfer {} of {} for cancelled order {}: refund due", reference, amount, code);
                 continue;
             }
             if ((order.getStatus() != OrderStatus.AWAITING_PAYMENT && order.getStatus() != OrderStatus.OPEN)
                 || paymentRepository.findByOrderId(id).isPresent()) {
-                // Already paid (the cashier confirmed this same money by hand, or SePay retried) or already completed
+                // Already paid (cashier confirmed or prior transfer) or completed
+                if (paymentRepository.findByOrderId(id).isPresent() && sepayTxId != null && amount != null && amount.signum() > 0) {
+                    recordSepayEvent(sepayTxId, cleanRef, code, amount, "DUPLICATE_TRANSFER_PAID");
+                    auditLogger.log(null, order.getBranchId(), "SEPAY_DUPLICATE_TRANSFER", "ORDER", order.getId(), null,
+                        auditLogger.json(Map.of("order", code, "amount", amount, "reference", cleanRef != null ? cleanRef : "")));
+                }
                 log.info("Transfer {} of {} for order {} which is {}: already settled", reference, amount, code, order.getStatus());
                 continue;
             }
@@ -301,6 +332,7 @@ public class PaymentServiceImpl implements PaymentService {
             payment.setStatus(PaymentStatus.PAID);
             payment.setReferenceCode(cleanRef);
             paymentRepository.save(payment);
+            recordSepayEvent(sepayTxId, cleanRef, code, amount, "PAID");
             if (order.getStatus() == OrderStatus.AWAITING_PAYMENT) {
                 sendToKitchen(order, null);
             }
@@ -345,12 +377,30 @@ public class PaymentServiceImpl implements PaymentService {
         takeawayNotifier.notifyIfReady(order);
     }
 
+    private void recordSepayEvent(Long sepayTxId, String reference, String orderCode, BigDecimal amount, String outcome) {
+        if (sepayTxId == null) {
+            return;
+        }
+        try {
+            com.savoris.entity.SepayWebhookEventEntity ev = new com.savoris.entity.SepayWebhookEventEntity();
+            ev.setSepayTxId(sepayTxId);
+            ev.setReferenceCode(reference);
+            ev.setOrderCode(orderCode);
+            ev.setTransferAmount(amount != null ? amount : BigDecimal.ZERO);
+            ev.setOutcome(outcome);
+            ev.setReceivedAt(LocalDateTime.now());
+            sepayWebhookEventRepository.saveAndFlush(ev);
+        } catch (org.springframework.dao.DataIntegrityViolationException ignored) {
+            // Concurrent delivery already recorded this transaction id
+        }
+    }
+
     @Override
     @Transactional(readOnly = true)
     public PaymentResponse getPayment(Integer staffId, Integer paymentId) {
         PaymentEntity payment = findPayment(paymentId);
         checkAccess(staffId, payment.getOrderId());
-        return PaymentResponse.from(payment);
+        return PaymentResponse.from(payment, paymentTenderRepository.findByPaymentIdOrderByIdAsc(paymentId));
     }
 
     @Override
@@ -359,7 +409,7 @@ public class PaymentServiceImpl implements PaymentService {
         checkAccess(staffId, orderId);
         PaymentEntity payment = paymentRepository.findByOrderId(orderId)
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Payment not found for order " + orderId));
-        return PaymentResponse.from(payment);
+        return PaymentResponse.from(payment, paymentTenderRepository.findByPaymentIdOrderByIdAsc(payment.getId()));
     }
 
     @Override
@@ -411,7 +461,8 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     @Transactional
-    public ApprovalRequestEntity requestRefund(Integer staffId, Integer paymentId, BigDecimal amount, String reason) {
+    public ApprovalRequestEntity requestRefund(Integer staffId, Integer paymentId, BigDecimal amount, String reason,
+                                               PaymentMethod method) {
         PaymentEntity payment = findPayment(paymentId);
         // The order lock serialises refund requests on one bill: two requests cannot both take the last amount
         OrderEntity order = orderRepository.findByIdForUpdate(payment.getOrderId())
@@ -429,7 +480,7 @@ public class PaymentServiceImpl implements PaymentService {
             throw new AppException(ErrorCode.INVALID_REQUEST,
                 "Số tiền hoàn phải từ 1 đến " + refundable.toPlainString() + " (phần còn có thể hoàn)");
         }
-        PaymentMethod refundMethod = resolveRefundMethod(payment, value);
+        PaymentMethod refundMethod = resolveRefundMethod(payment, value, method);
         LocalDateTime now = LocalDateTime.now();
         com.savoris.entity.RefundEntity refund = new com.savoris.entity.RefundEntity();
         refund.setPaymentId(paymentId);
@@ -479,7 +530,15 @@ public class PaymentServiceImpl implements PaymentService {
         refund.setDecidedBy(deciderId);
         refund.setDecidedAt(now);
         if (refund.getMethod() == PaymentMethod.CASH) {
-            // Cash leaves the till of the cashier who asked, right away
+            // Attach to the requesting cashier's open session if still open, otherwise the branch's active till
+            Integer cashSessionId = (refund.getRequestedBy() != null
+                ? cashSessionRepository.findFirstByCashierIdAndClosedAtIsNullOrderByOpenedAtDesc(refund.getRequestedBy())
+                    .filter(s -> java.util.Objects.equals(s.getBranchId(), refund.getBranchId()))
+                : java.util.Optional.<CashSessionEntity>empty())
+                .or(() -> cashSessionRepository.findFirstByBranchIdAndClosedAtIsNullOrderByOpenedAtDesc(refund.getBranchId()))
+                .map(CashSessionEntity::getId)
+                .orElse(null);
+            refund.setCashSessionId(cashSessionId);
             markRefunded(refund, deciderId, null, now);
             return "Đã hoàn " + refund.getAmount().toPlainString() + "đ tiền mặt";
         }
@@ -571,39 +630,52 @@ public class PaymentServiceImpl implements PaymentService {
      * The money is back with the guest. The payment keeps its amount, method and time; only once everything paid has
      * been refunded does it read REFUNDED (and the points earned on the bill are taken back).
      */
-    private PaymentMethod resolveRefundMethod(PaymentEntity payment, BigDecimal value) {
+    private PaymentMethod resolveRefundMethod(PaymentEntity payment, BigDecimal value, PaymentMethod requestedMethod) {
         List<com.savoris.entity.PaymentTenderEntity> tenders = paymentTenderRepository.findByPaymentIdOrderByIdAsc(payment.getId());
         if (tenders.isEmpty()) {
+            if (requestedMethod != null && requestedMethod != payment.getMethod()) {
+                throw new AppException(ErrorCode.INVALID_REQUEST,
+                    "Hóa đơn thanh toán bằng " + payment.getMethod() + ", không thể hoàn bằng " + requestedMethod);
+            }
             return payment.getMethod();
         }
-        BigDecimal cashPaid = tenders.stream()
-            .filter(t -> t.getMethod() == PaymentMethod.CASH)
-            .map(com.savoris.entity.PaymentTenderEntity::getAmount)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal cashHeld = refundRepository.findByPaymentIdOrderByIdAsc(payment.getId()).stream()
-            .filter(r -> r.getMethod() == PaymentMethod.CASH
-                && (r.getStatus() == com.savoris.constant.RefundStatus.REQUESTED
-                    || r.getStatus() == com.savoris.constant.RefundStatus.APPROVED
-                    || r.getStatus() == com.savoris.constant.RefundStatus.PROCESSING
-                    || r.getStatus() == com.savoris.constant.RefundStatus.REFUNDED))
-            .map(com.savoris.entity.RefundEntity::getAmount)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal remainingCash = cashPaid.subtract(cashHeld);
-        if (payment.getMethod() == PaymentMethod.CASH) {
-            if (remainingCash.signum() <= 0) {
-                return tenders.stream()
-                    .map(com.savoris.entity.PaymentTenderEntity::getMethod)
-                    .filter(m -> m != PaymentMethod.CASH)
-                    .findFirst()
-                    .orElse(PaymentMethod.CASH);
-            }
-            if (value.compareTo(remainingCash) > 0) {
+        Map<PaymentMethod, BigDecimal> remainingByMethod = new java.util.LinkedHashMap<>();
+        for (com.savoris.entity.PaymentTenderEntity t : tenders) {
+            BigDecimal held = nz(refundRepository.sumHeldByPaymentIdAndMethod(payment.getId(), t.getMethod()));
+            BigDecimal left = nz(t.getAmount()).subtract(held);
+            remainingByMethod.put(t.getMethod(), left.signum() > 0 ? left : BigDecimal.ZERO);
+        }
+        if (requestedMethod != null) {
+            if (!remainingByMethod.containsKey(requestedMethod)) {
                 throw new AppException(ErrorCode.INVALID_REQUEST,
-                    "Hóa đơn thanh toán nhiều phương thức: phần tiền mặt còn lại là " + remainingCash.toPlainString()
-                        + "đ, vui lòng tạo yêu cầu hoàn phần tiền mặt trước rồi hoàn phần còn lại theo phương thức khác");
+                    "Hóa đơn không có phần thanh toán bằng " + requestedMethod);
+            }
+            BigDecimal remaining = remainingByMethod.get(requestedMethod);
+            if (value.compareTo(remaining) > 0) {
+                throw new AppException(ErrorCode.INVALID_REQUEST,
+                    "Phần hoàn bằng " + requestedMethod + " tối đa còn lại là " + remaining.toPlainString() + "đ");
+            }
+            return requestedMethod;
+        }
+        BigDecimal primaryRemaining = remainingByMethod.getOrDefault(payment.getMethod(), BigDecimal.ZERO);
+        if (primaryRemaining.compareTo(value) >= 0) {
+            return payment.getMethod();
+        }
+        for (var entry : remainingByMethod.entrySet()) {
+            if (entry.getValue().compareTo(value) >= 0) {
+                return entry.getKey();
             }
         }
-        return payment.getMethod();
+        PaymentMethod suggested = primaryRemaining.signum() > 0 ? payment.getMethod()
+            : remainingByMethod.entrySet().stream()
+                .filter(e -> e.getValue().signum() > 0)
+                .map(Map.Entry::getKey)
+                .findFirst()
+                .orElse(payment.getMethod());
+        BigDecimal suggestedRemaining = remainingByMethod.getOrDefault(suggested, BigDecimal.ZERO);
+        throw new AppException(ErrorCode.INVALID_REQUEST,
+            "Hóa đơn thanh toán nhiều phương thức: phần " + suggested + " còn lại là " + suggestedRemaining.toPlainString()
+                + "đ, vui lòng chọn đúng phương thức và số tiền không vượt phần còn lại");
     }
 
     private void markRefunded(com.savoris.entity.RefundEntity refund, Integer staffId, String reference, LocalDateTime at) {
@@ -658,9 +730,14 @@ public class PaymentServiceImpl implements PaymentService {
                 .map(r -> ((OrderEntity) r[1]).getTableId()).filter(java.util.Objects::nonNull).distinct().toList())
             .stream().collect(Collectors.toMap(DiningTableEntity::getId, DiningTableEntity::getName, (a, b) -> a));
         BigDecimal pointValue = loyaltyService.pointValue();
-        Map<Integer, List<com.savoris.entity.RefundEntity>> refundsByPayment = refundRepository
-            .findByPaymentIdIn(payments.stream().map(PaymentEntity::getId).toList()).stream()
-            .collect(Collectors.groupingBy(com.savoris.entity.RefundEntity::getPaymentId));
+        List<Integer> paymentIds = payments.stream().map(PaymentEntity::getId).toList();
+        Map<Integer, List<com.savoris.entity.RefundEntity>> refundsByPayment = paymentIds.isEmpty() ? Map.of()
+            : refundRepository.findByPaymentIdIn(paymentIds).stream()
+                .collect(Collectors.groupingBy(com.savoris.entity.RefundEntity::getPaymentId));
+        Map<Integer, List<PaymentResponse.TenderLine>> tendersByPayment = paymentIds.isEmpty() ? Map.of()
+            : paymentTenderRepository.findByPaymentIdIn(paymentIds).stream()
+                .collect(Collectors.groupingBy(com.savoris.entity.PaymentTenderEntity::getPaymentId,
+                    Collectors.mapping(PaymentResponse.TenderLine::from, Collectors.toList())));
         return rows.stream().map(r -> {
             PaymentEntity p = (PaymentEntity) r[0];
             OrderEntity o = (OrderEntity) r[1];
@@ -677,7 +754,8 @@ public class PaymentServiceImpl implements PaymentService {
                     .filter(x -> x.getStatus() == com.savoris.constant.RefundStatus.REQUESTED
                         || x.getStatus() == com.savoris.constant.RefundStatus.APPROVED
                         || x.getStatus() == com.savoris.constant.RefundStatus.PROCESSING)
-                    .map(com.savoris.entity.RefundEntity::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add));
+                    .map(com.savoris.entity.RefundEntity::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add),
+                tendersByPayment.getOrDefault(p.getId(), List.of()));
         }).toList();
     }
 
@@ -700,12 +778,17 @@ public class PaymentServiceImpl implements PaymentService {
         if (cashSessionRepository.findFirstByCashierIdAndClosedAtIsNullOrderByOpenedAtDesc(staffId).isPresent()) {
             throw new AppException(ErrorCode.INVALID_STATE, "Ca thu ngân đang mở: chốt ca trước khi mở ca mới");
         }
-        CashSessionEntity session = cashSessionRepository.save(CashSessionEntity.builder()
-            .branchId(cashierBranchId)
-            .cashierId(staffId)
-            .openedAt(LocalDateTime.now())
-            .openingCash(openingCash != null ? openingCash : BigDecimal.ZERO)
-            .build());
+        CashSessionEntity session;
+        try {
+            session = cashSessionRepository.saveAndFlush(CashSessionEntity.builder()
+                .branchId(cashierBranchId)
+                .cashierId(staffId)
+                .openedAt(LocalDateTime.now())
+                .openingCash(openingCash != null ? openingCash : BigDecimal.ZERO)
+                .build());
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Ca thu ngân đang mở: chốt ca trước khi mở ca mới");
+        }
         auditLogger.log(staffId, cashierBranchId, "CASH_SESSION_OPENED", "CASH_SESSION", session.getId(), null,
             auditLogger.json(Map.of("openingCash", session.getOpeningCash())));
         return toSession(session, cashier.getFullName());
@@ -770,7 +853,8 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     private Totals totals(CashSessionEntity session) {
-        List<PaymentEntity> taken = paymentRepository.findByReceivedByAndPaidAtGreaterThanEqual(session.getCashierId(), session.getOpenedAt())
+        List<PaymentEntity> taken = paymentRepository
+            .findByReceivedByAndBranchIdAndPaidAtGreaterThanEqual(session.getCashierId(), session.getBranchId(), session.getOpenedAt())
             .stream().filter(p -> session.getClosedAt() == null || p.getPaidAt().isBefore(session.getClosedAt()))
             .filter(p -> p.getStatus() == PaymentStatus.PAID || p.getStatus() == PaymentStatus.REFUNDED)
             .toList();
@@ -802,7 +886,10 @@ public class PaymentServiceImpl implements PaymentService {
             }
         }
         LocalDateTime until = session.getClosedAt() != null ? session.getClosedAt() : LocalDateTime.now().plusSeconds(1);
-        BigDecimal refundedCash = refundRepository.cashRefundedFromTill(session.getCashierId(), session.getOpenedAt(), until);
+        BigDecimal sessionRefundedCash = nz(refundRepository.cashRefundedForSession(session.getId()));
+        BigDecimal legacyRefundedCash = nz(refundRepository.cashRefundedFromTill(
+            session.getCashierId(), session.getBranchId(), session.getOpenedAt(), until));
+        BigDecimal refundedCash = sessionRefundedCash.add(legacyRefundedCash);
         return new Totals(taken.size(), cash, card, transfer, other, refundedCash);
     }
 

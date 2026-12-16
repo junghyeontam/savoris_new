@@ -250,7 +250,7 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
   const allDishesReady =
     activeItems.length > 0 && activeItems.every((i) => i.status === 'READY' || i.status === 'SERVED')
   const kitchenAlreadyCooking = activeItems.some(
-    (i) => i.needsKitchen !== false && (i.status === 'COOKING' || i.status === 'READY' || i.status === 'SERVED'),
+    (i) => i.needsKitchen !== false && (i.status === 'COOKING' || i.status === 'READY' || i.status === 'SERVED' || i.status === 'VOID_REQUESTED'),
   )
   const isTakeaway = selected?.orderType === 'TAKEAWAY'
   const stage = selected?.takeawayStage as TakeawayStage | undefined
@@ -469,7 +469,9 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
                 </span>
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {selected.takeawayStage ? (
+                {selected.status === 'OPEN' && isTakeaway && allDishesReady && stage !== 'PACKING' && stage !== 'READY_FOR_PICKUP' ? (
+                  <span className="ap-status pending">Bếp đã xong · Chờ đóng gói</span>
+                ) : selected.takeawayStage ? (
                   <span className={`ap-status ${STAGE_CLASS[selected.takeawayStage] ?? ''}`}>
                     {TAKEAWAY_STAGE_LABEL[selected.takeawayStage] ?? selected.takeawayStage}
                   </span>
@@ -486,7 +488,7 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
 
             <div className="ad-order-meta">
               <div>
-                <strong>Khách hàng:</strong> {selected.guestName || (selected.tableId ? `Bàn ${selected.tableId}` : 'Khách tại quầy')}
+                <strong>Khách hàng:</strong> {selected.guestName || (selected.tableId ? (selected.tableName ? `Bàn ${selected.tableName}` : `Bàn #${selected.tableId}`) : 'Khách tại quầy')}
                 {selected.guestPhone ? ` · SĐT: ${selected.guestPhone}` : ''}
               </div>
               {selected.handledByName && (
@@ -504,7 +506,7 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
               )}
               {selected.tableId && (
                 <div>
-                  <strong>Bàn:</strong> Bàn {selected.tableId}
+                  <strong>Bàn:</strong> {selected.tableName ? `Bàn ${selected.tableName}` : `Bàn #${selected.tableId}`}
                 </div>
               )}
               {selected.notes && (
@@ -658,6 +660,24 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
               <div className="ad-actions" style={{ marginTop: 6, flexWrap: 'wrap' }}>
                 <button type="button" onClick={() => navigate(`/admin/billing?order=${selected.id}`)}>
                   <Wallet size={15} /> Thu tiền tại quầy
+                </button>
+              </div>
+            )}
+            {!viewOnly && selected.status === 'CANCELLED' && selected.refundDueAt && canTakePayment && (
+              <div className="ad-actions" style={{ marginTop: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={async () => {
+                    const ok = await confirmDialog({
+                      title: `Đã hoàn tiền cho đơn hủy ${selected.code}?`,
+                      message: `Khách đã báo chuyển khoản ${vnd(selected.totalAmount)} trước khi đơn bị hủy.`,
+                      confirmLabel: 'Xác nhận đã hoàn tiền',
+                    })
+                    if (ok) void runAction('refund-settled', `Đã tất toán hoàn tiền ${selected.code}`, () => put(`/orders/${selected.id}/refund-settled`, {}))
+                  }}
+                >
+                  <CheckCircle2 size={15} /> Xác nhận đã hoàn tiền chuyển khoản
                 </button>
               </div>
             )}
