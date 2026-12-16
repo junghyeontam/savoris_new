@@ -70,6 +70,11 @@ public class LiveChangePublisher {
         }
     }
 
+    /** Notifies kitchen/POS/floor screens of this branch after commit when dish availability or branch menu changes */
+    public void branchMenuChanged(Integer branchId) {
+        orderChanged(branchId);
+    }
+
     void approvalChanged(Integer branchId) {
         if (branchId != null) {
             record(pending -> pending.approvalBranches.add(branchId));

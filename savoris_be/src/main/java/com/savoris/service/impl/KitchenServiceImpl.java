@@ -96,8 +96,18 @@ public class KitchenServiceImpl implements KitchenService {
     public KitchenTicketResponse reportIssue(Integer staffId, Integer itemId, com.savoris.constant.KitchenIssueType type, String note) {
         OrderItemEntity item = orderItemRepository.findById(itemId)
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Order item not found: " + itemId));
-        OrderEntity order = orderRepository.findById(item.getOrderId()).orElseThrow();
+        OrderEntity order = orderRepository.findByIdForUpdate(item.getOrderId())
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Order not found: " + item.getOrderId()));
         branchAccessGuard.check(staffId, order.getBranchId(), Permission.KITCHEN_WORK);
+        if (order.getStatus() == OrderStatus.AWAITING_PAYMENT) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Order " + order.getCode() + " has not been paid yet");
+        }
+        if (order.getStatus() != OrderStatus.OPEN) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Order " + order.getCode() + " is already " + order.getStatus());
+        }
+        if (!Boolean.TRUE.equals(item.getNeedsKitchen())) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Món làm sẵn không thuộc màn hình bếp");
+        }
         if (item.getStatus() != OrderItemStatus.PENDING && item.getStatus() != OrderItemStatus.COOKING) {
             throw new AppException(ErrorCode.INVALID_STATE, item.getItemName() + " is already " + item.getStatus());
         }
@@ -118,11 +128,13 @@ public class KitchenServiceImpl implements KitchenService {
         if (type == com.savoris.constant.KitchenIssueType.OUT_OF_STOCK) {
             // Nobody orders it again until the kitchen has the ingredient back
             branchMenuService.setAvailability(staffId, order.getBranchId(), item.getMenuItemId(), false);
+            auditLogger.log(staffId, order.getBranchId(), "MENU_ITEM_SOLD_OUT", "MENU_ITEM", item.getMenuItemId(),
+                null, auditLogger.json(java.util.Map.of("available", false, "source", "KITCHEN_ISSUE")), item.getItemName());
         }
         auditLogger.log(staffId, order.getBranchId(), "KITCHEN_ISSUE_REPORTED", "ORDER_ITEM", itemId, null,
             auditLogger.json(java.util.Map.of("type", type.name(), "dish", item.getItemName(), "order", order.getCode())), item.getIssueNote());
         log.info("Kitchen issue {} on {} (order {}) by staff {}", type, item.getItemName(), order.getCode(), staffId);
-        return withPriority(KitchenTicketResponse.from(item, order, now));
+        return withPriority(withTableName(KitchenTicketResponse.from(item, order, now), order));
     }
 
     @Override
@@ -130,8 +142,15 @@ public class KitchenServiceImpl implements KitchenService {
     public KitchenTicketResponse resolveIssue(Integer staffId, Integer itemId) {
         OrderItemEntity item = orderItemRepository.findById(itemId)
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Order item not found: " + itemId));
-        OrderEntity order = orderRepository.findById(item.getOrderId()).orElseThrow();
+        OrderEntity order = orderRepository.findByIdForUpdate(item.getOrderId())
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Order not found: " + item.getOrderId()));
         branchAccessGuard.checkAny(staffId, order.getBranchId(), Permission.KITCHEN_WORK, Permission.SERVE);
+        if (order.getStatus() == OrderStatus.AWAITING_PAYMENT) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Order " + order.getCode() + " has not been paid yet");
+        }
+        if (order.getStatus() != OrderStatus.OPEN) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Order " + order.getCode() + " is already " + order.getStatus());
+        }
         if (item.getIssueType() == null || item.getIssueResolvedAt() != null) {
             throw new AppException(ErrorCode.INVALID_STATE, "Món này không có sự cố đang mở");
         }
@@ -140,7 +159,15 @@ public class KitchenServiceImpl implements KitchenService {
         orderItemRepository.save(item);
         auditLogger.log(staffId, order.getBranchId(), "KITCHEN_ISSUE_RESOLVED", "ORDER_ITEM", itemId, null,
             auditLogger.json(java.util.Map.of("type", item.getIssueType().name())));
-        return withPriority(KitchenTicketResponse.from(item, order, now));
+        return withPriority(withTableName(KitchenTicketResponse.from(item, order, now), order));
+    }
+
+    private KitchenTicketResponse withTableName(KitchenTicketResponse ticket, OrderEntity order) {
+        if (order.getTableId() != null) {
+            diningTableRepository.findById(order.getTableId())
+                .ifPresent(t -> ticket.setTableName(t.getName()));
+        }
+        return ticket;
     }
 
     /** LATE once a dish waits past the limit, unless a reported problem already marks it */
@@ -190,6 +217,9 @@ public class KitchenServiceImpl implements KitchenService {
         if (order.getStatus() != OrderStatus.OPEN) {
             throw new AppException(ErrorCode.INVALID_STATE, "Order " + order.getCode() + " is already " + order.getStatus());
         }
+        if (to != OrderItemStatus.SERVED && !Boolean.TRUE.equals(item.getNeedsKitchen())) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Món làm sẵn không qua quy trình nấu của bếp");
+        }
 
         // Atomic check-and-update: when two cooks tap the same dish, exactly one wins
         LocalDateTime now = LocalDateTime.now();
@@ -215,8 +245,18 @@ public class KitchenServiceImpl implements KitchenService {
                         auditLogger.json(Map.of("code", order.getCode(), "stage", com.savoris.constant.TakeawayStage.PREPARING.name(), "dish", updated.getItemName())));
                 }
             }
-            case READY -> updated.setReadyAt(now);
-            case SERVED -> updated.setServedBy(staffId);
+            case READY -> {
+                updated.setReadyAt(now);
+                if (updated.getIssueType() != null && updated.getIssueResolvedAt() == null) {
+                    updated.setIssueResolvedAt(now);
+                }
+            }
+            case SERVED -> {
+                updated.setServedBy(staffId);
+                if (updated.getIssueType() != null && updated.getIssueResolvedAt() == null) {
+                    updated.setIssueResolvedAt(now);
+                }
+            }
             default -> { }
         }
         orderItemRepository.save(updated);
@@ -225,7 +265,7 @@ public class KitchenServiceImpl implements KitchenService {
         }
 
         log.info("Order item {} of order {}: {} -> {} by staff {}", itemId, order.getCode(), from, to, staffId);
-        return KitchenTicketResponse.from(updated, order, now);
+        return withPriority(withTableName(KitchenTicketResponse.from(updated, order, now), order));
     }
 
     @Override
@@ -277,7 +317,7 @@ public class KitchenServiceImpl implements KitchenService {
 
     private BranchLoadResponse buildLoad(BranchEntity branch, long pending, long cooking,
                                          long readyRecently, LocalDateTime firstReadyAt) {
-        int capacity = branch.getKitchenCapacity() != null ? branch.getKitchenCapacity() : defaultCapacity;
+        int capacity = Math.max(1, branch.getKitchenCapacity() != null ? branch.getKitchenCapacity() : defaultCapacity);
         long active = pending + cooking;
         int loadPercent = (int) (active * 100 / capacity);
 
@@ -286,7 +326,7 @@ public class KitchenServiceImpl implements KitchenService {
         Integer waitMinutes;
         if (active == 0) {
             waitMinutes = 0;
-        } else if (readyRecently < MIN_SAMPLE_PORTIONS) {
+        } else if (readyRecently < MIN_SAMPLE_PORTIONS || firstReadyAt == null) {
             waitMinutes = null;
         } else {
             long workedMinutes = Duration.between(firstReadyAt, LocalDateTime.now()).toMinutes();

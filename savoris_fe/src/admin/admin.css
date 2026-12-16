@@ -896,16 +896,31 @@ table.ad-table tr:hover td {
   margin-bottom: 20px;
 }
 .ad-kds-menu {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 10px;
   background: #FFFFFF;
   border: 1px solid #E2E8F0;
   border-radius: 12px;
   padding: 16px;
   margin-bottom: 24px;
 }
-.ad-kds-menu button {
+.ad-kds-menu-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.ad-kds-menu-bar input {
+  min-width: 220px;
+  flex: 1 1 220px;
+  max-width: 340px;
+}
+.ad-kds-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+}
+.ad-kds-menu-grid button {
   padding: 10px;
   border: 1px solid #E2E8F0;
   border-radius: 8px;
@@ -918,14 +933,18 @@ table.ad-table tr:hover td {
   gap: 4px;
   transition: all 0.15s ease;
 }
-.ad-kds-menu button:hover {
+.ad-kds-menu-grid button:hover:not(:disabled) {
   border-color: #94A3B8;
   background: #F1F5F9;
 }
-.ad-kds-menu button.is-out {
+.ad-kds-menu-grid button.is-out {
   border-color: #FECACA;
   background: #FEF2F2;
   color: #DC2626;
+}
+.ad-kds-menu-grid button:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
 }
 .ad-kds-board {
   display: grid;

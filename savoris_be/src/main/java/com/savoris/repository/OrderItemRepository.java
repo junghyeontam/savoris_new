@@ -22,13 +22,13 @@ public interface OrderItemRepository extends JpaRepository<OrderItemEntity, Inte
     List<OrderItemEntity> findByOrderIdIn(@Param("orderIds") Collection<Integer> orderIds);
 
     @Query("select i from OrderItemEntity i join OrderEntity o on o.id = i.orderId "
-        + "where o.branchId = :branchId and i.status in :statuses and o.status <> com.savoris.constant.OrderStatus.AWAITING_PAYMENT"
+        + "where o.branchId = :branchId and i.status in :statuses and o.status = com.savoris.constant.OrderStatus.OPEN"
         + " and i.needsKitchen = true order by i.orderedAt, i.id")
     List<OrderItemEntity> findKitchenQueue(@Param("branchId") Integer branchId,
                                            @Param("statuses") Collection<OrderItemStatus> statuses);
 
     @Query("select i from OrderItemEntity i join OrderEntity o on o.id = i.orderId "
-        + "where o.branchId = :branchId and i.status in :statuses and o.status <> com.savoris.constant.OrderStatus.AWAITING_PAYMENT"
+        + "where o.branchId = :branchId and i.status in :statuses and o.status = com.savoris.constant.OrderStatus.OPEN"
         + " and i.needsKitchen = true and i.station = :station order by i.orderedAt, i.id")
     List<OrderItemEntity> findStationQueue(@Param("branchId") Integer branchId,
                                            @Param("statuses") Collection<OrderItemStatus> statuses,
@@ -55,7 +55,7 @@ public interface OrderItemRepository extends JpaRepository<OrderItemEntity, Inte
 
     // Portions waiting or cooking in one branch
     @Query("select coalesce(sum(i.quantity), 0) from OrderItemEntity i join OrderEntity o on o.id = i.orderId "
-        + "where o.branchId = :branchId and i.status in :statuses and o.status <> com.savoris.constant.OrderStatus.AWAITING_PAYMENT"
+        + "where o.branchId = :branchId and i.status in :statuses and o.status = com.savoris.constant.OrderStatus.OPEN"
         + " and i.needsKitchen = true")
     long sumQuantityByBranchAndStatus(@Param("branchId") Integer branchId,
                                       @Param("statuses") Collection<OrderItemStatus> statuses);
@@ -68,7 +68,7 @@ public interface OrderItemRepository extends JpaRepository<OrderItemEntity, Inte
 
     // Same two metrics for every branch at once. Rows of [branchId, status, quantity]
     @Query("select o.branchId, i.status, sum(i.quantity) from OrderItemEntity i join OrderEntity o on o.id = i.orderId "
-        + "where i.status in :statuses and o.status <> com.savoris.constant.OrderStatus.AWAITING_PAYMENT"
+        + "where i.status in :statuses and o.status = com.savoris.constant.OrderStatus.OPEN"
         + " and i.needsKitchen = true group by o.branchId, i.status")
     List<Object[]> sumQuantityByStatusGroupByBranch(@Param("statuses") Collection<OrderItemStatus> statuses);
 

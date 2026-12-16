@@ -91,6 +91,7 @@ export interface BranchMenuItemResponse {
   needsKitchen?: boolean;
   outOfStock?: boolean;
   takeawayAvailable?: boolean;
+  station?: 'KITCHEN' | 'BAR';
 }
 
 export interface BranchResponse {

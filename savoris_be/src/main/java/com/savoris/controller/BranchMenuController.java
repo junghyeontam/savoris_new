@@ -44,11 +44,7 @@ public class BranchMenuController {
         List<BranchMenuItemResponse> menu = branchMenuService.getMenu(staffId, branchId);
         // Kitchen and bar see the dishes and what is sold out, never the prices
         if (!branchAccessGuard.has(staffId, com.savoris.security.Permission.PRICE_VIEW)) {
-            menu.forEach(item -> {
-                item.setBasePrice(null);
-                item.setBranchPrice(null);
-                item.setPrice(null);
-            });
+            menu.forEach(BranchMenuController::stripPrices);
         }
         return ResponseEntity.ok(menu);
     }
@@ -63,7 +59,16 @@ public class BranchMenuController {
         BranchMenuItemResponse after = branchMenuService.setAvailability(staffId, branchId, menuItemId, request.available());
         auditLogger.log(staffId, branchId, request.available() ? "MENU_ITEM_BACK" : "MENU_ITEM_SOLD_OUT", "MENU_ITEM", menuItemId,
             null, auditLogger.json(java.util.Map.of("available", request.available())), after.getName());
+        if (!branchAccessGuard.has(staffId, com.savoris.security.Permission.PRICE_VIEW)) {
+            stripPrices(after);
+        }
         return ResponseEntity.ok(after);
+    }
+
+    private static void stripPrices(BranchMenuItemResponse item) {
+        item.setBasePrice(null);
+        item.setBranchPrice(null);
+        item.setPrice(null);
     }
 
     @PutMapping("/{menuItemId}/price")

@@ -45,6 +45,7 @@ public class BranchMenuServiceImpl implements BranchMenuService {
     private final BranchAccessGuard branchAccessGuard;
     private final InventoryService inventoryService;
     private final com.savoris.service.AuditLogger auditLogger;
+    private final com.savoris.live.LiveChangePublisher liveChangePublisher;
 
     @Override
     @Transactional(readOnly = true)
@@ -80,10 +81,20 @@ public class BranchMenuServiceImpl implements BranchMenuService {
         checkBranch(staffId, branchId, Permission.MENU_AVAILABILITY);
         MenuItemEntity item = findDish(menuItemId);
         BranchMenuItemEntity entry = entryFor(branchId, menuItemId);
+        if (Boolean.FALSE.equals(entry.getOffered())) {
+            throw new AppException(ErrorCode.NOT_FOUND, "Món không nằm trong thực đơn chi nhánh này");
+        }
+        boolean outOfStock = Boolean.FALSE.equals(item.getNeedsKitchen())
+            && inventoryService.outOfStock(branchId, List.of(menuItemId)).contains(menuItemId);
+        if (available && outOfStock) {
+            throw new AppException(ErrorCode.INVALID_STATE,
+                "Món đã hết tồn kho tại chi nhánh: cần nhập thêm kho trước khi mở bán lại");
+        }
         entry.setIsAvailable(available);
         branchMenuItemRepository.save(entry);
+        liveChangePublisher.branchMenuChanged(branchId);
         log.info("Branch {}: {} is now {}", branchId, item.getName(), available ? "available" : "sold out");
-        return toResponse(item, entry);
+        return withStock(toResponse(item, entry), outOfStock);
     }
 
     @Override
@@ -180,6 +191,7 @@ public class BranchMenuServiceImpl implements BranchMenuService {
         boolean available = override == null || Boolean.TRUE.equals(override.getIsAvailable());
         return new BranchMenuItemResponse(item.getId(), item.getCategoryId(), item.getCode(), item.getName(), item.getUnit(),
             item.getBasePrice(), branchPrice, branchPrice != null ? branchPrice : item.getBasePrice(), available, item.getImageUrl(),
-            !Boolean.FALSE.equals(item.getNeedsKitchen()), false, !Boolean.FALSE.equals(item.getTakeawayAvailable()));
+            !Boolean.FALSE.equals(item.getNeedsKitchen()), false, !Boolean.FALSE.equals(item.getTakeawayAvailable()),
+            item.getStation() != null ? item.getStation() : com.savoris.constant.KitchenStation.KITCHEN);
     }
 }

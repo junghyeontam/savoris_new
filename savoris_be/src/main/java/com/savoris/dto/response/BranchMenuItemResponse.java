@@ -32,4 +32,6 @@ public class BranchMenuItemResponse {
     private boolean outOfStock;
     // false = dine-in only
     private boolean takeawayAvailable;
+    // Kitchen or bar prep station
+    private com.savoris.constant.KitchenStation station;
 }
