@@ -1,7 +1,9 @@
 package com.savoris.controller;
 
 import com.savoris.security.Can;
+import com.savoris.security.CurrentUser;
 import com.savoris.dto.request.CreateCustomerRequest;
+import com.savoris.dto.request.ResetCustomerPasswordRequest;
 import com.savoris.dto.response.CustomerResponse;
 import com.savoris.dto.response.PointTransactionResponse;
 import com.savoris.service.CustomerService;
@@ -51,6 +53,16 @@ public class CustomerController {
         return ResponseEntity.ok(customerService.updateCustomer(actorId, customerId, request));
     }
 
+    @PutMapping("/{customerId}/password")
+    @PreAuthorize(Can.CUSTOMER_MANAGE)
+    @Operation(summary = "Đặt hoặc đặt lại mật khẩu tài khoản khách hàng")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<CustomerResponse> resetPassword(@CurrentUser Integer actorId,
+                                                          @PathVariable Integer customerId,
+                                                          @Valid @RequestBody ResetCustomerPasswordRequest request) {
+        return ResponseEntity.ok(customerService.resetPassword(actorId, customerId, request.getPassword()));
+    }
+
     @DeleteMapping("/{customerId}")
     @PreAuthorize(Can.STAFF_MANAGE_CHAIN)
     @Operation(summary = "Xoá khách hàng", description = "Khách hàng dùng chung toàn chuỗi: chỉ quản lý nhân sự toàn chuỗi; có audit")
@@ -65,8 +77,10 @@ public class CustomerController {
     @PreAuthorize(Can.CUSTOMER_MANAGE)
     @Operation(summary = "Tìm kiếm khách hàng")
     @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<List<CustomerResponse>> search(@RequestParam String q) {
-        return ResponseEntity.ok(customerService.searchCustomers(q));
+    public ResponseEntity<List<CustomerResponse>> search(@CurrentUser Integer actorId,
+                                                         @RequestParam(defaultValue = "") String q,
+                                                         @RequestParam(required = false) Integer branchId) {
+        return ResponseEntity.ok(customerService.searchCustomers(actorId, q, branchId));
     }
 
     @GetMapping("/by-phone")

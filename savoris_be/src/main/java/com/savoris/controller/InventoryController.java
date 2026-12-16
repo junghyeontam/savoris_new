@@ -55,6 +55,34 @@ public class InventoryController {
         return ResponseEntity.ok(inventoryService.importStock(staffId, branchId, request.rows()));
     }
 
+    @GetMapping
+    @PreAuthorize(Can.STOCK_READ)
+    @Operation(summary = "Danh sách kho theo phạm vi (chi nhánh hoặc toàn chuỗi cho chủ chuỗi)")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<List<InventoryResponse>> getAll(@CurrentUser Integer staffId,
+                                                          @RequestParam(required = false) Integer branchId) {
+        return ResponseEntity.ok(inventoryService.getInventories(staffId, branchId));
+    }
+
+    @GetMapping("/low-stock")
+    @PreAuthorize(Can.STOCK_READ)
+    @Operation(summary = "Danh sách hàng hết/thiếu theo phạm vi")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<List<InventoryResponse>> getLowStockAll(@CurrentUser Integer staffId,
+                                                                  @RequestParam(required = false) Integer branchId) {
+        return ResponseEntity.ok(inventoryService.getLowStockItemsByScope(staffId, branchId));
+    }
+
+    @GetMapping("/movements")
+    @PreAuthorize(Can.STOCK_READ)
+    @Operation(summary = "Lịch sử xuất/nhập/hủy kho theo phạm vi")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<List<StockMovementResponse>> getMovementsAll(@CurrentUser Integer staffId,
+                                                                       @RequestParam(required = false) Integer branchId,
+                                                                       @RequestParam(required = false) Integer ingredientId) {
+        return ResponseEntity.ok(inventoryService.getMovementsByScope(staffId, branchId, ingredientId));
+    }
+
     @GetMapping("/branch/{branchId}")
     @PreAuthorize(Can.STOCK_READ)
     @Operation(summary = "Danh sách kho theo chi nhánh")

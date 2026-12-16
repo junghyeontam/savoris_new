@@ -31,4 +31,9 @@ public class CreateCustomerRequest {
 
     @Past(message = "Birth date must be in the past")
     private LocalDateTime birthDate;
+
+    @Size(max = 72, message = "Mật khẩu tối đa 72 ký tự")
+    private String password;
+
+    private Integer registeredBranchId;
 }

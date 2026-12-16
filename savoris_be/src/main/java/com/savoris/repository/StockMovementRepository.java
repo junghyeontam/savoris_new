@@ -18,6 +18,10 @@ public interface StockMovementRepository extends JpaRepository<StockMovementEnti
 
     List<StockMovementEntity> findTop100ByBranchIdAndIngredientIdOrderByCreatedAtDescIdDesc(Integer branchId, Integer ingredientId);
 
+    List<StockMovementEntity> findTop100ByOrderByCreatedAtDescIdDesc();
+
+    List<StockMovementEntity> findTop100ByIngredientIdOrderByCreatedAtDescIdDesc(Integer ingredientId);
+
     @Query("select m from StockMovementEntity m where m.type = :type and m.createdAt >= :from and m.createdAt < :to "
         + "and (:branchId is null or m.branchId = :branchId)")
     List<StockMovementEntity> findByTypeInRange(@Param("branchId") Integer branchId,

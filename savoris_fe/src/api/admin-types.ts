@@ -314,6 +314,25 @@ export interface StockTransferResponse {
   }[]
 }
 
+export interface StockMovementResponse {
+  id: number
+  branchId: number
+  branchName?: string | null
+  ingredientId: number
+  ingredientName?: string | null
+  unit?: string | null
+  type: 'IMPORT' | 'EXPORT_USAGE' | 'EXPORT_KITCHEN' | 'TRANSFER_IN' | 'TRANSFER_OUT' | 'WASTE' | 'ADJUSTMENT'
+  quantity: number
+  unitCost?: number | null
+  purchaseOrderId?: number | null
+  orderId?: number | null
+  relatedBranchId?: number | null
+  note?: string | null
+  createdBy?: number | null
+  createdByName?: string | null
+  createdAt: string
+}
+
 export interface WaitlistEntryResponse {
   id: number
   branchId: number

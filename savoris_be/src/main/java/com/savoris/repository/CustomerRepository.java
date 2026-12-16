@@ -17,6 +17,30 @@ public interface CustomerRepository extends JpaRepository<CustomerEntity, Intege
     Optional<CustomerEntity> findByEmail(String email);
     List<CustomerEntity> findByFullNameContainingIgnoreCase(String fullName);
 
+    @Query("select c from CustomerEntity c "
+        + "where (lower(coalesce(c.fullName, '')) like :pattern "
+        + "   or lower(c.phone) like :pattern "
+        + "   or (c.email is not null and lower(c.email) like :pattern)) "
+        + "order by c.createdAt desc, c.id desc")
+    List<CustomerEntity> searchAllCustomers(@Param("pattern") String pattern);
+
+    @Query("select c from CustomerEntity c "
+        + "where (lower(coalesce(c.fullName, '')) like :pattern "
+        + "   or lower(c.phone) like :pattern "
+        + "   or (c.email is not null and lower(c.email) like :pattern)) "
+        + "and (c.registeredBranchId = :branchId "
+        + "   or exists (select 1 from OrderEntity o where o.branchId = :branchId and (o.customerId = c.id or o.guestPhone = c.phone)) "
+        + "   or exists (select 1 from ReservationEntity r where r.branchId = :branchId and (r.customerId = c.id or r.customerPhone = c.phone))) "
+        + "order by c.createdAt desc, c.id desc")
+    List<CustomerEntity> searchBranchCustomers(@Param("pattern") String pattern, @Param("branchId") Integer branchId);
+
+    @Query("select case when count(c) > 0 then true else false end from CustomerEntity c "
+        + "where c.id = :customerId "
+        + "and (c.registeredBranchId = :branchId "
+        + "   or exists (select 1 from OrderEntity o where o.branchId = :branchId and (o.customerId = c.id or o.guestPhone = :phone)) "
+        + "   or exists (select 1 from ReservationEntity r where r.branchId = :branchId and (r.customerId = c.id or r.customerPhone = :phone)))")
+    boolean existsInBranch(@Param("customerId") Integer customerId, @Param("phone") String phone, @Param("branchId") Integer branchId);
+
     // Spends points only if the customer still has enough, so two orders cannot spend the same points twice
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update CustomerEntity c set c.points = c.points - :points where c.id = :id and c.points >= :points")

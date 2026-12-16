@@ -16,13 +16,18 @@ import java.time.LocalDateTime;
 public class InventoryResponse {
     private Integer id;
     private Integer branchId;
+    private String branchName;
     private Integer ingredientId;
     private BigDecimal quantity;
     private BigDecimal avgUnitCost;
     private LocalDateTime updatedAt;
 
     public static InventoryResponse from(BranchInventoryEntity entity) {
-        return new InventoryResponse(entity.getId(), entity.getBranchId(), entity.getIngredientId(),
+        return from(entity, null);
+    }
+
+    public static InventoryResponse from(BranchInventoryEntity entity, String branchName) {
+        return new InventoryResponse(entity.getId(), entity.getBranchId(), branchName, entity.getIngredientId(),
             entity.getQuantity(), entity.getAvgUnitCost(), entity.getUpdatedAt());
     }
 }

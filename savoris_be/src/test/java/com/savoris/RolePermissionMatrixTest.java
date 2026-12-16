@@ -72,9 +72,9 @@ class RolePermissionMatrixTest extends IntegrationTestSupport {
         String kitchenQueue = "/kitchen/branches/" + a.getId() + "/queue";
         String today = LocalDate.now().toString();
 
-        // Owner: overview, reports, bookings, menu, branches, staff (all read); never takes money or orders
+        // Owner: overview, reports, bookings, menu, branches, staff, customers (all read); never takes money or orders
         for (String url : List.of("/dashboard/overview", "/reports/revenue", "/reservations?date=" + today, "/staff",
-            "/branches?all=true", "/audit-logs", "/approvals", reservations, tables, kitchenQueue, "/payments")) {
+            "/branches?all=true", "/audit-logs", "/approvals", reservations, tables, kitchenQueue, "/payments", "/customers/search")) {
             expect(owner, url, status().isOk());
         }
         mockMvc.perform(post("/payments/cash-session").with(as(owner))).andExpect(status().isForbidden());
@@ -83,7 +83,7 @@ class RolePermissionMatrixTest extends IntegrationTestSupport {
 
         // Branch manager: own branch screens, no chain-wide data
         for (String url : List.of("/dashboard/overview", "/reports/revenue", reservations, tables, kitchenQueue,
-            "/payments", "/approvals", "/staff", "/audit-logs", "/branches/" + a.getId() + "/menu")) {
+            "/payments", "/approvals", "/staff", "/audit-logs", "/branches/" + a.getId() + "/menu", "/customers/search")) {
             expect(manager, url, status().isOk());
         }
         expect(manager, "/reservations?date=" + today, status().isForbidden());
@@ -95,13 +95,14 @@ class RolePermissionMatrixTest extends IntegrationTestSupport {
         expect(cashier, reservations, status().isOk());
         expect(cashier, "/orders/branch/" + a.getId(), status().isOk());
         expect(cashier, "/branches/" + a.getId() + "/menu", status().isOk());
+        expect(cashier, "/customers/search", status().isOk());
         for (String url : List.of("/reports/revenue", "/dashboard/overview", kitchenQueue, "/approvals")) {
             expect(cashier, url, status().isForbidden());
         }
 
         // Kitchen & Bar: the kitchen/bar screen only
         expect(kitchen, kitchenQueue, status().isOk());
-        for (String url : List.of("/payments", "/reports/revenue", tables, reservations, "/orders/branch/" + a.getId())) {
+        for (String url : List.of("/payments", "/reports/revenue", tables, reservations, "/orders/branch/" + a.getId(), "/customers/search")) {
             expect(kitchen, url, status().isForbidden());
         }
     }
@@ -485,7 +486,7 @@ class RolePermissionMatrixTest extends IntegrationTestSupport {
         assertThat(activeRoles).containsExactlyInAnyOrder("OWNER", "BRANCH_MANAGER", "CASHIER", "KITCHEN");
 
         Map<StaffRole, Integer> expectedCounts = Map.of(
-            StaffRole.OWNER, 22,
+            StaffRole.OWNER, 23,
             StaffRole.BRANCH_MANAGER, 27,
             StaffRole.CASHIER, 19,
             StaffRole.KITCHEN, 4

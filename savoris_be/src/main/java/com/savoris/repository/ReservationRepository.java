@@ -13,6 +13,7 @@ public interface ReservationRepository extends JpaRepository<ReservationEntity, 
     List<ReservationEntity> findByBranchIdAndStatus(Integer branchId, ReservationStatus status);
     List<ReservationEntity> findByReservedAtBetween(LocalDateTime start, LocalDateTime end);
     List<ReservationEntity> findByCustomerId(Integer customerId);
+    boolean existsByCustomerId(Integer customerId);
 
     @org.springframework.data.jpa.repository.Query("select r from ReservationEntity r "
         + "where r.customerId = :customerId or r.customerPhone = :phone order by r.reservedAt desc")

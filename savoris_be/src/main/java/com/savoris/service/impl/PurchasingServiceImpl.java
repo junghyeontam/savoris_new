@@ -7,12 +7,14 @@ import com.savoris.constant.StockMovementType;
 import com.savoris.dto.request.CreateIngredientRequest;
 import com.savoris.dto.request.CreatePurchaseOrderRequest;
 import com.savoris.dto.request.CreateSupplierRequest;
+import com.savoris.dto.request.DirectReceiveRequest;
 import com.savoris.dto.request.ReceivePurchaseOrderRequest;
 import com.savoris.dto.request.RecordSupplierPaymentRequest;
 import com.savoris.dto.response.IngredientResponse;
 import com.savoris.dto.response.PurchaseOrderResponse;
 import com.savoris.dto.response.SupplierPaymentResponse;
 import com.savoris.dto.response.SupplierResponse;
+import com.savoris.entity.BranchEntity;
 import com.savoris.entity.IngredientEntity;
 import com.savoris.entity.InventoryBatchEntity;
 import com.savoris.entity.PurchaseOrderEntity;
@@ -65,6 +67,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class PurchasingServiceImpl implements PurchasingService {
 
+    private static final String WALK_IN_SUPPLIER_NAME = "Mua lẻ trực tiếp";
     private static final Set<String> PAYMENT_METHODS = Set.of("CASH", "BANK_TRANSFER", "CARD", "OTHER");
 
     private final SupplierRepository supplierRepository;
@@ -167,13 +170,7 @@ public class PurchasingServiceImpl implements PurchasingService {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Supplier " + supplier.getName() + " is no longer active");
         }
         List<Integer> ingredientIds = request.getItems().stream().map(CreatePurchaseOrderRequest.Item::getIngredientId).toList();
-        if (ingredientIds.stream().distinct().count() != ingredientIds.size()) {
-            throw new AppException(ErrorCode.INVALID_REQUEST, "Each ingredient may appear only once in a purchase order");
-        }
-        Map<Integer, IngredientEntity> ingredients = ingredientsById(ingredientIds);
-        if (ingredients.size() != ingredientIds.size()) {
-            throw new AppException(ErrorCode.NOT_FOUND, "Unknown ingredient in " + ingredientIds);
-        }
+        validateOrderItems(request.getItems());
 
         PurchaseOrderEntity order = new PurchaseOrderEntity();
         order.setCode(codeGenerator.nextPurchase(request.getBranchId()));
@@ -182,27 +179,85 @@ public class PurchasingServiceImpl implements PurchasingService {
         order.setStatus(PurchaseOrderStatus.DRAFT);
         order.setNote(request.getNote());
         order.setCreatedBy(staffId);
-        order.setTotalAmount(request.getItems().stream()
-            .map(i -> i.getQuantity().multiply(i.getUnitPrice()))
-            .reduce(BigDecimal.ZERO, BigDecimal::add)
-            .setScale(0, RoundingMode.HALF_UP));
+        order.setTotalAmount(computeOrderTotal(request.getItems()));
         order.setReceivedAmount(BigDecimal.ZERO);
         order.setPaidAmount(BigDecimal.ZERO);
         order.setPaymentStatus(PayableStatus.UNPAID);
         PurchaseOrderEntity saved = purchaseOrderRepository.save(order);
 
-        List<PurchaseOrderItemEntity> items = new ArrayList<>();
-        for (CreatePurchaseOrderRequest.Item line : request.getItems()) {
-            PurchaseOrderItemEntity item = new PurchaseOrderItemEntity();
-            item.setPurchaseOrderId(saved.getId());
-            item.setIngredientId(line.getIngredientId());
-            item.setQuantity(line.getQuantity());
-            item.setUnitPrice(line.getUnitPrice());
-            items.add(item);
-        }
-        purchaseOrderItemRepository.saveAll(items);
+        saveOrderItems(saved.getId(), request.getItems(), false);
         log.info("Drafted purchase order {} for branch {} from {}", saved.getCode(), saved.getBranchId(), supplier.getName());
-        return toResponse(saved);
+        return toResponse(saved, supplier.getName());
+    }
+
+    @Override
+    @Transactional
+    public PurchaseOrderResponse directReceive(Integer staffId, DirectReceiveRequest request) {
+        branchAccessGuard.check(staffId, request.getBranchId(), Permission.STOCK_MANAGE);
+        if (!branchRepository.existsById(request.getBranchId())) {
+            throw new AppException(ErrorCode.BRANCH_NOT_FOUND);
+        }
+        SupplierEntity supplier = resolveDirectReceiveSupplier(staffId, request.getSupplierId());
+        validateOrderItems(request.getItems());
+
+        BigDecimal total = computeOrderTotal(request.getItems());
+        boolean markPaid = request.getPaid() == null || Boolean.TRUE.equals(request.getPaid());
+        String method = null;
+        if (markPaid && total.signum() > 0) {
+            method = request.getPaymentMethod() == null || request.getPaymentMethod().isBlank()
+                ? "CASH" : request.getPaymentMethod().trim().toUpperCase(Locale.ROOT);
+            if (!PAYMENT_METHODS.contains(method)) {
+                throw new AppException(ErrorCode.INVALID_REQUEST, "Unsupported payment method: " + method);
+            }
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        String cleanNote = request.getNote() != null && !request.getNote().isBlank() ? request.getNote().trim() : null;
+
+        PurchaseOrderEntity order = new PurchaseOrderEntity();
+        order.setCode(codeGenerator.nextPurchase(request.getBranchId()));
+        order.setBranchId(request.getBranchId());
+        order.setSupplierId(supplier.getId());
+        order.setStatus(PurchaseOrderStatus.RECEIVED);
+        order.setOrderedAt(now);
+        order.setReceivedAt(now);
+        order.setNote(cleanNote);
+        order.setCreatedBy(staffId);
+        order.setTotalAmount(total);
+        order.setReceivedAmount(total);
+        order.setPaidAmount(BigDecimal.ZERO);
+        order.setPaymentStatus(PayableStatus.UNPAID);
+        PurchaseOrderEntity saved = purchaseOrderRepository.save(order);
+
+        saveOrderItems(saved.getId(), request.getItems(), true);
+
+        String movementNote = cleanNote != null
+            ? "Nhập hàng " + saved.getCode() + " · " + cleanNote
+            : "Nhập hàng " + saved.getCode();
+        for (CreatePurchaseOrderRequest.Item line : request.getItems()) {
+            recordStockIn(saved, line.getIngredientId(), line.getQuantity(), line.getUnitPrice(),
+                saved.getCode() + "-" + line.getIngredientId(), null, movementNote, staffId, now);
+        }
+
+        PurchaseOrderReceiptEntity receipt = new PurchaseOrderReceiptEntity();
+        receipt.setPurchaseOrderId(saved.getId());
+        receipt.setBranchId(saved.getBranchId());
+        receipt.setTotalReceivedAmount(total);
+        receipt.setNote(cleanNote);
+        receipt.setReceivedBy(staffId);
+        receipt.setReceivedAt(now);
+        receiptRepository.save(receipt);
+
+        if (markPaid && total.signum() > 0) {
+            saveSupplierPayment(saved, total, method, null, "Thanh toán khi nhập hàng", staffId, now);
+        }
+
+        auditLogger.log(staffId, saved.getBranchId(), "PURCHASE_ORDER_DIRECT_RECEIVED", "PURCHASE_ORDER", saved.getId(), null,
+            auditLogger.json(Map.of("code", saved.getCode(), "supplierId", supplier.getId(),
+                "totalAmount", total, "paymentStatus", saved.getPaymentStatus().name())));
+        log.info("Direct-received purchase order {} at branch {} from {} (total={}, status={})",
+            saved.getCode(), saved.getBranchId(), supplier.getName(), total, saved.getPaymentStatus());
+        return toResponse(saved, branchName(saved.getBranchId()), supplier.getName());
     }
 
     @Override
@@ -218,7 +273,32 @@ public class PurchasingServiceImpl implements PurchasingService {
     @Transactional(readOnly = true)
     public List<PurchaseOrderResponse> getPurchaseOrders(Integer staffId, Integer branchId) {
         branchAccessGuard.checkAny(staffId, branchId, Permission.STOCK_MANAGE, Permission.MENU_MANAGE);
-        return purchaseOrderRepository.findByBranchIdOrderByCreatedAtDesc(branchId).stream().map(this::toResponse).toList();
+        return mapPurchaseOrders(purchaseOrderRepository.findByBranchIdOrderByCreatedAtDesc(branchId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PurchaseOrderResponse> getPurchaseOrdersByScope(Integer staffId, Integer branchId) {
+        Integer scope = branchAccessGuard.scopeAny(staffId, branchId, Permission.STOCK_MANAGE, Permission.MENU_MANAGE);
+        List<PurchaseOrderEntity> orders = scope != null
+            ? purchaseOrderRepository.findByBranchIdOrderByCreatedAtDesc(scope)
+            : purchaseOrderRepository.findTop200ByOrderByCreatedAtDesc();
+        return mapPurchaseOrders(orders);
+    }
+
+    private List<PurchaseOrderResponse> mapPurchaseOrders(List<PurchaseOrderEntity> orders) {
+        if (orders.isEmpty()) {
+            return List.of();
+        }
+        Map<Integer, String> supplierNames = supplierRepository.findAllById(
+            orders.stream().map(PurchaseOrderEntity::getSupplierId).distinct().toList()
+        ).stream().collect(Collectors.toMap(SupplierEntity::getId, SupplierEntity::getName));
+        Map<Integer, String> branchNames = branchRepository.findAllById(
+            orders.stream().map(PurchaseOrderEntity::getBranchId).distinct().toList()
+        ).stream().collect(Collectors.toMap(BranchEntity::getId, BranchEntity::getName));
+        return orders.stream()
+            .map(o -> toResponse(o, branchNames.get(o.getBranchId()), supplierNames.get(o.getSupplierId())))
+            .toList();
     }
 
     @Override
@@ -288,35 +368,12 @@ public class PurchasingServiceImpl implements PurchasingService {
             if (delta.signum() > 0) {
                 linesWithDelivery++;
                 deliveryAmount = deliveryAmount.add(delta.multiply(item.getUnitPrice()));
-
-                inventoryService.addStockWithCost(order.getBranchId(), item.getIngredientId(), delta, item.getUnitPrice(), now);
-
-                InventoryBatchEntity batch = new InventoryBatchEntity();
-                batch.setBranchId(order.getBranchId());
-                batch.setIngredientId(item.getIngredientId());
-                batch.setPurchaseOrderId(order.getId());
                 String batchCode = (lineReq != null && lineReq.getBatchCode() != null && !lineReq.getBatchCode().isBlank())
                     ? lineReq.getBatchCode().trim()
                     : order.getCode() + "-" + item.getIngredientId();
-                batch.setBatchCode(batchCode);
-                batch.setReceivedQuantity(delta);
-                batch.setRemainingQuantity(delta);
-                batch.setUnitCost(item.getUnitPrice());
-                batch.setExpiryDate(lineReq != null ? lineReq.getExpiryDate() : null);
-                batch.setReceivedAt(now);
-                batch.setCreatedBy(staffId);
-                batchRepository.save(batch);
-
-                StockMovementEntity movement = new StockMovementEntity();
-                movement.setBranchId(order.getBranchId());
-                movement.setIngredientId(item.getIngredientId());
-                movement.setType(StockMovementType.IMPORT);
-                movement.setQuantity(delta);
-                movement.setUnitCost(item.getUnitPrice());
-                movement.setPurchaseOrderId(order.getId());
-                movement.setNote("Received " + order.getCode() + (partial ? " (partial)" : ""));
-                movement.setCreatedBy(staffId);
-                stockMovementRepository.save(movement);
+                recordStockIn(order, item.getIngredientId(), delta, item.getUnitPrice(),
+                    batchCode, lineReq != null ? lineReq.getExpiryDate() : null,
+                    "Received " + order.getCode() + (partial ? " (partial)" : ""), staffId, now);
             }
         }
 
@@ -395,26 +452,124 @@ public class PurchasingServiceImpl implements PurchasingService {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Unsupported payment method: " + method);
         }
 
+        SupplierPaymentEntity saved = saveSupplierPayment(
+            order, amount, method, request.reference(), request.note(), staffId, LocalDateTime.now());
+
+        auditLogger.log(staffId, order.getBranchId(), "SUPPLIER_PAYMENT_RECORDED", "PURCHASE_ORDER", order.getId(), null,
+            auditLogger.json(Map.of("paymentId", saved.getId(), "amount", amount, "method", method,
+                "paymentStatus", order.getPaymentStatus().name())));
+        return SupplierPaymentResponse.from(saved);
+    }
+
+    private SupplierPaymentEntity saveSupplierPayment(PurchaseOrderEntity order, BigDecimal amount, String method,
+                                                      String reference, String note, Integer staffId, LocalDateTime now) {
+        BigDecimal paidAmt = order.getPaidAmount() != null ? order.getPaidAmount() : BigDecimal.ZERO;
         SupplierPaymentEntity payment = new SupplierPaymentEntity();
         payment.setPurchaseOrderId(order.getId());
         payment.setSupplierId(order.getSupplierId());
         payment.setBranchId(order.getBranchId());
         payment.setAmount(amount);
         payment.setMethod(method);
-        payment.setReference(request.reference());
-        payment.setNote(request.note());
+        payment.setReference(reference);
+        payment.setNote(note);
         payment.setPaidBy(staffId);
-        payment.setPaidAt(LocalDateTime.now());
+        payment.setPaidAt(now);
         SupplierPaymentEntity saved = supplierPaymentRepository.save(payment);
 
         order.setPaidAmount(paidAmt.add(amount));
         refreshPayableStatus(order);
         purchaseOrderRepository.save(order);
+        return saved;
+    }
 
-        auditLogger.log(staffId, order.getBranchId(), "SUPPLIER_PAYMENT_RECORDED", "PURCHASE_ORDER", order.getId(), null,
-            auditLogger.json(Map.of("paymentId", saved.getId(), "amount", amount, "method", method,
-                "paymentStatus", order.getPaymentStatus().name())));
-        return SupplierPaymentResponse.from(saved);
+    private SupplierEntity resolveDirectReceiveSupplier(Integer staffId, Integer supplierId) {
+        if (supplierId != null) {
+            SupplierEntity supplier = findSupplier(supplierId);
+            if (!Boolean.TRUE.equals(supplier.getIsActive())) {
+                throw new AppException(ErrorCode.INVALID_REQUEST, "Supplier " + supplier.getName() + " is no longer active");
+            }
+            return supplier;
+        }
+        return supplierRepository.findFirstByNameIgnoreCase(WALK_IN_SUPPLIER_NAME)
+            .map(existing -> {
+                if (!Boolean.TRUE.equals(existing.getIsActive())) {
+                    existing.setIsActive(true);
+                    return supplierRepository.save(existing);
+                }
+                return existing;
+            })
+            .orElseGet(() -> {
+                SupplierEntity walkIn = new SupplierEntity();
+                walkIn.setName(WALK_IN_SUPPLIER_NAME);
+                walkIn.setIsActive(true);
+                SupplierEntity saved = supplierRepository.save(walkIn);
+                auditLogger.log(staffId, null, "SUPPLIER_CREATED", "SUPPLIER", saved.getId(), null,
+                    auditLogger.json(SupplierResponse.from(saved)));
+                return saved;
+            });
+    }
+
+    private void validateOrderItems(List<CreatePurchaseOrderRequest.Item> items) {
+        List<Integer> ingredientIds = items.stream().map(CreatePurchaseOrderRequest.Item::getIngredientId).toList();
+        if (ingredientIds.stream().distinct().count() != ingredientIds.size()) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Each ingredient may appear only once in a purchase order");
+        }
+        if (ingredientsById(ingredientIds).size() != ingredientIds.size()) {
+            throw new AppException(ErrorCode.NOT_FOUND, "Unknown ingredient in " + ingredientIds);
+        }
+    }
+
+    private static BigDecimal computeOrderTotal(List<CreatePurchaseOrderRequest.Item> items) {
+        return items.stream()
+            .map(i -> i.getQuantity().multiply(i.getUnitPrice()))
+            .reduce(BigDecimal.ZERO, BigDecimal::add)
+            .setScale(0, RoundingMode.HALF_UP);
+    }
+
+    private void saveOrderItems(Integer orderId, List<CreatePurchaseOrderRequest.Item> lines, boolean receivedImmediately) {
+        List<PurchaseOrderItemEntity> items = new ArrayList<>();
+        for (CreatePurchaseOrderRequest.Item line : lines) {
+            PurchaseOrderItemEntity item = new PurchaseOrderItemEntity();
+            item.setPurchaseOrderId(orderId);
+            item.setIngredientId(line.getIngredientId());
+            item.setQuantity(line.getQuantity());
+            if (receivedImmediately) {
+                item.setReceivedQuantity(line.getQuantity());
+            }
+            item.setUnitPrice(line.getUnitPrice());
+            items.add(item);
+        }
+        purchaseOrderItemRepository.saveAll(items);
+    }
+
+    private void recordStockIn(PurchaseOrderEntity order, Integer ingredientId, BigDecimal qty, BigDecimal unitPrice,
+                               String batchCode, java.time.LocalDate expiryDate, String movementNote,
+                               Integer staffId, LocalDateTime now) {
+        inventoryService.addStockWithCost(order.getBranchId(), ingredientId, qty, unitPrice, now);
+
+        InventoryBatchEntity batch = new InventoryBatchEntity();
+        batch.setBranchId(order.getBranchId());
+        batch.setIngredientId(ingredientId);
+        batch.setPurchaseOrderId(order.getId());
+        batch.setBatchCode(batchCode);
+        batch.setReceivedQuantity(qty);
+        batch.setRemainingQuantity(qty);
+        batch.setUnitCost(unitPrice);
+        batch.setExpiryDate(expiryDate);
+        batch.setReceivedAt(now);
+        batch.setCreatedBy(staffId);
+        batchRepository.save(batch);
+
+        StockMovementEntity movement = new StockMovementEntity();
+        movement.setBranchId(order.getBranchId());
+        movement.setIngredientId(ingredientId);
+        movement.setType(StockMovementType.IMPORT);
+        movement.setQuantity(qty);
+        movement.setUnitCost(unitPrice);
+        movement.setPurchaseOrderId(order.getId());
+        movement.setNote(movementNote);
+        movement.setCreatedBy(staffId);
+        stockMovementRepository.save(movement);
     }
 
     @Override
@@ -451,9 +606,24 @@ public class PurchasingServiceImpl implements PurchasingService {
     }
 
     private PurchaseOrderResponse toResponse(PurchaseOrderEntity order) {
+        String supplierName = supplierRepository.findById(order.getSupplierId())
+            .map(SupplierEntity::getName)
+            .orElse(null);
+        return toResponse(order, branchName(order.getBranchId()), supplierName);
+    }
+
+    private PurchaseOrderResponse toResponse(PurchaseOrderEntity order, String supplierName) {
+        return toResponse(order, branchName(order.getBranchId()), supplierName);
+    }
+
+    private PurchaseOrderResponse toResponse(PurchaseOrderEntity order, String branchName, String supplierName) {
         List<PurchaseOrderItemEntity> items = purchaseOrderItemRepository.findByPurchaseOrderId(order.getId());
-        return PurchaseOrderResponse.from(order, items,
+        return PurchaseOrderResponse.from(order, branchName, supplierName, items,
             ingredientsById(items.stream().map(PurchaseOrderItemEntity::getIngredientId).toList()));
+    }
+
+    private String branchName(Integer branchId) {
+        return branchId != null ? branchRepository.findById(branchId).map(BranchEntity::getName).orElse(null) : null;
     }
 
     private Map<Integer, IngredientEntity> ingredientsById(Collection<Integer> ids) {

@@ -53,7 +53,7 @@ export const MENU: MenuEntry[] = [
   { to: '/admin/floor', label: 'Sơ đồ bàn', group: 'Vận hành', icon: 'floor', show: (can) => can('FLOOR_VIEW') && !isOwner(can) },
   { to: '/admin/kitchen', label: 'Màn hình bếp', group: 'Vận hành', icon: 'kitchen', show: (can) => can('KITCHEN_VIEW') && !isOwner(can) },
   { to: '/admin/billing', label: 'Thanh toán', group: 'Vận hành', icon: 'billing', show: (can) => can('PAYMENT_VIEW') },
-  { to: '/admin/stock', label: 'Kho & Cung ứng', group: 'Vận hành', icon: 'stock', show: (can) => can('STOCK_MANAGE') },
+  { to: '/admin/stock', label: 'Kho & Cung ứng', group: 'Vận hành', icon: 'stock', show: (can) => can('STOCK_MANAGE') || (can('MENU_MANAGE') && can('CHAIN_SCOPE')) },
   { to: '/admin/hr', label: 'Nhân sự & Chấm công', group: 'Vận hành', icon: 'hr', show: (can) => can('HR_VIEW') },
   { to: '/admin/support', label: 'Hỗ trợ khách hàng', group: 'Vận hành', icon: 'support', show: (can) => can('SUPPORT_HANDLE') },
 
@@ -124,7 +124,7 @@ export const ROLE_MATRIX: RoleMatrixRow[] = [
     label: 'Quản trị chuỗi',
     scope: 'Toàn chuỗi (CHAIN_SCOPE)',
     home: '/admin/overview',
-    capabilities: 'Tổng quan, Đơn hàng & Mang về (chỉ xem toàn chuỗi), Báo cáo doanh thu & lợi nhuận / Xuất CSV-Excel, Đối soát Hóa đơn & Ca thu ngân (chỉ đọc), Nhân sự & Chấm công (xem toàn chuỗi, xuất Excel, mở khóa kỳ công), Quản lý Chi nhánh, Thực đơn gốc & Giá, Mã khuyến mãi, Kiểm duyệt đánh giá, Tài khoản & Phân quyền toàn chuỗi, Giờ mở cửa, Nhật ký, Cài đặt hệ thống (VAT, Phí dịch vụ, Ngân hàng/VietQR).',
+    capabilities: 'Tổng quan, Đơn hàng & Mang về (chỉ xem toàn chuỗi), Báo cáo doanh thu & lợi nhuận / Xuất CSV-Excel, Đối soát Hóa đơn & Ca thu ngân (chỉ đọc), Kho & Cung ứng (xem toàn chuỗi), Nhân sự & Chấm công (xem toàn chuỗi, xuất Excel, mở khóa kỳ công), Quản lý Chi nhánh, Thực đơn gốc & Giá, Mã khuyến mãi, Kiểm duyệt đánh giá, Khách hàng & Hội viên (quản lý toàn chuỗi & theo chi nhánh), Tài khoản & Phân quyền toàn chuỗi, Giờ mở cửa, Nhật ký, Cài đặt hệ thống (VAT, Phí dịch vụ, Ngân hàng/VietQR).',
     restrictions: 'Chỉ xem ở cấp vận hành bàn/đơn mang về/bếp/thu ngân/điểm danh; không trực tiếp gọi món, xác nhận/từ chối mang về, thu tiền, mở ca thu ngân, chấm công hay duyệt yêu cầu chi nhánh.',
   },
   {

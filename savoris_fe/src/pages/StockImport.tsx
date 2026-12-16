@@ -74,7 +74,11 @@ function toRows(table: unknown[][]): Row[] {
 }
 
 // Getting stock into an empty branch: one ingredient by hand, or a whole stock count from Excel / CSV
-export function StockImport({ branchId, onImported }: { branchId: number; onImported: () => Promise<void> }) {
+export function StockImport({ branchId, embedded = false, onImported }: {
+  branchId: number
+  embedded?: boolean
+  onImported: () => Promise<void>
+}) {
   const toast = useToast()
   const [manual, setManual] = useState({ name: '', unit: '', quantity: '', minStock: '' })
   const [file, setFile] = useState<{ name: string; rows: Row[] } | null>(null)
@@ -148,60 +152,64 @@ export function StockImport({ branchId, onImported }: { branchId: number; onImpo
   }
 
   const bad = file?.rows.filter((r) => r.problem).length ?? 0
+  const body = (
+    <div className={embedded ? 'stock-import-body' : 'panel-pad stock-import-body'}>
+      {error && <ErrorNotice message={error} />}
+      <form className="grid-form" onSubmit={addManual}>
+        <label className="field">Tên nguyên liệu<input className="input" required value={manual.name} onChange={(e) => setManual({ ...manual, name: e.target.value })} placeholder="Thịt bò" /></label>
+        <label className="field">Đơn vị<input className="input" list="stock-units" value={manual.unit} onChange={(e) => setManual({ ...manual, unit: e.target.value })} placeholder="kg" /></label>
+        <label className="field">Tồn hiện tại<input className="input num" required type="number" min={0} step="any" value={manual.quantity} onChange={(e) => setManual({ ...manual, quantity: e.target.value })} /></label>
+        <label className="field">Tồn tối thiểu<input className="input num" type="number" min={0} step="any" value={manual.minStock} onChange={(e) => setManual({ ...manual, minStock: e.target.value })} placeholder="Không bắt buộc" /></label>
+        <button className="btn btn-primary" disabled={busy}><Plus size={16} aria-hidden="true" /> Lưu tồn đầu</button>
+        <datalist id="stock-units">{UNITS.map((u) => <option key={u} value={u} />)}</datalist>
+      </form>
+
+      <div className="stock-file">
+        <label className="btn">
+          <FileSpreadsheet size={16} aria-hidden="true" /> Chọn file Excel / CSV
+          <input type="file" accept=".xlsx,.csv" className="sr-only" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
+        </label>
+        <button type="button" className="btn btn-ghost" onClick={downloadTemplate}><Download size={16} aria-hidden="true" /> Tải file mẫu</button>
+        <span className="muted" style={{ fontSize: 'var(--fs-13)' }}>Cột: Tên nguyên liệu · Đơn vị · Tồn kho · Tồn tối thiểu</span>
+      </div>
+
+      {file && (
+        <div className="stock-preview">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <strong>{file.name}: {file.rows.length} dòng{bad > 0 && <span style={{ color: 'var(--red-ink)' }}> · {bad} dòng lỗi sẽ bỏ qua</span>}</strong>
+            <div className="row">
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setFile(null)}>Huỷ</button>
+              <button type="button" className="btn btn-sm btn-primary" disabled={busy || bad === file.rows.length} onClick={importFile}>
+                {busy && <span className="spinner" aria-hidden="true" />} Nhập {file.rows.length - bad} nguyên liệu
+              </button>
+            </div>
+          </div>
+          <table className="data">
+            <thead><tr><th>Tên nguyên liệu</th><th>Đơn vị</th><th className="right">Tồn kho</th><th className="right">Tối thiểu</th><th /></tr></thead>
+            <tbody>
+              {file.rows.map((r, i) => (
+                <tr key={i} style={r.problem ? { background: 'var(--red-wash)' } : undefined}>
+                  <td style={{ fontWeight: 'var(--fw-semibold)' }}>{r.name || '—'}</td>
+                  <td>{r.unit || <span className="muted">giữ như cũ</span>}</td>
+                  <td className="num right">{r.quantity == null || Number.isNaN(r.quantity) ? '—' : number(r.quantity, 3)}</td>
+                  <td className="num right muted">{r.minStock == null || Number.isNaN(r.minStock) ? '—' : number(r.minStock, 3)}</td>
+                  <td>{r.problem && <span className="state state-bad">{r.problem}</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+  if (embedded) return body
   return (
     <div className="panel stock-import">
       <div className="panel-head">
-        <h2>Nhập kho</h2>
-        <span className="muted" style={{ fontSize: 'var(--fs-13)' }}>Ghi số tồn thực tế đang có. Nguyên liệu chưa có sẽ tự được tạo.</span>
+        <h2>Khai báo nguyên liệu &amp; tồn đầu</h2>
+        <span className="muted" style={{ fontSize: 'var(--fs-13)' }}>Tạo nguyên liệu mới hoặc ghi đè số tồn thực tế ban đầu. Để nhập thêm hàng và tính giá vốn, dùng tab Nhập hàng.</span>
       </div>
-      <div className="panel-pad stock-import-body">
-        {error && <ErrorNotice message={error} />}
-        <form className="grid-form" onSubmit={addManual}>
-          <label className="field">Tên nguyên liệu<input className="input" required value={manual.name} onChange={(e) => setManual({ ...manual, name: e.target.value })} placeholder="Thịt bò" /></label>
-          <label className="field">Đơn vị<input className="input" list="stock-units" value={manual.unit} onChange={(e) => setManual({ ...manual, unit: e.target.value })} placeholder="kg" /></label>
-          <label className="field">Tồn hiện tại<input className="input num" required type="number" min={0} step="any" value={manual.quantity} onChange={(e) => setManual({ ...manual, quantity: e.target.value })} /></label>
-          <label className="field">Tồn tối thiểu<input className="input num" type="number" min={0} step="any" value={manual.minStock} onChange={(e) => setManual({ ...manual, minStock: e.target.value })} placeholder="Không bắt buộc" /></label>
-          <button className="btn btn-primary" disabled={busy}><Plus size={16} aria-hidden="true" /> Nhập</button>
-          <datalist id="stock-units">{UNITS.map((u) => <option key={u} value={u} />)}</datalist>
-        </form>
-
-        <div className="stock-file">
-          <label className="btn">
-            <FileSpreadsheet size={16} aria-hidden="true" /> Chọn file Excel / CSV
-            <input type="file" accept=".xlsx,.csv" className="sr-only" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
-          </label>
-          <button type="button" className="btn btn-ghost" onClick={downloadTemplate}><Download size={16} aria-hidden="true" /> Tải file mẫu</button>
-          <span className="muted" style={{ fontSize: 'var(--fs-13)' }}>Cột: Tên nguyên liệu · Đơn vị · Tồn kho · Tồn tối thiểu</span>
-        </div>
-
-        {file && (
-          <div className="stock-preview">
-            <div className="row" style={{ justifyContent: 'space-between' }}>
-              <strong>{file.name}: {file.rows.length} dòng{bad > 0 && <span style={{ color: 'var(--red-ink)' }}> · {bad} dòng lỗi sẽ bỏ qua</span>}</strong>
-              <div className="row">
-                <button type="button" className="btn btn-sm btn-ghost" onClick={() => setFile(null)}>Huỷ</button>
-                <button type="button" className="btn btn-sm btn-primary" disabled={busy || bad === file.rows.length} onClick={importFile}>
-                  {busy && <span className="spinner" aria-hidden="true" />} Nhập {file.rows.length - bad} nguyên liệu
-                </button>
-              </div>
-            </div>
-            <table className="data">
-              <thead><tr><th>Tên nguyên liệu</th><th>Đơn vị</th><th className="right">Tồn kho</th><th className="right">Tối thiểu</th><th /></tr></thead>
-              <tbody>
-                {file.rows.map((r, i) => (
-                  <tr key={i} style={r.problem ? { background: 'var(--red-wash)' } : undefined}>
-                    <td style={{ fontWeight: 'var(--fw-semibold)' }}>{r.name || '—'}</td>
-                    <td>{r.unit || <span className="muted">giữ như cũ</span>}</td>
-                    <td className="num right">{r.quantity == null || Number.isNaN(r.quantity) ? '—' : number(r.quantity, 3)}</td>
-                    <td className="num right muted">{r.minStock == null || Number.isNaN(r.minStock) ? '—' : number(r.minStock, 3)}</td>
-                    <td>{r.problem && <span className="state state-bad">{r.problem}</span>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      {body}
     </div>
   )
 }

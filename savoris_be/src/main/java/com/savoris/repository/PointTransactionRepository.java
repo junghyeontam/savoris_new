@@ -9,5 +9,6 @@ import java.util.List;
 @Repository
 public interface PointTransactionRepository extends JpaRepository<PointTransactionEntity, Integer> {
     List<PointTransactionEntity> findByCustomerIdOrderByCreatedAtDescIdDesc(Integer customerId);
+    boolean existsByCustomerId(Integer customerId);
     List<PointTransactionEntity> findByOrderId(Integer orderId);
 }

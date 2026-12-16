@@ -28,7 +28,7 @@ public final class RolePermissions {
             RESERVATION_VIEW, FLOOR_VIEW, ORDER_VIEW, TAKEAWAY_VIEW, APPROVAL_VIEW, KITCHEN_VIEW,
             MENU_VIEW, MENU_MANAGE, PRICE_VIEW, PAYMENT_VIEW, PAYMENT_SETTINGS,
             BRANCH_MANAGE, BRANCH_SETTINGS, STAFF_VIEW, STAFF_MANAGE, AUDIT_VIEW,
-            HR_VIEW, HR_PERIOD_UNLOCK));
+            CUSTOMER_MANAGE, HR_VIEW, HR_PERIOD_UNLOCK));
 
         // Branch manager: everything inside one branch, and the approvals of that branch
         GRANTS.put(StaffRole.BRANCH_MANAGER, EnumSet.of(

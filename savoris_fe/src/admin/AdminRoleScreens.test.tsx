@@ -18,11 +18,20 @@ vi.mock('../api/client', () => ({
   del: vi.fn(),
 }))
 vi.mock('../components/Toast', () => ({ useToast: () => vi.fn() }))
-vi.mock('../components/ui/Dialog', () => ({ promptDialog: vi.fn(async () => 'Vi phạm nội dung') }))
+vi.mock('../components/ui/Dialog', async () => {
+  const actual = await vi.importActual<typeof import('../components/ui/Dialog')>('../components/ui/Dialog')
+  return {
+    ...actual,
+    promptDialog: vi.fn(async () => 'Vi phạm nội dung'),
+    confirmDialog: vi.fn(async () => true),
+  }
+})
 vi.mock('../auth', () => ({
   useAuth: () => ({
     branchId: 1,
+    chainWide: false,
     branches: [{ id: 1, code: 'CN01', name: 'Hoàn Kiếm' }],
+    setBranchId: vi.fn(),
     can: () => true,
   }),
 }))
@@ -32,7 +41,7 @@ const OWNER_PERMS: Permission[] = [
   'RESERVATION_VIEW', 'FLOOR_VIEW', 'ORDER_VIEW', 'TAKEAWAY_VIEW', 'APPROVAL_VIEW', 'KITCHEN_VIEW',
   'MENU_VIEW', 'MENU_MANAGE', 'PRICE_VIEW', 'PAYMENT_VIEW', 'PAYMENT_SETTINGS',
   'BRANCH_MANAGE', 'BRANCH_SETTINGS', 'STAFF_VIEW', 'STAFF_MANAGE', 'AUDIT_VIEW',
-  'HR_VIEW', 'HR_PERIOD_UNLOCK',
+  'CUSTOMER_MANAGE', 'HR_VIEW', 'HR_PERIOD_UNLOCK',
 ]
 
 const MANAGER_PERMS: Permission[] = [
@@ -71,8 +80,8 @@ describe('Admin role sidebar matrix & new management pages', () => {
 
   it('shows exact permission-matched menu entries for every consolidated role', () => {
     expect(routesFor(OWNER_PERMS)).toEqual([
-      '/admin/overview', '/admin/orders', '/admin/reservations', '/admin/billing', '/admin/hr', '/admin/reports', '/admin/menu',
-      '/admin/promotions', '/admin/reviews', '/admin/branch-schedule',
+      '/admin/overview', '/admin/orders', '/admin/reservations', '/admin/billing', '/admin/stock', '/admin/hr', '/admin/reports', '/admin/menu',
+      '/admin/promotions', '/admin/reviews', '/admin/customers', '/admin/branch-schedule',
       '/admin/branches', '/admin/staff', '/admin/audit', '/admin/settings',
     ])
 

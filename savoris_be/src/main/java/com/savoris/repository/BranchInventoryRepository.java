@@ -25,10 +25,16 @@ public interface BranchInventoryRepository extends JpaRepository<BranchInventory
 
     List<BranchInventoryEntity> findByBranchId(Integer branchId);
 
+    List<BranchInventoryEntity> findAllByOrderByBranchIdAscIngredientIdAsc();
+
     // Ingredients at or below their minimum stock level
     @Query("select bi from BranchInventoryEntity bi join IngredientEntity i on i.id = bi.ingredientId "
         + "where bi.branchId = :branchId and bi.quantity <= i.minStock order by bi.ingredientId")
     List<BranchInventoryEntity> findLowStock(@Param("branchId") Integer branchId);
+
+    @Query("select bi from BranchInventoryEntity bi join IngredientEntity i on i.id = bi.ingredientId "
+        + "where bi.quantity <= i.minStock order by bi.branchId, bi.ingredientId")
+    List<BranchInventoryEntity> findAllLowStock();
 
     // Creates the stock row of a newly stocked ingredient; a concurrent duplicate is ignored
     @Modifying

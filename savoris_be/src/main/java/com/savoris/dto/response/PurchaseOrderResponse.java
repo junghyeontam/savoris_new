@@ -24,7 +24,9 @@ public class PurchaseOrderResponse {
     private Integer id;
     private String code;
     private Integer branchId;
+    private String branchName;
     private Integer supplierId;
+    private String supplierName;
     private PurchaseOrderStatus status;
     private BigDecimal totalAmount;
     private BigDecimal receivedAmount;
@@ -56,6 +58,17 @@ public class PurchaseOrderResponse {
 
     public static PurchaseOrderResponse from(PurchaseOrderEntity order, List<PurchaseOrderItemEntity> items,
                                              Map<Integer, IngredientEntity> ingredients) {
+        return from(order, null, null, items, ingredients);
+    }
+
+    public static PurchaseOrderResponse from(PurchaseOrderEntity order, String supplierName, List<PurchaseOrderItemEntity> items,
+                                             Map<Integer, IngredientEntity> ingredients) {
+        return from(order, null, supplierName, items, ingredients);
+    }
+
+    public static PurchaseOrderResponse from(PurchaseOrderEntity order, String branchName, String supplierName,
+                                             List<PurchaseOrderItemEntity> items,
+                                             Map<Integer, IngredientEntity> ingredients) {
         List<Item> lines = items.stream().map(i -> {
             IngredientEntity ingredient = ingredients.get(i.getIngredientId());
             BigDecimal quantity = i.getReceivedQuantity() != null ? i.getReceivedQuantity() : i.getQuantity();
@@ -66,8 +79,8 @@ public class PurchaseOrderResponse {
         BigDecimal rec = order.getReceivedAmount() != null ? order.getReceivedAmount() : BigDecimal.ZERO;
         BigDecimal paid = order.getPaidAmount() != null ? order.getPaidAmount() : BigDecimal.ZERO;
         BigDecimal payable = rec.subtract(paid).max(BigDecimal.ZERO);
-        return new PurchaseOrderResponse(order.getId(), order.getCode(), order.getBranchId(), order.getSupplierId(),
-            order.getStatus(), order.getTotalAmount(), rec, paid, payable,
+        return new PurchaseOrderResponse(order.getId(), order.getCode(), order.getBranchId(), branchName,
+            order.getSupplierId(), supplierName, order.getStatus(), order.getTotalAmount(), rec, paid, payable,
             order.getPaymentStatus() != null ? order.getPaymentStatus().name() : "UNPAID",
             order.getNote(), order.getCreatedBy(), order.getCreatedAt(),
             order.getOrderedAt(), order.getReceivedAt(), lines);

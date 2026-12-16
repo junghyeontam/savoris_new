@@ -12,6 +12,10 @@ export interface CustomerProfile {
   earnMultiplier: number
   nextTier?: 'BRONZE' | 'SILVER' | 'GOLD' | 'PLATINUM' | null
   spendToNextTier: number
+  registeredBranchId?: number | null
+  registeredBranchName?: string | null
+  hasAccount?: boolean
+  lastLoginAt?: string | null
   createdAt?: string
 }
 

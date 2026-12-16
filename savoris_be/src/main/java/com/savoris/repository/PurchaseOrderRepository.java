@@ -15,6 +15,8 @@ import java.util.Optional;
 public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrderEntity, Integer> {
     List<PurchaseOrderEntity> findByBranchIdOrderByCreatedAtDesc(Integer branchId);
 
+    List<PurchaseOrderEntity> findTop200ByOrderByCreatedAtDesc();
+
     // Receiving the same delivery twice would double the stock: status changes run one at a time
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from PurchaseOrderEntity p where p.id = :id")

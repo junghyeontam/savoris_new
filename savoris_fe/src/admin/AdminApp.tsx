@@ -46,12 +46,11 @@ function SupportPage() {
 
 function StockAdminPage() {
   const { branchId } = useAuth()
-  if (!branchId) return <section className="ap-empty">Chọn một chi nhánh ở thanh phạm vi phía trên để quản lý kho & cung ứng.</section>
-  return <div className="ap-page"><Stock key={branchId} /></div>
+  return <div className="ap-page"><Stock key={branchId ?? 'chain'} /></div>
 }
 
 // Pages where the owner and the accountant pick the branch (or the whole chain) in the header
-const SCOPED = ['/admin/overview', '/admin/orders', '/admin/reports', '/admin/reservations', '/admin/billing', '/admin/branch-schedule', '/admin/stock', '/admin/hr', '/admin/audit']
+const SCOPED = ['/admin/overview', '/admin/orders', '/admin/reports', '/admin/reservations', '/admin/billing', '/admin/branch-schedule', '/admin/stock', '/admin/hr', '/admin/customers', '/admin/audit']
 
 function SignedIn() {
   const { session, authLoading } = useAuth()

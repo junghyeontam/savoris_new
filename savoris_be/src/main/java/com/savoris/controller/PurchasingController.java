@@ -4,6 +4,7 @@ import com.savoris.security.Can;
 import com.savoris.dto.request.CreateIngredientRequest;
 import com.savoris.dto.request.CreatePurchaseOrderRequest;
 import com.savoris.dto.request.CreateSupplierRequest;
+import com.savoris.dto.request.DirectReceiveRequest;
 import com.savoris.dto.request.ReceivePurchaseOrderRequest;
 import com.savoris.dto.request.RecordSupplierPaymentRequest;
 import com.savoris.dto.response.IngredientResponse;
@@ -58,7 +59,7 @@ public class PurchasingController {
     }
 
     @GetMapping("/suppliers")
-    @PreAuthorize(Can.STOCK_MANAGE)
+    @PreAuthorize(Can.STOCK_READ)
     @Operation(summary = "Danh sách nhà cung cấp đang hợp tác")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<List<SupplierResponse>> getSuppliers() {
@@ -93,16 +94,34 @@ public class PurchasingController {
         return ResponseEntity.status(HttpStatus.CREATED).body(purchasingService.createPurchaseOrder(staffId, request));
     }
 
-    @GetMapping("/purchase-orders/{purchaseOrderId}")
+    @PostMapping("/purchase-orders/direct-receive")
     @PreAuthorize(Can.STOCK_MANAGE)
+    @Operation(summary = "Nhập hàng trực tiếp (1 bước)", description = "Tạo phiếu, nhận đủ vào kho, cập nhật giá vốn bình quân và (tùy chọn) ghi nhận đã thanh toán trong cùng giao dịch")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<PurchaseOrderResponse> directReceive(@CurrentUser Integer staffId,
+                                                               @Valid @RequestBody DirectReceiveRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(purchasingService.directReceive(staffId, request));
+    }
+
+    @GetMapping("/purchase-orders/{purchaseOrderId}")
+    @PreAuthorize(Can.STOCK_READ)
     @Operation(summary = "Xem phiếu nhập")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<PurchaseOrderResponse> get(@CurrentUser Integer staffId, @PathVariable Integer purchaseOrderId) {
         return ResponseEntity.ok(purchasingService.getPurchaseOrder(staffId, purchaseOrderId));
     }
 
+    @GetMapping("/purchase-orders")
+    @PreAuthorize(Can.STOCK_READ)
+    @Operation(summary = "Danh sách phiếu nhập theo phạm vi (chi nhánh hoặc toàn chuỗi cho chủ chuỗi)")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<List<PurchaseOrderResponse>> getAll(@CurrentUser Integer staffId,
+                                                              @RequestParam(required = false) Integer branchId) {
+        return ResponseEntity.ok(purchasingService.getPurchaseOrdersByScope(staffId, branchId));
+    }
+
     @GetMapping("/purchase-orders/branch/{branchId}")
-    @PreAuthorize(Can.STOCK_MANAGE)
+    @PreAuthorize(Can.STOCK_READ)
     @Operation(summary = "Phiếu nhập của chi nhánh", description = "Mới nhất trước")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<List<PurchaseOrderResponse>> getByBranch(@CurrentUser Integer staffId, @PathVariable Integer branchId) {

@@ -30,16 +30,18 @@ describe('Consolidated 4-role access model', () => {
     expect(MENU.some((m) => m.to === '/admin/shifts' || m.to === '/admin/my-shifts')).toBe(false)
   })
 
-  it('exposes /admin/billing and /admin/hr to OWNER (replacing ACCOUNTANT)', () => {
+  it('exposes /admin/billing, /admin/stock, /admin/hr, and /admin/customers to OWNER', () => {
     const ownerCan = canFrom([
       'CHAIN_SCOPE', 'DASHBOARD_VIEW', 'REPORT_VIEW', 'REPORT_EXPORT',
       'RESERVATION_VIEW', 'FLOOR_VIEW', 'ORDER_VIEW', 'TAKEAWAY_VIEW', 'APPROVAL_VIEW', 'KITCHEN_VIEW',
       'MENU_VIEW', 'MENU_MANAGE', 'PRICE_VIEW', 'PAYMENT_VIEW', 'PAYMENT_SETTINGS',
       'BRANCH_MANAGE', 'BRANCH_SETTINGS', 'STAFF_VIEW', 'STAFF_MANAGE', 'AUDIT_VIEW',
-      'HR_VIEW', 'HR_PERIOD_UNLOCK',
+      'CUSTOMER_MANAGE', 'HR_VIEW', 'HR_PERIOD_UNLOCK',
     ])
     expect(homePath(ownerCan)).toBe('/admin/overview')
     expect(MENU.find((m) => m.to === '/admin/billing')?.show(ownerCan)).toBe(true)
+    expect(MENU.find((m) => m.to === '/admin/stock')?.show(ownerCan)).toBe(true)
     expect(MENU.find((m) => m.to === '/admin/hr')?.show(ownerCan)).toBe(true)
+    expect(MENU.find((m) => m.to === '/admin/customers')?.show(ownerCan)).toBe(true)
   })
 })

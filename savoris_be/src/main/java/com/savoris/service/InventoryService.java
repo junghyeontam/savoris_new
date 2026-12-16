@@ -20,7 +20,9 @@ public interface InventoryService {
     InventoryResponse getInventory(Integer staffId, Integer branchId, Integer ingredientId);
     InventoryResponse updateInventory(Integer staffId, Integer branchId, Integer ingredientId, UpdateInventoryRequest request);
     List<InventoryResponse> getInventoriesByBranch(Integer staffId, Integer branchId);
+    List<InventoryResponse> getInventories(Integer staffId, Integer branchId);
     List<InventoryResponse> getLowStockItems(Integer staffId, Integer branchId);
+    List<InventoryResponse> getLowStockItemsByScope(Integer staffId, Integer branchId);
     void deductForDish(Integer branchId, OrderItemEntity item, Integer staffId);
     // Puts back what deductForDish took, e.g. for a ready-made dish of an order cancelled before it was paid
     void restockForDish(Integer branchId, OrderItemEntity item, Integer staffId);
@@ -35,6 +37,7 @@ public interface InventoryService {
     List<InventoryBatchResponse> getBatches(Integer staffId, Integer branchId, Integer expiringDays);
     InventoryResponse recordWaste(Integer staffId, Integer branchId, RecordWasteRequest request);
     List<StockMovementResponse> getMovements(Integer staffId, Integer branchId, Integer ingredientId);
+    List<StockMovementResponse> getMovementsByScope(Integer staffId, Integer branchId, Integer ingredientId);
 
     /** Adds stock inside an existing transaction and updates weighted average unit cost. */
     void addStockWithCost(Integer branchId, Integer ingredientId, BigDecimal quantity, BigDecimal unitCost, LocalDateTime now);

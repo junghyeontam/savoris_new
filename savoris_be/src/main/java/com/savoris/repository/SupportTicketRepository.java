@@ -20,6 +20,8 @@ public interface SupportTicketRepository extends JpaRepository<SupportTicketEnti
 
     long countByCustomerPhoneAndStatusIn(String customerPhone, Collection<SupportTicketStatus> statuses);
 
+    boolean existsByCustomerId(Integer customerId);
+
     // Two staff pressing "take" at once: one gets it, the other sees it taken
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from SupportTicketEntity t where t.id = :id")

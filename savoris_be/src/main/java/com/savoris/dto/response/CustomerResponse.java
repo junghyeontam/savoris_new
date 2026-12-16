@@ -26,9 +26,17 @@ public class CustomerResponse {
     private BigDecimal earnMultiplier;
     private LoyaltyTier nextTier;
     private BigDecimal spendToNextTier;
+    private Integer registeredBranchId;
+    private String registeredBranchName;
+    private boolean hasAccount;
+    private LocalDateTime lastLoginAt;
     private LocalDateTime createdAt;
 
     public static CustomerResponse from(CustomerEntity entity) {
+        return from(entity, null);
+    }
+
+    public static CustomerResponse from(CustomerEntity entity, String registeredBranchName) {
         CustomerResponse response = new CustomerResponse();
         response.setId(entity.getId());
         response.setFullName(entity.getFullName());
@@ -44,6 +52,10 @@ public class CustomerResponse {
         LoyaltyTier next = tier.next();
         response.setNextTier(next);
         response.setSpendToNextTier(next != null ? next.minSpent().subtract(spent).max(BigDecimal.ZERO) : BigDecimal.ZERO);
+        response.setRegisteredBranchId(entity.getRegisteredBranchId());
+        response.setRegisteredBranchName(registeredBranchName);
+        response.setHasAccount(entity.getPasswordHash() != null && !entity.getPasswordHash().isBlank());
+        response.setLastLoginAt(entity.getLastLoginAt());
         response.setCreatedAt(entity.getCreatedAt());
         return response;
     }

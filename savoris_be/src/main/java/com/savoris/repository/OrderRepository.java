@@ -31,6 +31,7 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Integer> {
     List<OrderEntity> findExpiredWebTakeaways(@Param("cutoff") LocalDateTime cutoff);
     List<OrderEntity> findByBranchIdAndOpenedAtBetween(Integer branchId, LocalDateTime start, LocalDateTime end);
     List<OrderEntity> findByCustomerId(Integer customerId);
+    boolean existsByCustomerId(Integer customerId);
     List<OrderEntity> findByCustomerIdAndBranchId(Integer customerId, Integer branchId);
 
     @Query("select o from OrderEntity o where o.customerId = :customerId or (:phone is not null and o.guestPhone = :phone) order by o.openedAt desc, o.id desc")

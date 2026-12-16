@@ -8,18 +8,22 @@ import com.savoris.dto.response.InventoryBatchResponse;
 import com.savoris.dto.response.InventoryResponse;
 import com.savoris.dto.response.StockImportResponse;
 import com.savoris.dto.response.StockMovementResponse;
+import com.savoris.entity.BranchEntity;
 import com.savoris.entity.BranchInventoryEntity;
 import com.savoris.entity.IngredientEntity;
 import com.savoris.entity.InventoryBatchEntity;
 import com.savoris.entity.OrderItemEntity;
 import com.savoris.entity.RecipeEntity;
+import com.savoris.entity.StaffEntity;
 import com.savoris.entity.StockMovementEntity;
 import com.savoris.exception.AppException;
 import com.savoris.exception.ErrorCode;
 import com.savoris.repository.BranchInventoryRepository;
+import com.savoris.repository.BranchRepository;
 import com.savoris.repository.IngredientRepository;
 import com.savoris.repository.InventoryBatchRepository;
 import com.savoris.repository.RecipeRepository;
+import com.savoris.repository.StaffRepository;
 import com.savoris.repository.StockMovementRepository;
 import com.savoris.security.BranchAccessGuard;
 import com.savoris.security.Permission;
@@ -50,11 +54,13 @@ import java.util.stream.Collectors;
 public class InventoryServiceImpl implements InventoryService {
 
     private final BranchInventoryRepository inventoryRepository;
+    private final BranchRepository branchRepository;
     private final InventoryBatchRepository batchRepository;
     private final RecipeRepository recipeRepository;
     private final StockMovementRepository stockMovementRepository;
     private final BranchAccessGuard branchAccessGuard;
     private final IngredientRepository ingredientRepository;
+    private final StaffRepository staffRepository;
     private final AuditLogger auditLogger;
 
     @Override
@@ -68,21 +74,27 @@ public class InventoryServiceImpl implements InventoryService {
     @Transactional
     public InventoryResponse updateInventory(Integer staffId, Integer branchId, Integer ingredientId, UpdateInventoryRequest request) {
         branchAccessGuard.check(staffId, branchId, Permission.STOCK_MANAGE);
-        BranchInventoryEntity inventory = findInventory(branchId, ingredientId);
+        BranchInventoryEntity inventory = inventoryRepository.findByBranchIdAndIngredientIdForUpdate(branchId, ingredientId)
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND,
+                "Ingredient " + ingredientId + " is not stocked at branch " + branchId));
 
         // Stock count correction: keep the difference in the stock history
+        BigDecimal before = inventory.getQuantity();
         BigDecimal newQuantity = BigDecimal.valueOf(request.getQuantity());
+        if (newQuantity.compareTo(before) == 0) {
+            return InventoryResponse.from(inventory);
+        }
+
         StockMovementEntity movement = new StockMovementEntity();
         movement.setBranchId(branchId);
         movement.setIngredientId(ingredientId);
         movement.setType(StockMovementType.ADJUSTMENT);
-        movement.setQuantity(newQuantity.subtract(inventory.getQuantity()));
+        movement.setQuantity(newQuantity.subtract(before));
         movement.setUnitCost(scaleZero(inventory.getAvgUnitCost()));
         movement.setNote(request.getNotes());
         movement.setCreatedBy(staffId);
         stockMovementRepository.save(movement);
 
-        BigDecimal before = inventory.getQuantity();
         inventory.setQuantity(newQuantity);
         BranchInventoryEntity updated = inventoryRepository.save(inventory);
         // Manual count corrections can hide losses: who changed what, from how much to how much
@@ -97,20 +109,34 @@ public class InventoryServiceImpl implements InventoryService {
     @Transactional(readOnly = true)
     public List<InventoryResponse> getInventoriesByBranch(Integer staffId, Integer branchId) {
         branchAccessGuard.checkAny(staffId, branchId, Permission.STOCK_MANAGE, Permission.MENU_MANAGE);
-        return inventoryRepository.findByBranchId(branchId)
-            .stream()
-            .map(InventoryResponse::from)
-            .toList();
+        return mapInventories(inventoryRepository.findByBranchId(branchId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<InventoryResponse> getInventories(Integer staffId, Integer branchId) {
+        Integer scope = branchAccessGuard.scopeAny(staffId, branchId, Permission.STOCK_MANAGE, Permission.MENU_MANAGE);
+        List<BranchInventoryEntity> rows = scope != null
+            ? inventoryRepository.findByBranchId(scope)
+            : inventoryRepository.findAllByOrderByBranchIdAscIngredientIdAsc();
+        return mapInventories(rows);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<InventoryResponse> getLowStockItems(Integer staffId, Integer branchId) {
         branchAccessGuard.checkAny(staffId, branchId, Permission.STOCK_MANAGE, Permission.MENU_MANAGE);
-        return inventoryRepository.findLowStock(branchId)
-            .stream()
-            .map(InventoryResponse::from)
-            .toList();
+        return mapInventories(inventoryRepository.findLowStock(branchId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<InventoryResponse> getLowStockItemsByScope(Integer staffId, Integer branchId) {
+        Integer scope = branchAccessGuard.scopeAny(staffId, branchId, Permission.STOCK_MANAGE, Permission.MENU_MANAGE);
+        List<BranchInventoryEntity> rows = scope != null
+            ? inventoryRepository.findLowStock(scope)
+            : inventoryRepository.findAllLowStock();
+        return mapInventories(rows);
     }
 
     @Override
@@ -183,9 +209,60 @@ public class InventoryServiceImpl implements InventoryService {
         List<StockMovementEntity> rows = ingredientId != null
             ? stockMovementRepository.findTop100ByBranchIdAndIngredientIdOrderByCreatedAtDescIdDesc(branchId, ingredientId)
             : stockMovementRepository.findTop100ByBranchIdOrderByCreatedAtDescIdDesc(branchId);
+        return mapMovements(rows);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<StockMovementResponse> getMovementsByScope(Integer staffId, Integer branchId, Integer ingredientId) {
+        Integer scope = branchAccessGuard.scopeAny(staffId, branchId, Permission.STOCK_MANAGE, Permission.MENU_MANAGE);
+        List<StockMovementEntity> rows;
+        if (scope != null) {
+            rows = ingredientId != null
+                ? stockMovementRepository.findTop100ByBranchIdAndIngredientIdOrderByCreatedAtDescIdDesc(scope, ingredientId)
+                : stockMovementRepository.findTop100ByBranchIdOrderByCreatedAtDescIdDesc(scope);
+        } else {
+            rows = ingredientId != null
+                ? stockMovementRepository.findTop100ByIngredientIdOrderByCreatedAtDescIdDesc(ingredientId)
+                : stockMovementRepository.findTop100ByOrderByCreatedAtDescIdDesc();
+        }
+        return mapMovements(rows);
+    }
+
+    private List<InventoryResponse> mapInventories(List<BranchInventoryEntity> rows) {
+        Map<Integer, String> branchNames = branchNamesFor(rows.stream().map(BranchInventoryEntity::getBranchId).toList());
+        return rows.stream()
+            .map(inv -> InventoryResponse.from(inv, branchNames.get(inv.getBranchId())))
+            .toList();
+    }
+
+    private List<StockMovementResponse> mapMovements(List<StockMovementEntity> rows) {
         Map<Integer, IngredientEntity> ingredients = ingredientsById(
             rows.stream().map(StockMovementEntity::getIngredientId).distinct().toList());
-        return rows.stream().map(m -> StockMovementResponse.from(m, ingredients.get(m.getIngredientId()))).toList();
+        Map<Integer, String> branchNames = branchNamesFor(rows.stream().map(StockMovementEntity::getBranchId).toList());
+        List<Integer> staffIds = rows.stream()
+            .map(StockMovementEntity::getCreatedBy)
+            .filter(id -> id != null)
+            .distinct()
+            .toList();
+        Map<Integer, String> staffNames = staffIds.isEmpty()
+            ? Map.of()
+            : staffRepository.findAllById(staffIds).stream()
+                .collect(Collectors.toMap(StaffEntity::getId, StaffEntity::getFullName));
+        return rows.stream()
+            .map(m -> StockMovementResponse.from(
+                m, branchNames.get(m.getBranchId()), ingredients.get(m.getIngredientId()),
+                m.getCreatedBy() != null ? staffNames.get(m.getCreatedBy()) : null))
+            .toList();
+    }
+
+    private Map<Integer, String> branchNamesFor(Collection<Integer> branchIds) {
+        List<Integer> distinct = branchIds.stream().filter(id -> id != null).distinct().toList();
+        if (distinct.isEmpty()) {
+            return Map.of();
+        }
+        return branchRepository.findAllById(distinct).stream()
+            .collect(Collectors.toMap(BranchEntity::getId, BranchEntity::getName));
     }
 
     @Override
