@@ -151,6 +151,8 @@ public class RoleAssignmentServiceImpl implements RoleAssignmentService {
         StaffRoleAssignmentEntity assignment = assignmentRepository.findById(assignmentId)
             .filter(a -> a.getStaffId().equals(staffId))
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Assignment not found: " + assignmentId));
+        StaffRole role = StaffRole.valueOf(assignment.getRole().getCode());
+        checkCanManage(actorId, staff, assignment.getBranchId(), role);
         if (PrimaryAssignmentSynchronizer.SOURCE.equals(assignment.getSource())) {
             throw new AppException(ErrorCode.INVALID_STATE,
                 "The primary role follows the staff profile; change it there");
@@ -158,8 +160,6 @@ public class RoleAssignmentServiceImpl implements RoleAssignmentService {
         if (assignment.getStatus() != AssignmentStatus.ACTIVE) {
             throw new AppException(ErrorCode.INVALID_STATE, "Assignment is already " + assignment.getStatus());
         }
-        StaffRole role = StaffRole.valueOf(assignment.getRole().getCode());
-        checkCanManage(actorId, staff, assignment.getBranchId(), role);
 
         Map<String, Object> before = snapshot(assignment);
         LocalDateTime now = LocalDateTime.now();
@@ -193,6 +193,10 @@ public class RoleAssignmentServiceImpl implements RoleAssignmentService {
             throw new AppException(ErrorCode.FORBIDDEN, "Only a chain staff manager can grant chain roles");
         }
         branchAccessGuard.check(actorId, branchId, Permission.STAFF_MANAGE);
+        if (target.getBranchId() == null || !Objects.equals(target.getBranchId(), branchId)) {
+            throw new AppException(ErrorCode.FORBIDDEN,
+                "A branch manager cannot manage staff from another branch");
+        }
         if (!RolePermissions.BRANCH_TEAM.contains(role)) {
             throw new AppException(ErrorCode.FORBIDDEN, "A branch manager cannot grant " + role);
         }

@@ -74,14 +74,16 @@ const ROLE_CODE_PREFIX: Record<Role, string> = {
   KITCHEN: 'KDS',
 }
 
-function suggestStaffCode(role: Role, existing: StaffResponse[]): string {
-  const prefix = ROLE_CODE_PREFIX[role] ?? 'NV'
+function suggestStaffCode(role: Role, existing: StaffResponse[], branchCode?: string): string {
+  const rolePrefix = ROLE_CODE_PREFIX[role] ?? 'NV'
+  const cleanBranch = branchCode ? branchCode.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 8) : ''
+  const prefix = cleanBranch && !CHAIN_ROLES.includes(role) ? `${cleanBranch}-${rolePrefix}` : rolePrefix
   const taken = new Set(existing.map((s) => (s.code ?? '').toUpperCase()))
   for (let i = 1; i <= 999; i++) {
-    const candidate = `${prefix}${String(i).padStart(2, '0')}`
+    const candidate = `${prefix}${String(i).padStart(2, '0')}`.slice(0, 20)
     if (!taken.has(candidate)) return candidate
   }
-  return `${prefix}${Date.now().toString().slice(-4)}`
+  return `${prefix}${Date.now().toString().slice(-4)}`.slice(0, 20)
 }
 
 export function StaffPage() {
@@ -186,9 +188,13 @@ export function StaffPage() {
     return branches[0]?.id ?? null
   }
 
+  const ownBranchCode = !isOwner && ownBranchId != null
+    ? branchLookup.find((b) => b.id === ownBranchId)?.code ?? `CN${ownBranchId}`
+    : undefined
+
   const openCreate = () => {
     const initialRole: Role = 'CASHIER'
-    setStaffCode(suggestStaffCode(initialRole, staffList))
+    setStaffCode(suggestStaffCode(initialRole, staffList, ownBranchCode))
     setCodeTouched(false)
     setFullName('')
     setUsername('')
@@ -226,7 +232,7 @@ export function StaffPage() {
       setSelectedBranchId(defaultBranchForRole(nextRole))
     }
     if (!editingStaff?.id && !codeTouched) {
-      setStaffCode(suggestStaffCode(nextRole, staffList))
+      setStaffCode(suggestStaffCode(nextRole, staffList, ownBranchCode))
     }
   }
 
@@ -473,7 +479,7 @@ export function StaffPage() {
                 onChange={(e) => setFilterRole(e.target.value)}
               >
                 <option value="">Tất cả vai trò</option>
-                {ROLES.map((r) => (
+                {(isOwner ? ROLES : ROLES.filter((r) => !CHAIN_ROLES.includes(r))).map((r) => (
                   <option key={r} value={r}>
                     {ROLE_DISPLAY[r]?.label || ROLE_NAME[r] || r}
                   </option>

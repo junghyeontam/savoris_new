@@ -23,11 +23,15 @@ function column(header: string): keyof Row | null {
   return null
 }
 
-// 12,5 and 12.5 both mean twelve and a half; empty stays empty
+// 12,5 and 12.5 both mean twelve and a half; 1,500 means one thousand five hundred; empty stays empty
 function toNumber(v: unknown): number | null {
   if (v === null || v === undefined || String(v).trim() === '') return null
   if (typeof v === 'number') return v
   const s = String(v).trim().replace(/\s/g, '')
+  if (/^\d{1,3}(,\d{3})+$/.test(s)) {
+    const k = Number(s.replace(/,/g, ''))
+    return Number.isFinite(k) ? k : NaN
+  }
   const n = Number(s.includes(',') && !s.includes('.') ? s.replace(',', '.') : s.replace(/,/g, ''))
   return Number.isFinite(n) ? n : NaN
 }
@@ -93,14 +97,24 @@ export function StockImport({ branchId, embedded = false, onImported }: {
 
   async function addManual(e: FormEvent) {
     e.preventDefault()
+    const cleanName = manual.name.trim()
+    if (!cleanName) {
+      setError('Vui lòng nhập tên nguyên liệu.')
+      return
+    }
+    const qty = Number(manual.quantity)
+    if (manual.quantity.trim() === '' || !Number.isFinite(qty) || qty < 0) {
+      setError('Số lượng tồn kho phải >= 0.')
+      return
+    }
     setError(null)
     setBusy(true)
     try {
       await send([{
-        name: manual.name.trim(), unit: manual.unit.trim() || undefined, quantity: Number(manual.quantity),
+        name: cleanName, unit: manual.unit.trim() || undefined, quantity: qty,
         minStock: manual.minStock === '' ? undefined : Number(manual.minStock),
       }])
-      toast(`Đã nhập ${manual.name.trim()}`)
+      toast(`Đã nhập ${cleanName}`)
       setManual({ name: '', unit: '', quantity: '', minStock: '' })
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Không nhập được')
@@ -119,6 +133,7 @@ export function StockImport({ branchId, embedded = false, onImported }: {
         : ((await (await import('read-excel-file/browser')).default(f))[0]?.data ?? []) as unknown[][]
       const rows = toRows(table)
       if (rows.length === 0) throw new Error('File không có dòng nguyên liệu nào.')
+      if (rows.length > 2000) throw new Error('File vượt quá 2.000 dòng mỗi lần nhập. Vui lòng tách nhỏ file.')
       setFile({ name: f.name, rows })
     } catch (err) {
       setFile(null)

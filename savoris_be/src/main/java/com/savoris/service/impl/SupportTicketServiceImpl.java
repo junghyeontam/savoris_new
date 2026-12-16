@@ -210,6 +210,8 @@ public class SupportTicketServiceImpl implements SupportTicketService {
             ticketRepository.save(ticket);
         }
         addMessage(ticketId, SupportSenderType.STAFF, staffId, body.trim(), now);
+        auditLogger.log(staffId, ticket.getBranchId(), "SUPPORT_TICKET_REPLIED", "SUPPORT_TICKET", ticketId,
+            null, auditLogger.json(Map.of("referenceCode", ticket.getReferenceCode())), ticket.getReferenceCode());
         return messages(ticketId);
     }
 
@@ -264,7 +266,9 @@ public class SupportTicketServiceImpl implements SupportTicketService {
             return;
         }
         boolean allowed = ticket.getBranchId() == null
-            ? !branchAccessGuard.branchesWith(staffId, Permission.SUPPORT_HANDLE).isEmpty()
+            ? ticket.getAssignedStaffId() == null
+                && ticket.getStatus() != SupportTicketStatus.RESOLVED
+                && !branchAccessGuard.branchesWith(staffId, Permission.SUPPORT_HANDLE).isEmpty()
             : branchAccessGuard.hasAtBranch(staffId, ticket.getBranchId(), Permission.SUPPORT_HANDLE);
         if (!allowed) {
             throw new AppException(ErrorCode.FORBIDDEN, "Ticket " + ticket.getReferenceCode() + " belongs to another branch");

@@ -9,4 +9,8 @@ import java.util.List;
 @Repository
 public interface AreaRepository extends JpaRepository<AreaEntity, Integer> {
     List<AreaEntity> findByBranchIdOrderByName(Integer branchId);
+
+    boolean existsByBranchIdAndNameIgnoreCase(Integer branchId, String name);
+
+    boolean existsByBranchIdAndNameIgnoreCaseAndIdNot(Integer branchId, String name, Integer id);
 }

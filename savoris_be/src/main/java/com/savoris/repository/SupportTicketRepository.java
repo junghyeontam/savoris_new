@@ -33,7 +33,9 @@ public interface SupportTicketRepository extends JpaRepository<SupportTicketEnti
 
     List<SupportTicketEntity> findAllByOrderByCreatedAtDesc();
 
-    /** Tickets of these branches plus the ones no branch has taken yet */
-    @Query("select t from SupportTicketEntity t where t.branchId in :branchIds or t.branchId is null order by t.createdAt desc")
+    /** Tickets of these branches plus un-assigned active tickets (no branch and no assigned staff yet) */
+    @Query("select t from SupportTicketEntity t where t.branchId in :branchIds "
+        + "or (t.branchId is null and t.assignedStaffId is null and t.status <> com.savoris.constant.SupportTicketStatus.RESOLVED) "
+        + "order by t.createdAt desc")
     List<SupportTicketEntity> findForBranches(@Param("branchIds") Collection<Integer> branchIds);
 }

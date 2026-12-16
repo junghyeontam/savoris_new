@@ -4,7 +4,7 @@ import { ApiError, api, get } from '../api/client'
 import './support-inbox.css'
 
 type Ticket = { id: number; referenceCode: string; customerName: string; customerPhone: string; branchId: number | null; issue: string; status: string; createdAt: string; updatedAt?: string }
-type Message = { id: number; senderType: 'CUSTOMER' | 'STAFF'; body: string; createdAt: string }
+type Message = { id: number; senderType: 'CUSTOMER' | 'STAFF' | 'ASSISTANT'; body: string; createdAt: string }
 type Branch = { id: number; name: string; code?: string }
 type Filter = 'ALL' | 'OPEN' | 'IN_PROGRESS' | 'RESOLVED'
 const LABEL: Record<string, string> = { OPEN: 'Mới', IN_PROGRESS: 'Đang xử lý', RESOLVED: 'Đã giải quyết' }
@@ -16,32 +16,49 @@ function TicketConversation({ ticket, claimBranchId, onChanged }: { ticket: Tick
   const [messages, setMessages] = useState<Message[]>([])
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [loadError, setLoadError] = useState('')
+  const [replyError, setReplyError] = useState('')
   const endRef = useRef<HTMLDivElement>(null)
+  const lastMarkerRef = useRef<string>('')
 
   async function loadMessages() {
-    try { setMessages(await get<Message[]>(`/support-tickets/${ticket.id}/messages`)); setError('') }
-    catch (cause) { setError(cause instanceof ApiError ? cause.message : 'Không tải được hội thoại.') }
+    try {
+      setMessages(await get<Message[]>(`/support-tickets/${ticket.id}/messages`))
+      setLoadError('')
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 403) onChanged?.()
+      setLoadError(cause instanceof ApiError ? cause.message : 'Không tải được hội thoại.')
+    }
   }
 
   useEffect(() => {
+    lastMarkerRef.current = ''
+    setReplyError('')
     void loadMessages()
     const timer = window.setInterval(() => { void loadMessages() }, 5000)
     return () => window.clearInterval(timer)
   }, [ticket.id])
 
-  useEffect(() => { endRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' }) }, [messages])
+  useEffect(() => {
+    const marker = `${messages.length}:${messages.at(-1)?.id ?? ''}`
+    if (messages.length > 0 && marker !== lastMarkerRef.current) {
+      lastMarkerRef.current = marker
+      endRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' })
+    }
+  }, [messages])
 
   async function submitReply() {
     const body = draft.trim()
     if (!body || busy || ticket.status === 'RESOLVED') return
-    setBusy(true); setError('')
+    setBusy(true); setReplyError('')
     try {
       const payload = ticket.branchId == null && claimBranchId != null ? { body, branchId: claimBranchId } : { body }
       setMessages(await api<Message[]>('POST', `/support-tickets/${ticket.id}/messages`, payload)); setDraft('')
       if (ticket.status === 'OPEN' || ticket.branchId == null) onChanged?.()
+    } catch (cause) {
+      if (cause instanceof ApiError && (cause.status === 409 || cause.status === 403)) onChanged?.()
+      setReplyError(cause instanceof ApiError ? cause.message : 'Không gửi được phản hồi.')
     }
-    catch (cause) { setError(cause instanceof ApiError ? cause.message : 'Không gửi được phản hồi.') }
     finally { setBusy(false) }
   }
 
@@ -57,7 +74,8 @@ function TicketConversation({ ticket, claimBranchId, onChanged }: { ticket: Tick
     }
   }
 
-  const sender = (type: Message['senderType']) => type === 'CUSTOMER' ? ticket.customerName : 'Nhân viên Savoris'
+  const sender = (type: Message['senderType']) =>
+    type === 'CUSTOMER' ? ticket.customerName : type === 'ASSISTANT' ? 'Trợ lý Savoris' : 'Nhân viên Savoris'
 
   return (
     <section className="support-inbox__conversation" aria-label={`Hội thoại ${ticket.referenceCode}`}>
@@ -93,7 +111,7 @@ function TicketConversation({ ticket, claimBranchId, onChanged }: { ticket: Tick
         <div ref={endRef} />
       </div>
 
-      {error && <p className="support-inbox__error support-inbox__error--bar" role="alert">{error}</p>}
+      {(replyError || loadError) && <p className="support-inbox__error support-inbox__error--bar" role="alert">{replyError || loadError}</p>}
 
       {ticket.status === 'RESOLVED' ? (
         <div className="support-inbox__closed-wrap">
@@ -166,12 +184,17 @@ export function SupportInbox({ claimBranchId }: { claimBranchId?: number | null 
     ? 'Chưa chọn chi nhánh'
     : branches.find(branch => branch.id === selected.branchId)?.name ?? `Chi nhánh #${selected.branchId}`
 
+  const [updating, setUpdating] = useState(false)
+
   async function update(ticket: Ticket, status: string) {
+    if (updating) return
+    setUpdating(true); setError('')
     try {
       await api('PATCH', `/support-tickets/${ticket.id}`, ticket.branchId == null && claimBranchId != null ? { status, branchId: claimBranchId } : { status })
       await load()
     }
     catch (cause) { setError(cause instanceof ApiError ? cause.message : 'Không cập nhật được trạng thái.') }
+    finally { setUpdating(false) }
   }
 
   return (
@@ -286,17 +309,17 @@ export function SupportInbox({ claimBranchId }: { claimBranchId?: number | null 
 
                 <div className="support-inbox__actions">
                   {selected.status === 'OPEN' && (
-                    <button className="support-inbox__primary" onClick={() => void update(selected, 'IN_PROGRESS')}>
+                    <button className="support-inbox__primary" disabled={updating} onClick={() => void update(selected, 'IN_PROGRESS')}>
                       <UserCheck size={15} /> Nhận xử lý
                     </button>
                   )}
                   {selected.status !== 'RESOLVED' && (
-                    <button className="support-inbox__secondary" onClick={() => void update(selected, 'RESOLVED')}>
+                    <button className="support-inbox__secondary" disabled={updating} onClick={() => void update(selected, 'RESOLVED')}>
                       <CheckCircle2 size={15} /> Đánh dấu đã giải quyết
                     </button>
                   )}
                   {selected.status === 'RESOLVED' && (
-                    <button className="support-inbox__secondary" onClick={() => void update(selected, 'IN_PROGRESS')}>
+                    <button className="support-inbox__secondary" disabled={updating} onClick={() => void update(selected, 'IN_PROGRESS')}>
                       <RotateCcw size={15} /> Mở lại yêu cầu
                     </button>
                   )}

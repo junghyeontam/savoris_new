@@ -134,7 +134,7 @@ public class CustomerServiceImpl implements CustomerService {
             customer.setRegisteredBranchId(requestedBranchId);
         }
         CustomerEntity updated = customerRepository.save(customer);
-        auditLogger.log(actorId, updated.getRegisteredBranchId(), "CUSTOMER_UPDATED", "CUSTOMER",
+        auditLogger.log(actorId, auditBranchId(actorId, updated), "CUSTOMER_UPDATED", "CUSTOMER",
             customerId, before, auditLogger.json(personal(updated)));
         return toResponse(updated);
     }
@@ -151,7 +151,7 @@ public class CustomerServiceImpl implements CustomerService {
         customer.setPasswordHash(passwordEncoder.encode(password));
 
         CustomerEntity saved = customerRepository.save(customer);
-        auditLogger.log(actorId, saved.getRegisteredBranchId(), "CUSTOMER_PASSWORD_UPDATED", "CUSTOMER",
+        auditLogger.log(actorId, auditBranchId(actorId, saved), "CUSTOMER_PASSWORD_UPDATED", "CUSTOMER",
             customerId, auditLogger.json(Map.of("hasAccount", hadAccount)),
             auditLogger.json(Map.of("hasAccount", true)));
         return toResponse(saved);
@@ -215,6 +215,13 @@ public class CustomerServiceImpl implements CustomerService {
                 throw new AppException(ErrorCode.BRANCH_NOT_FOUND, "Không tìm thấy chi nhánh");
             }
             return requestedBranchId;
+        }
+        return branchAccessGuard.scopeAny(actorId, null, Permission.CUSTOMER_MANAGE);
+    }
+
+    private Integer auditBranchId(Integer actorId, CustomerEntity customer) {
+        if (branchAccessGuard.hasGlobal(actorId, Permission.CUSTOMER_MANAGE)) {
+            return customer.getRegisteredBranchId();
         }
         return branchAccessGuard.scopeAny(actorId, null, Permission.CUSTOMER_MANAGE);
     }

@@ -111,4 +111,33 @@ describe('FloorPage floor plan and layout editing', () => {
       expect(post).toHaveBeenCalledWith('/branches/1/areas', { name: 'Sân vườn' })
     })
   })
+
+  it('hides split and merge actions for already-paid OPEN dine-in orders', async () => {
+    vi.mocked(get).mockImplementation(async (url: string) => {
+      if (url === '/branches/1/areas') return AREAS as never
+      if (url === '/branches/1/tables') return TABLES as never
+      if (url === '/orders/branch/1') {
+        return [{
+          id: 77,
+          code: 'B1-PAID',
+          tableId: 102,
+          status: 'OPEN',
+          paid: true,
+          totalAmount: 150000,
+          items: [
+            { id: 1, itemName: 'Phở', quantity: 1, status: 'SERVED' },
+            { id: 2, itemName: 'Trà', quantity: 1, status: 'SERVED' },
+          ],
+        }] as never
+      }
+      return [] as never
+    })
+
+    render(<FloorPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /Bàn A02/ }))
+    const drawer = await screen.findByRole('complementary', { name: 'Bàn A02' })
+    expect(within(drawer).getByText('B1-PAID')).toBeInTheDocument()
+    expect(within(drawer).queryByText(/Tách hóa đơn/)).not.toBeInTheDocument()
+    expect(within(drawer).queryByText(/Gộp vào hóa đơn bàn/)).not.toBeInTheDocument()
+  })
 })

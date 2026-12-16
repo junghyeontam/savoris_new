@@ -722,6 +722,7 @@ function ApprovalQueue({ branchId, decide }: { branchId?: number; decide: boolea
   const [rows, setRows] = useState<ApprovalResponse[]>([])
   const [history, setHistory] = useState(false)
   const [error, setError] = useState('')
+  const [busyId, setBusyId] = useState<number | null>(null)
   const branchMap = useMemo(() => new Map(branches.map((b) => [b.id, b])), [branches])
   const load = useCallback(async () => {
     try {
@@ -738,14 +739,28 @@ function ApprovalQueue({ branchId, decide }: { branchId?: number; decide: boolea
   }, [branchId, load])
 
   async function approve(r: ApprovalResponse) {
-    try { await put(`/approvals/${r.id}/approve`, {}); toast('Đã duyệt'); await load() }
+    if (busyId != null) return
+    setBusyId(r.id)
+    try {
+      const res = await put<ApprovalResponse>(`/approvals/${r.id}/approve`, {})
+      if (res?.status === 'FAILED') {
+        toast(`Đã duyệt nhưng không thực hiện được: ${res.executionResult ?? ''}`, true)
+      } else {
+        toast(res?.executionResult || 'Đã duyệt')
+      }
+      await load()
+    }
     catch (e) { toast(e instanceof ApiError ? e.message : 'Không duyệt được', true) }
+    finally { setBusyId(null) }
   }
   async function reject(r: ApprovalResponse) {
+    if (busyId != null) return
     const note = await promptDialog({ title: 'Từ chối yêu cầu', label: 'Lý do từ chối', confirmLabel: 'Từ chối', minLength: 2 })
     if (!note) return
+    setBusyId(r.id)
     try { await put(`/approvals/${r.id}/reject`, { note }); toast('Đã từ chối'); await load() }
     catch (e) { toast(e instanceof ApiError ? e.message : 'Không từ chối được', true) }
+    finally { setBusyId(null) }
   }
 
   return <section className="ad-panel">
@@ -767,7 +782,7 @@ function ApprovalQueue({ branchId, decide }: { branchId?: number; decide: boolea
           {r.status !== 'PENDING' && ` · ${APPROVAL_STATUS_LABEL[r.status]} bởi ${r.decidedByName ?? ''} ${dayTime(r.decidedAt)}${r.decisionNote ? ` · ${r.decisionNote}` : ''}`}</small>
       </div>
       {r.status === 'PENDING' && decide
-        ? <div className="ad-approval-actions"><button onClick={() => void approve(r)}><Check size={16} /> Duyệt</button><button className="ap-secondary" onClick={() => void reject(r)}><X size={16} /> Từ chối</button></div>
+        ? <div className="ad-approval-actions"><button disabled={busyId === r.id} onClick={() => void approve(r)}><Check size={16} /> Duyệt</button><button className="ap-secondary" disabled={busyId === r.id} onClick={() => void reject(r)}><X size={16} /> Từ chối</button></div>
         : <span className={`ap-status ${approvalDone(r.status) ? 'active' : r.status === 'PENDING' ? 'pending' : ''}`}>{APPROVAL_STATUS_LABEL[r.status]}</span>}
     </li>})}
       {rows.length === 0 && <li className="ad-muted">{history ? 'Chưa có yêu cầu nào.' : 'Không có yêu cầu chờ duyệt.'}</li>}</ul>
@@ -874,7 +889,22 @@ function Invoices({ branchId, canRefund, canSettle }: { branchId?: number; canRe
 
   const byMethod = useMemo(() => {
     const map = new Map<string, { amount: number; count: number }>()
-    visibleRows.forEach((r) => { const m = map.get(r.method) ?? { amount: 0, count: 0 }; m.amount += r.amount; m.count++; map.set(r.method, m) })
+    visibleRows.forEach((r) => {
+      if (r.tenders && r.tenders.length > 0) {
+        const seen = new Set<string>()
+        r.tenders.forEach((t) => {
+          const method = t.method || r.method
+          const m = map.get(method) ?? { amount: 0, count: 0 }
+          m.amount += t.amount ?? 0
+          if (!seen.has(method)) { m.count++; seen.add(method) }
+          map.set(method, m)
+        })
+      } else {
+        const m = map.get(r.method) ?? { amount: 0, count: 0 }
+        m.amount += r.amount; m.count++
+        map.set(r.method, m)
+      }
+    })
     return [...map.entries()]
   }, [visibleRows])
   const total = visibleRows.reduce((s, r) => s + r.amount, 0)

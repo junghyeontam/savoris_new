@@ -8,6 +8,7 @@ import com.savoris.dto.response.DiningSessionResponse;
 import com.savoris.entity.DiningSessionEntity;
 import com.savoris.entity.DiningTableEntity;
 import com.savoris.entity.OrderEntity;
+import com.savoris.entity.ReservationEntity;
 import com.savoris.exception.AppException;
 import com.savoris.exception.ErrorCode;
 import com.savoris.repository.AreaRepository;
@@ -146,17 +147,42 @@ public class DiningSessionService {
             .stream().allMatch(o -> o.getId().equals(order.getId()));
         Integer bookingId = source != null ? source.getReservationId() : order.getReservationId();
         requireNotHeld(targetTable, order.getBranchId(), bookingId);
+        if (source != null && source.getGuestCount() != null && source.getGuestCount() > targetTable.getCapacity()) {
+            throw new AppException(ErrorCode.INVALID_STATE,
+                "Bàn " + targetTable.getName() + " chỉ có " + targetTable.getCapacity() + " chỗ, không đủ cho " + source.getGuestCount() + " khách");
+        }
 
         if (target == null && source != null && alone) {
+            ReservationEntity linked = source.getReservationId() == null ? null
+                : reservationRepository.findByIdForUpdate(source.getReservationId())
+                    .filter(r -> r.getStatus() == ReservationStatus.SEATED)
+                    .orElse(null);
+            if (linked != null) {
+                if (linked.getGuestCount() != null && linked.getGuestCount() > targetTable.getCapacity()) {
+                    throw new AppException(ErrorCode.INVALID_STATE,
+                        "Bàn " + targetTable.getName() + " chỉ có " + targetTable.getCapacity() + " chỗ cho " + linked.getGuestCount() + " khách");
+                }
+                LocalDateTime start = linked.getReservedAt();
+                LocalDateTime end = linked.endsAt();
+                reservationRepository.findHolding(order.getBranchId(),
+                        java.util.EnumSet.of(ReservationStatus.PENDING, ReservationStatus.CONFIRMED,
+                            ReservationStatus.CHECKED_IN, ReservationStatus.SEATED),
+                        start.minusHours(12), end)
+                    .stream()
+                    .filter(other -> order.getTableId().equals(other.getTableId())
+                        && !Objects.equals(other.getId(), linked.getId())
+                        && other.getReservedAt().isBefore(end) && other.endsAt().isAfter(start))
+                    .findFirst()
+                    .ifPresent(other -> {
+                        throw new AppException(ErrorCode.CONFLICT,
+                            "Bàn " + targetTable.getName() + " đã có lịch đặt trùng khung giờ lúc " + other.getReservedAt().toLocalTime());
+                    });
+            }
             source.setTableId(order.getTableId());
             sessionRepository.save(source);
-            if (source.getReservationId() != null) {
-                reservationRepository.findByIdForUpdate(source.getReservationId())
-                    .filter(r -> r.getStatus() == ReservationStatus.SEATED)
-                    .ifPresent(r -> {
-                        r.setTableId(order.getTableId());
-                        reservationRepository.save(r);
-                    });
+            if (linked != null) {
+                linked.setTableId(order.getTableId());
+                reservationRepository.save(linked);
             }
             refresh(source);
             return;
@@ -278,7 +304,7 @@ public class DiningSessionService {
         session.setClosedBy(staffId);
         session.setCloseReason(reason);
         sessionRepository.save(session);
-        if (session.getReservationId() != null && !"MERGED".equals(reason) && !"MOVED".equals(reason)) {
+        if (session.getReservationId() != null && !"MOVED".equals(reason)) {
             reservationRepository.findByIdForUpdate(session.getReservationId())
                 .filter(r -> r.getStatus() == ReservationStatus.SEATED)
                 .ifPresent(r -> reservationTransitions.move(r, ReservationStatus.COMPLETED, staffId, "Khách đã rời bàn"));

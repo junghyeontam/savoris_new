@@ -19,4 +19,6 @@ public interface DiningSessionRepository extends JpaRepository<DiningSessionEnti
     List<DiningSessionEntity> findActiveByBranch(@Param("branchId") Integer branchId);
 
     List<DiningSessionEntity> findByBranchIdAndStatusOrderByOpenedAtDesc(Integer branchId, DiningSessionStatus status);
+
+    boolean existsByTableId(Integer tableId);
 }

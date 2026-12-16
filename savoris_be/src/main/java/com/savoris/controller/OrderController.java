@@ -147,7 +147,7 @@ public class OrderController {
     }
 
     @GetMapping("/branch/{branchId}/refunds-due")
-    @PreAuthorize(Can.PAYMENT_TAKE)
+    @PreAuthorize(Can.PAYMENT_VIEW)
     @Operation(summary = "Đơn chuyển khoản đã huỷ cần hoàn tiền", description = "Khách đã báo chuyển khoản hoặc tiền về sau khi đơn bị huỷ")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<List<OrderResponse>> getRefundsDue(@CurrentUser Integer staffId, @PathVariable Integer branchId) {

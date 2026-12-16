@@ -100,6 +100,9 @@ public class HrServiceImpl implements HrService {
         LocalDate hireDate = command.hireDate() != null ? command.hireDate() : LocalDate.now();
         EmployeeStatus status = command.status() != null ? command.status() : EmployeeStatus.ACTIVE;
         LocalDate terminatedAt = status == EmployeeStatus.TERMINATED ? LocalDate.now() : null;
+        if (terminatedAt != null && terminatedAt.isBefore(hireDate)) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Ngày nghỉ việc không được trước ngày vào làm");
+        }
 
         boolean portalEnabled = Boolean.TRUE.equals(command.portalEnabled());
         String encodedPassword = null;
@@ -257,7 +260,8 @@ public class HrServiceImpl implements HrService {
         if (workShiftRepository.existsByBranchIdAndNameIgnoreCase(branchId, name)) {
             throw new AppException(ErrorCode.DUPLICATE_CODE, "Chi nhánh đã có ca làm tên \"" + name + "\"");
         }
-        validateShiftWindow(command.startTime(), command.endTime(), command.standardHours(), command.workUnits());
+        BigDecimal workUnits = command.workUnits() != null ? command.workUnits() : BigDecimal.ONE;
+        validateShiftWindow(command.startTime(), command.endTime(), command.standardHours(), workUnits);
 
         HrWorkShiftEntity saved = workShiftRepository.save(HrWorkShiftEntity.builder()
             .branchId(branchId)
@@ -265,7 +269,7 @@ public class HrServiceImpl implements HrService {
             .startTime(command.startTime())
             .endTime(command.endTime())
             .standardHours(command.standardHours().setScale(2, RoundingMode.HALF_UP))
-            .workUnits((command.workUnits() != null ? command.workUnits() : BigDecimal.ONE).setScale(2, RoundingMode.HALF_UP))
+            .workUnits(workUnits.setScale(2, RoundingMode.HALF_UP))
             .active(true)
             .build());
 
@@ -361,12 +365,12 @@ public class HrServiceImpl implements HrService {
             throw new AppException(ErrorCode.VALIDATION_ERROR, "Thiếu thông tin điểm danh bắt buộc");
         }
         HrEmployeeEntity emp = findEmployee(command.employeeId());
-        HrWorkShiftEntity shift = findShift(command.shiftId());
-        if (!Objects.equals(emp.getBranchId(), shift.getBranchId())) {
-            throw new AppException(ErrorCode.INVALID_REQUEST, "Ca làm và nhân viên không thuộc cùng chi nhánh");
-        }
         Integer branchId = emp.getBranchId();
         branchAccessGuard.check(staffId, branchId, Permission.HR_MANAGE);
+        HrWorkShiftEntity shift = findShift(command.shiftId());
+        if (!Objects.equals(branchId, shift.getBranchId())) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Ca làm và nhân viên không thuộc cùng chi nhánh");
+        }
 
         LocalDate workDate = command.workDate();
         validateWorkDateNotFuture(workDate);
@@ -737,6 +741,10 @@ public class HrServiceImpl implements HrService {
                     defaultWorked = new BigDecimal("0.01");
                 }
                 BigDecimal hours = resolveWorkedHours(command.workedHours(), defaultWorked, shiftStandardHours);
+                if (payType == EmployeePayType.HOURLY && ot.compareTo(BigDecimal.ZERO) > 0 && hours.compareTo(shiftStandardHours) < 0) {
+                    throw new AppException(ErrorCode.VALIDATION_ERROR,
+                        "Chỉ ghi nhận tăng ca (OT) khi nhân viên làm đủ giờ chuẩn của ca");
+                }
                 BigDecimal units = (payType == EmployeePayType.HOURLY && hours.compareTo(shiftStandardHours) < 0)
                     ? shiftBaseUnits.multiply(hours).divide(shiftStandardHours, 2, RoundingMode.HALF_UP)
                     : shiftBaseUnits;
@@ -856,14 +864,17 @@ public class HrServiceImpl implements HrService {
     }
 
     private void validateShiftWindow(LocalTime start, LocalTime end, BigDecimal hours, BigDecimal units) {
-        if (start == null || end == null || start.equals(end)) {
+        if (start == null || end == null) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Giờ bắt đầu và kết thúc ca không hợp lệ");
+        }
+        int startMin = start.getHour() * 60 + start.getMinute();
+        int endMin = end.getHour() * 60 + end.getMinute();
+        if (startMin == endMin) {
             throw new AppException(ErrorCode.VALIDATION_ERROR, "Giờ bắt đầu và kết thúc ca không hợp lệ");
         }
         if (hours == null || hours.compareTo(BigDecimal.ZERO) <= 0 || hours.compareTo(MAX_STANDARD_HOURS) > 0) {
             throw new AppException(ErrorCode.VALIDATION_ERROR, "Số giờ chuẩn phải > 0 và <= 24");
         }
-        int startMin = start.getHour() * 60 + start.getMinute();
-        int endMin = end.getHour() * 60 + end.getMinute();
         int spanMin = endMin > startMin ? (endMin - startMin) : (24 * 60 - startMin + endMin);
         if (hours.multiply(BigDecimal.valueOf(60)).compareTo(BigDecimal.valueOf(spanMin)) > 0) {
             throw new AppException(ErrorCode.VALIDATION_ERROR, "Số giờ chuẩn không được vượt quá khung giờ của ca");

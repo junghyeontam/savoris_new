@@ -267,6 +267,7 @@ public class ReservationServiceImpl implements ReservationService {
             throw new AppException(ErrorCode.INVALID_STATE, "Reservation is already " + reservation.getStatus());
         }
         expireIfHoldElapsed(reservation);
+        lockActiveBranch(reservation.getBranchId());
         if (!reservation.getReservedAt().toLocalDate().equals(LocalDate.now())) {
             throw new AppException(ErrorCode.INVALID_STATE, "Chỉ check-in vào đúng ngày đặt bàn (" + reservation.getReservedAt().toLocalDate() + ")");
         }

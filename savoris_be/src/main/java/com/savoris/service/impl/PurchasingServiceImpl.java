@@ -48,6 +48,7 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -106,7 +107,10 @@ public class PurchasingServiceImpl implements PurchasingService {
     private SupplierResponse saveSupplier(SupplierEntity supplier, CreateSupplierRequest request) {
         supplier.setName(request.getName().trim());
         supplier.setPhone(PhoneNumbers.normalizeOptional(request.getPhone()));
-        supplier.setEmail(request.getEmail());
+        String email = request.getEmail() != null && !request.getEmail().isBlank()
+            ? request.getEmail().trim().toLowerCase(Locale.ROOT)
+            : null;
+        supplier.setEmail(email);
         supplier.setAddress(request.getAddress());
         supplier.setTaxCode(request.getTaxCode());
         return SupplierResponse.from(supplierRepository.save(supplier));
@@ -183,6 +187,9 @@ public class PurchasingServiceImpl implements PurchasingService {
         PurchaseOrderEntity saved = purchaseOrderRepository.save(order);
 
         saveOrderItems(saved.getId(), request.getItems(), false);
+        auditLogger.log(staffId, saved.getBranchId(), "PURCHASE_ORDER_CREATED", "PURCHASE_ORDER", saved.getId(), null,
+            auditLogger.json(Map.of("code", saved.getCode(), "supplierId", supplier.getId(),
+                "totalAmount", saved.getTotalAmount(), "status", saved.getStatus().name())));
         log.info("Drafted purchase order {} for branch {} from {}", saved.getCode(), saved.getBranchId(), supplier.getName());
         return toResponse(saved, supplier.getName());
     }
@@ -223,14 +230,15 @@ public class PurchasingServiceImpl implements PurchasingService {
         order.setTotalAmount(total);
         order.setReceivedAmount(total);
         order.setPaidAmount(BigDecimal.ZERO);
-        order.setPaymentStatus(PayableStatus.UNPAID);
+        order.setPaymentStatus(markPaid && total.signum() == 0 ? PayableStatus.PAID : PayableStatus.UNPAID);
         PurchaseOrderEntity saved = purchaseOrderRepository.save(order);
 
         saveOrderItems(saved.getId(), request.getItems(), true);
 
-        String movementNote = cleanNote != null
+        String rawMovementNote = cleanNote != null
             ? "Nhập hàng " + saved.getCode() + " · " + cleanNote
             : "Nhập hàng " + saved.getCode();
+        String movementNote = rawMovementNote.length() > 255 ? rawMovementNote.substring(0, 255) : rawMovementNote;
         for (CreatePurchaseOrderRequest.Item line : request.getItems()) {
             recordStockIn(saved, line.getIngredientId(), line.getQuantity(), line.getUnitPrice(),
                 saved.getCode() + "-" + line.getIngredientId(), null, movementNote, staffId, now);
@@ -296,6 +304,9 @@ public class PurchasingServiceImpl implements PurchasingService {
         order.setStatus(PurchaseOrderStatus.ORDERED);
         order.setOrderedAt(LocalDateTime.now());
         purchaseOrderRepository.save(order);
+        auditLogger.log(staffId, order.getBranchId(), "PURCHASE_ORDER_ORDERED", "PURCHASE_ORDER", order.getId(),
+            auditLogger.json(Map.of("status", PurchaseOrderStatus.DRAFT.name())),
+            auditLogger.json(Map.of("code", order.getCode(), "status", PurchaseOrderStatus.ORDERED.name())));
         return toResponse(order);
     }
 
@@ -313,10 +324,15 @@ public class PurchasingServiceImpl implements PurchasingService {
         List<PurchaseOrderItemEntity> items = purchaseOrderItemRepository.findByPurchaseOrderId(order.getId());
         boolean partial = request != null && Boolean.TRUE.equals(request.getPartial());
 
-        Map<Integer, ReceivePurchaseOrderRequest.Item> byItemId = request != null && request.getItems() != null
-            ? request.getItems().stream().collect(Collectors.toMap(ReceivePurchaseOrderRequest.Item::getItemId,
-                Function.identity(), (a, b) -> b))
-            : Map.of();
+        Map<Integer, ReceivePurchaseOrderRequest.Item> byItemId = new HashMap<>();
+        if (request != null && request.getItems() != null) {
+            for (ReceivePurchaseOrderRequest.Item reqItem : request.getItems()) {
+                if (byItemId.put(reqItem.getItemId(), reqItem) != null) {
+                    throw new AppException(ErrorCode.INVALID_REQUEST,
+                        "Trùng dòng nguyên liệu trong phiếu nhập: " + reqItem.getItemId());
+                }
+            }
+        }
 
         List<Integer> itemIds = items.stream().map(PurchaseOrderItemEntity::getId).toList();
         if (!itemIds.containsAll(byItemId.keySet())) {
@@ -339,14 +355,14 @@ public class PurchasingServiceImpl implements PurchasingService {
             BigDecimal delta;
             if (partial) {
                 delta = lineReq != null ? lineReq.getReceivedQuantity() : BigDecimal.ZERO;
-                if (already.add(delta).compareTo(item.getQuantity()) > 0) {
-                    throw new AppException(ErrorCode.INVALID_REQUEST,
-                        "Received quantity exceeds ordered quantity for item " + item.getId());
-                }
             } else {
                 // Default final receive: specified line quantity is what arrived in this final delivery;
                 // omitted items are assumed delivered in full for their remaining quantity.
                 delta = lineReq != null ? lineReq.getReceivedQuantity() : remaining;
+            }
+            if (already.add(delta).compareTo(item.getQuantity()) > 0) {
+                throw new AppException(ErrorCode.INVALID_REQUEST,
+                    "Received quantity exceeds ordered quantity for item " + item.getId());
             }
 
             BigDecimal newCumulative = already.add(delta);
@@ -367,6 +383,11 @@ public class PurchasingServiceImpl implements PurchasingService {
 
         if (partial && linesWithDelivery == 0) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Partial receive must deliver positive quantity on at least one item");
+        }
+        boolean anyCumulativeReceived = items.stream()
+            .anyMatch(i -> i.getReceivedQuantity() != null && i.getReceivedQuantity().signum() > 0);
+        if (!partial && !anyCumulativeReceived) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Phiếu nhập phải nhận ít nhất một nguyên liệu");
         }
 
         purchaseOrderItemRepository.saveAll(items);
@@ -405,8 +426,12 @@ public class PurchasingServiceImpl implements PurchasingService {
         if (order.getStatus() != PurchaseOrderStatus.DRAFT && order.getStatus() != PurchaseOrderStatus.ORDERED) {
             throw new AppException(ErrorCode.INVALID_STATE, "Purchase order " + order.getCode() + " is already " + order.getStatus());
         }
+        PurchaseOrderStatus beforeStatus = order.getStatus();
         order.setStatus(PurchaseOrderStatus.CANCELLED);
         purchaseOrderRepository.save(order);
+        auditLogger.log(staffId, order.getBranchId(), "PURCHASE_ORDER_CANCELLED", "PURCHASE_ORDER", order.getId(),
+            auditLogger.json(Map.of("status", beforeStatus.name())),
+            auditLogger.json(Map.of("code", order.getCode(), "status", PurchaseOrderStatus.CANCELLED.name())));
         return toResponse(order);
     }
 

@@ -12,7 +12,12 @@ vi.mock('../api/client', () => ({
 }))
 vi.mock('../components/Toast', () => ({ useToast: () => vi.fn() }))
 
-let mockAuthState = {
+let mockAuthState: {
+  session: { staff: { id: number; username: string; role: string; branchId?: number } }
+  can: (p: string) => boolean
+  chainWide: boolean
+  branches: { id: number; code: string; name: string }[]
+} = {
   session: { staff: { id: 1, username: 'admin', role: 'OWNER', branchId: undefined } },
   can: (_p: string) => true,
   chainWide: true,
@@ -157,5 +162,26 @@ describe('StaffPage account creation per role', () => {
     // Filtering to RESIGNED shows only the resigned account, which must not expose edit or password reset buttons
     expect(screen.queryAllByTitle('Chỉnh sửa thông tin')).toHaveLength(0)
     expect(screen.queryAllByTitle('Đổi mật khẩu')).toHaveLength(0)
+  })
+
+  it('BRANCH_MANAGER suggests branch-prefixed staff codes and hides OWNER in role filter', async () => {
+    mockAuthState = {
+      session: { staff: { id: 3, username: 'quanly2', role: 'BRANCH_MANAGER', branchId: 2 } },
+      can: (p: string) => ['STAFF_VIEW', 'STAFF_MANAGE'].includes(p),
+      chainWide: false,
+      branches: [{ id: 2, code: 'CN02', name: 'Chi nhánh 02' }],
+    }
+    vi.mocked(get).mockResolvedValue([
+      { id: 3, code: 'QL02', fullName: 'Quản lý CN02', username: 'quanly2', role: 'BRANCH_MANAGER', branchId: 2, status: 'ACTIVE' },
+    ] as never)
+
+    render(<StaffPage />)
+    await screen.findByText('Quản lý CN02')
+
+    const roleSelect = screen.getAllByRole('combobox')[0] as HTMLSelectElement
+    expect([...roleSelect.options].map((o) => o.value)).not.toContain('OWNER')
+
+    fireEvent.click(screen.getByRole('button', { name: /Thêm tài khoản/ }))
+    expect((screen.getByLabelText(/Mã tài khoản/) as HTMLInputElement).value).toBe('CN02-POS01')
   })
 })

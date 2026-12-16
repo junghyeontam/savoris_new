@@ -45,6 +45,8 @@ public interface ReservationRepository extends JpaRepository<ReservationEntity, 
     List<ReservationEntity> findByBranchIdAndReservedAtBetweenAndStatusNot(
             Integer branchId, LocalDateTime start, LocalDateTime end, ReservationStatus excludeStatus);
 
+    boolean existsByTableId(Integer tableId);
+
     boolean existsByTableIdAndStatusIn(Integer tableId, java.util.Collection<ReservationStatus> statuses);
 
     long countByBranchIdAndStatusIn(Integer branchId, java.util.Collection<ReservationStatus> statuses);

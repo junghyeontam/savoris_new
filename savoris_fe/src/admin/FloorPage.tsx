@@ -250,20 +250,20 @@ function BillMoves({ order, tables, orders, onMove }: { order: OrderResponse; ta
   // Dishes that can leave this bill for a new one (at least one must stay)
   const splittable = (order.items ?? []).filter((i) => i.status !== 'CANCELLED' && i.status !== 'VOID_REQUESTED')
   const free = tables.filter((t) => t.id !== order.tableId && (t.status === 'AVAILABLE' || t.status === 'CLEANING') && !t.activeSessionId && !t.reservedNow)
-  const others = orders.filter((o) => o.id !== order.id && o.tableId && o.status === 'OPEN')
+  const others = orders.filter((o) => o.id !== order.id && o.tableId && o.status === 'OPEN' && !o.paid)
   const tableName = (id?: number) => tables.find((t) => t.id === id)?.name ?? '?'
   return <div className="ad-moves">
     <label className="ad-field">Chuyển sang bàn
       <span><select value={target} onChange={(e) => setTarget(e.target.value)}><option value="">Chọn bàn trống</option>{free.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
         <button type="button" disabled={!target} onClick={() => { onMove('Đã chuyển bàn', () => put(`/orders/${order.id}/move-table`, { tableId: Number(target) })); setTarget('') }}>Chuyển</button></span>
     </label>
-    {splittable.length > 1 && <fieldset className="ad-field"><legend>Tách hóa đơn (khách trả riêng)</legend>
+    {!order.paid && splittable.length > 1 && <fieldset className="ad-field"><legend>Tách hóa đơn (khách trả riêng)</legend>
       {splittable.map((i) => <label key={i.id}><input type="checkbox" checked={splitting.includes(i.id!)}
         onChange={(e) => setSplitting((s) => e.target.checked ? [...s, i.id!] : s.filter((x) => x !== i.id))} /> {i.quantity} × {i.itemName}</label>)}
       <button type="button" disabled={splitting.length === 0 || splitting.length >= splittable.length}
         onClick={() => { onMove('Đã tách hóa đơn', () => post(`/orders/${order.id}/split`, { itemIds: splitting })); setSplitting([]) }}>Tách sang hóa đơn mới</button>
     </fieldset>}
-    {others.length > 0 && <label className="ad-field">Gộp vào hóa đơn bàn
+    {!order.paid && others.length > 0 && <label className="ad-field">Gộp vào hóa đơn bàn
       <span><select value={into} onChange={(e) => setInto(e.target.value)}><option value="">Chọn bàn</option>{others.map((o) => <option key={o.id} value={o.id}>Bàn {tableName(o.tableId)} · {o.code}</option>)}</select>
         <button type="button" disabled={!into} onClick={() => { onMove('Đã gộp bàn', () => put(`/orders/${order.id}/merge`, { targetOrderId: Number(into) })); setInto('') }}>Gộp</button></span>
     </label>}

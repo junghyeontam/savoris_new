@@ -17,8 +17,8 @@ public record OverviewResponse(
         BigDecimal revenueToday, long openOrders, long completedToday,
         int tablesInUse, int tablesTotal, long reservationsToday,
         int kitchenLoadPercent, String kitchenStatus,
-        // Today: dish voids asked and discounts above the threshold asked
-        long voidRequests, long discountRequests,
+        // Today: dish voids, discounts above threshold, and refund approvals waiting
+        long voidRequests, long discountRequests, long refundRequests,
         boolean takeawayEnabled, boolean acceptingTakeaway
     ) {
     }

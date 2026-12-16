@@ -405,8 +405,11 @@ function DailyAttendanceTab({ branchId, canManage }: { branchId?: number; canMan
     if (!activeShift || !editable) return
     const d = drafts[emp.id]
     if (!d) return
+    const existing = board?.records.find((r) => r.employeeId === emp.id && r.shiftId === activeShift.id)
+    const effectiveShiftHours = existing && !refreshRateSnapshot ? existing.shiftStandardHours : activeShift.standardHours
+    const effectivePayType = existing && !refreshRateSnapshot ? existing.payTypeSnapshot : emp.payType
     const lateMins = Number(d.lateMinutes) || 0
-    const shiftTotalMinutes = Math.round(activeShift.standardHours * 60)
+    const shiftTotalMinutes = Math.round(effectiveShiftHours * 60)
     const workedH = Number(d.workedHours) || 0
     const otH = Number(d.overtimeHours) || 0
     if (d.status === 'LATE' && (lateMins <= 0 || lateMins >= shiftTotalMinutes)) {
@@ -418,11 +421,11 @@ function DailyAttendanceTab({ branchId, canManage }: { branchId?: number; canMan
       )
       return
     }
-    if (d.status === 'HALF_DAY' && !(workedH > 0 && workedH < activeShift.standardHours)) {
-      toast(`Giờ làm nửa ca phải lớn hơn 0 và nhỏ hơn ${activeShift.standardHours} giờ chuẩn của ca`, true)
+    if (d.status === 'HALF_DAY' && !(workedH > 0 && workedH < effectiveShiftHours)) {
+      toast(`Giờ làm nửa ca phải lớn hơn 0 và nhỏ hơn ${effectiveShiftHours} giờ chuẩn của ca`, true)
       return
     }
-    if (d.status === 'PRESENT' && emp.payType === 'HOURLY' && otH > 0 && workedH < activeShift.standardHours) {
+    if ((d.status === 'PRESENT' || d.status === 'LATE') && effectivePayType === 'HOURLY' && otH > 0 && workedH < effectiveShiftHours) {
       toast('Chỉ ghi nhận tăng ca (OT) khi nhân viên làm đủ giờ chuẩn của ca', true)
       return
     }
@@ -498,7 +501,7 @@ function DailyAttendanceTab({ branchId, canManage }: { branchId?: number; canMan
         <div className="ad-row" style={{ flexWrap: 'wrap', gap: 10 }}>
           <label className="ap-filter-label">
             Ngày điểm danh
-            <input type="date" aria-label="Ngày điểm danh" value={date} max={todayIso()} onChange={(e) => setDate(e.target.value)} />
+            <input type="date" aria-label="Ngày điểm danh" value={date} max={todayIso()} onChange={(e) => { if (e.target.value) setDate(e.target.value) }} />
           </label>
           <div className="ad-seg" role="radiogroup" aria-label="Chọn ca làm">
             {(board?.shifts ?? []).map((s) => (
@@ -601,7 +604,9 @@ function DailyAttendanceTab({ branchId, canManage }: { branchId?: number; canMan
                 existing
                 && (existing.payTypeSnapshot !== emp.payType
                   || Math.round(existing.rateSnapshot) !== Math.round(emp.baseRate)
-                  || Math.round(existing.overtimeMultiplierSnapshot * 100) !== Math.round(emp.overtimeMultiplier * 100)),
+                  || Math.round(existing.overtimeMultiplierSnapshot * 100) !== Math.round(emp.overtimeMultiplier * 100)
+                  || (activeShift != null && Math.round(existing.shiftStandardHours * 100) !== Math.round(activeShift.standardHours * 100))
+                  || (activeShift != null && existing.shiftWorkUnits != null && Math.round(existing.shiftWorkUnits * 100) !== Math.round(activeShift.workUnits * 100))),
               )
               const preview = activeShift && d ? estimateShiftPay(emp, activeShift, d) : null
               return (
@@ -658,12 +663,12 @@ function DailyAttendanceTab({ branchId, canManage }: { branchId?: number; canMan
                         type="number"
                         step="0.5"
                         min={0}
-                        max={activeShift?.standardHours ?? 24}
+                        max={existing ? existing.shiftStandardHours : (activeShift?.standardHours ?? 24)}
                         style={{ width: 72 }}
                         aria-label={`Giờ làm ${emp.fullName}`}
                         disabled={!canEditWorkedHours}
                         value={d?.workedHours ?? ''}
-                        onChange={(e) => updateDraft(emp.id, { workedHours: readDecimalInput(e, { max: activeShift?.standardHours ?? 24 }) })}
+                        onChange={(e) => updateDraft(emp.id, { workedHours: readDecimalInput(e, { max: existing ? existing.shiftStandardHours : (activeShift?.standardHours ?? 24) }) })}
                       />
                     ) : (
                       existing ? `${num(existing.workedHours)}h` : '—'
@@ -923,7 +928,7 @@ function MonthlyTimesheetTab({
               aria-label="Tháng công"
               value={yearMonth}
               max={currentMonthIso()}
-              onChange={(e) => setYearMonth(e.target.value)}
+              onChange={(e) => { if (e.target.value) setYearMonth(e.target.value) }}
             />
           </label>
           <button type="button" className="ap-secondary" onClick={() => void load()}>
@@ -1203,6 +1208,7 @@ function DirectoryTab({
   const [showResetPw, setShowResetPw] = useState(false)
   const [pwPortalOn, setPwPortalOn] = useState(true)
   const [pwErr, setPwErr] = useState('')
+  const [savingPw, setSavingPw] = useState(false)
 
   // Shift modal
   const [shiftModalOpen, setShiftModalOpen] = useState(false)
@@ -1214,6 +1220,7 @@ function DirectoryTab({
   const [workUnits, setWorkUnits] = useState('1')
   const [shiftActive, setShiftActive] = useState(true)
   const [shiftErr, setShiftErr] = useState('')
+  const [savingShift, setSavingShift] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -1315,6 +1322,25 @@ function DirectoryTab({
       return
     }
     const cleanPhone = rawPhone ? normalizeVnPhone(rawPhone) : undefined
+    const rateNum = Number(baseRate)
+    if (baseRate.trim() === '' || !Number.isFinite(rateNum) || rateNum < 0) {
+      setEmpFormErr('Đơn giá công phải lớn hơn hoặc bằng 0.')
+      return
+    }
+    const otNum = otMult.trim() === '' ? 1.5 : Number(otMult)
+    if (!Number.isFinite(otNum) || otNum < 1 || otNum > 5) {
+      setEmpFormErr('Hệ số tăng ca (OT) phải từ 1.0 đến 5.0.')
+      return
+    }
+    if (!hireDate) {
+      setEmpFormErr('Vui lòng chọn ngày vào làm.')
+      return
+    }
+    const resolvedTerminated = empStatus === 'TERMINATED' ? (terminatedAt || todayIso()) : undefined
+    if (resolvedTerminated && resolvedTerminated < hireDate) {
+      setEmpFormErr('Ngày nghỉ việc không được trước ngày vào làm.')
+      return
+    }
     if (initialPassword.trim()) {
       const prob = passwordProblem(initialPassword, code.trim() || fullName.trim())
       if (prob) {
@@ -1336,10 +1362,10 @@ function DirectoryTab({
         phone: cleanPhone,
         position: resolvedPosition,
         payType,
-        baseRate: Number(baseRate) || 0,
-        overtimeMultiplier: Number(otMult) || 1.5,
+        baseRate: rateNum,
+        overtimeMultiplier: otNum,
         hireDate,
-        terminatedAt: empStatus === 'TERMINATED' ? (terminatedAt || todayIso()) : undefined,
+        terminatedAt: resolvedTerminated,
         status: empStatus,
         portalEnabled,
         initialPassword: initialPassword.trim() || undefined,
@@ -1363,12 +1389,14 @@ function DirectoryTab({
 
   async function submitResetPassword(ev: FormEvent) {
     ev.preventDefault()
-    if (!pwTarget) return
+    if (!pwTarget || savingPw) return
     const prob = passwordProblem(newPortalPw, pwTarget.code)
     if (prob) {
       setPwErr(prob)
       return
     }
+    setSavingPw(true)
+    setPwErr('')
     try {
       await put(`/hr/employees/${pwTarget.id}/portal-password`, {
         newPassword: newPortalPw,
@@ -1379,6 +1407,8 @@ function DirectoryTab({
       await load()
     } catch (e) {
       setPwErr(e instanceof ApiError ? e.message : 'Không đặt lại được mật khẩu')
+    } finally {
+      setSavingPw(false)
     }
   }
 
@@ -1408,6 +1438,8 @@ function DirectoryTab({
 
   async function saveShift(ev: FormEvent) {
     ev.preventDefault()
+    if (savingShift) return
+    setSavingShift(true)
     setShiftErr('')
     try {
       const payload = {
@@ -1430,6 +1462,8 @@ function DirectoryTab({
       await load()
     } catch (e) {
       setShiftErr(e instanceof ApiError ? e.message : 'Không lưu được ca làm')
+    } finally {
+      setSavingShift(false)
     }
   }
 
@@ -2027,8 +2061,8 @@ function DirectoryTab({
               Bật quyền đăng nhập /nhan-vien
             </label>
             <div className="account-modal-footer">
-              <button type="button" className="account-btn-cancel" onClick={() => setPwTarget(null)}>Hủy</button>
-              <button type="submit" className="account-btn-submit">Xác nhận đặt lại</button>
+              <button type="button" className="account-btn-cancel" disabled={savingPw} onClick={() => setPwTarget(null)}>Hủy</button>
+              <button type="submit" className="account-btn-submit" disabled={savingPw}>{savingPw ? 'Đang lưu…' : 'Xác nhận đặt lại'}</button>
             </div>
           </form>
         </div>
@@ -2130,8 +2164,8 @@ function DirectoryTab({
               </label>
             )}
             <div className="account-modal-footer">
-              <button type="button" className="account-btn-cancel" onClick={() => setShiftModalOpen(false)}>Hủy</button>
-              <button type="submit" className="account-btn-submit">Lưu ca làm</button>
+              <button type="button" className="account-btn-cancel" disabled={savingShift} onClick={() => setShiftModalOpen(false)}>Hủy</button>
+              <button type="submit" className="account-btn-submit" disabled={savingShift}>{savingShift ? 'Đang lưu…' : 'Lưu ca làm'}</button>
             </div>
           </form>
         </div>

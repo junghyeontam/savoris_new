@@ -156,7 +156,10 @@ export function Stock() {
     const raw = (countDrafts[key] ?? '').trim()
     if (!raw) return
     const value = Number(raw)
-    if (!Number.isFinite(value) || value < 0) return
+    if (!Number.isFinite(value) || value < 0) {
+      toast('Số lượng kiểm kho phải lớn hơn hoặc bằng 0', true)
+      return
+    }
     const ok = await run(
       () => put(`/inventory/branch/${targetBranchId}/ingredient/${ingredientId}`, { quantity: value, notes: 'Kiểm kho' }),
       `Đã cập nhật ${name}`,
@@ -194,15 +197,22 @@ export function Stock() {
       return
     }
     const target = wasteTarget
-    const ok = await run(
-      () => post(`/inventory/branch/${target.branchId}/waste`, {
+    setBusy(true)
+    setWasteError(null)
+    try {
+      await post(`/inventory/branch/${target.branchId}/waste`, {
         ingredientId: target.ingredientId,
         quantity: qty,
         reason: wasteReason.trim(),
-      }),
-      `Đã ghi nhận hủy ${target.name}`,
-    )
-    if (ok) setWasteTarget(null)
+      })
+      toast(`Đã ghi nhận hủy ${target.name}`)
+      setWasteTarget(null)
+      await reloadAll()
+    } catch (err) {
+      setWasteError(err instanceof ApiError ? (err.message || 'Không ghi nhận được hao hụt') : 'Không ghi nhận được hao hụt')
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function settleSupplier(o: POView) {
@@ -357,20 +367,20 @@ export function Stock() {
               : 'Quản lý tồn kho, nhập hàng 1 bước tính giá vốn bình quân, báo hủy và lịch sử xuất/nhập.'}
           </p>
         </div>
-        {(canExport || (canManage && branches.length > 0)) && (
+        {(canExport || (canManage && (branchId != null || branches.length > 0))) && (
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
             {canExport && (
               <button type="button" className="btn" onClick={handleExportExcel}>
                 <Icon icon={FileSpreadsheet} /> Xuất Excel
               </button>
             )}
-            {canManage && branches.length > 0 && (
+            {canManage && (branchId != null || branches.length > 0) && (
               <button
                 type="button"
                 className="btn btn-primary"
                 onClick={() => {
-                  if (!importTargetBranchId && branches[0]?.id != null) {
-                    setImportTargetBranchId(String(branches[0].id))
+                  if (!importTargetBranchId && (branchId ?? branches[0]?.id) != null) {
+                    setImportTargetBranchId(String(branchId ?? branches[0]?.id))
                   }
                   setImportModalOpen(true)
                 }}
@@ -441,7 +451,7 @@ export function Stock() {
             {stock.loading ? <Loading /> : (stock.data?.length ?? 0) === 0 ? (
               <Empty
                 title={isChainView ? 'Chưa có tồn kho ở cửa hàng nào' : 'Chi nhánh chưa có tồn kho'}
-                action={canManage && branches.length > 0 ? (
+                action={canManage && (branchId != null || branches.length > 0) ? (
                   <button type="button" className="btn btn-primary" onClick={() => setImportModalOpen(true)}>
                     Khai báo nguyên liệu ngay
                   </button>
@@ -540,7 +550,7 @@ export function Stock() {
             <div className="panel panel-pad">
               <Empty
                 title="Chưa có nguyên liệu nào để lập phiếu nhập"
-                action={branches.length > 0 ? (
+                action={(branchId != null || branches.length > 0) ? (
                   <button type="button" className="btn btn-primary" onClick={() => setImportModalOpen(true)}>
                     Khai báo nguyên liệu ngay
                   </button>
@@ -549,7 +559,7 @@ export function Stock() {
                 Khai báo nguyên liệu hoặc nhập file Excel trước khi nhập hàng có giá vốn.
               </Empty>
             </div>
-          ) : canManage && branches.length > 0 && (
+          ) : canManage && (branchId != null || branches.length > 0) && (
             <DirectReceiveForm
               branchId={branchId}
               branches={branches}
@@ -632,7 +642,7 @@ export function Stock() {
                             {isDone && (
                               <small className="cell-muted">
                                 {o.paymentStatus === 'PAID'
-                                  ? 'Đã thanh toán'
+                                  ? ((o.receivedAmount ?? o.totalAmount ?? 0) <= 0 ? 'Không phát sinh công nợ' : 'Đã thanh toán')
                                   : `Còn nợ ${money(payable)}`}
                               </small>
                             )}

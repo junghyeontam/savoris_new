@@ -58,7 +58,7 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
         get<BranchLoadResponse>(`/kitchen/branches/${branchId}/load`),
       ])
       const ids = new Set(queue.map((t) => t.itemId!))
-      if (known.current && queue.some((t) => !known.current!.has(t.itemId!) && t.status === 'PENDING') && soundRef.current) ring()
+      if (known.current && queue.some((t) => !known.current!.has(t.itemId!) && t.status === 'PENDING') && works && soundRef.current) ring()
       known.current = ids
       setTickets(queue); setLoad(l)
     } catch (e) { toast(e instanceof ApiError ? e.message : 'Không tải được hàng đợi bếp', true) }
@@ -170,7 +170,7 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
   return <div className="ad-kds">
     <header className="ad-kds-head">
       <div>
-        <h1>{station === 'BAR' ? <><Martini size={22} /> Bar</> : station === 'KITCHEN' ? <><UtensilsCrossed size={22} /> Bếp</> : <><UtensilsCrossed size={22} /> Bếp &amp; Bar</>} <span>{branchName}</span>{!works && <ViewOnlyBadge />}</h1>
+        <h1>{station === 'BAR' ? <><Martini size={22} /> Bar</> : station === 'KITCHEN' ? <><UtensilsCrossed size={22} /> Bếp</> : <><UtensilsCrossed size={22} /> Bếp &amp; Bar</>} <span>{branchName}</span>{!works && !soldOut && <ViewOnlyBadge />}</h1>
         <p>{connected ? 'Đang đồng bộ trực tiếp' : 'Đang kết nối lại · tự làm mới'} · tải bếp {load?.loadPercent ?? 0}% · chờ nhận {pendingCount} · đang làm {cookingCount} · chờ mang {ready.length}</p>
       </div>
       <div className="ad-kds-tools">

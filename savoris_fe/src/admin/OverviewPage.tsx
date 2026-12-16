@@ -165,9 +165,17 @@ export function OverviewPage() {
                   <i><b style={{ width: `${Math.min(100, Math.max(0, b.kitchenLoadPercent))}%` }} /></i>
                   <span>{b.kitchenLoadPercent}% · {KITCHEN_LABEL[b.kitchenStatus]}</span>
                 </div></td>
-                <td>{b.voidRequests + b.discountRequests > 0
-                  ? <span className="ap-status pending">{b.voidRequests ? `${b.voidRequests} hủy món` : ''}{b.voidRequests && b.discountRequests ? ' · ' : ''}{b.discountRequests ? `${b.discountRequests} giảm giá` : ''}</span>
-                  : <span className="ad-muted">—</span>}</td>
+                <td>{(() => {
+                  const refunds = b.refundRequests ?? 0
+                  const parts = [
+                    b.voidRequests ? `${b.voidRequests} hủy món` : '',
+                    b.discountRequests ? `${b.discountRequests} giảm giá` : '',
+                    refunds ? `${refunds} hoàn tiền` : '',
+                  ].filter(Boolean)
+                  return parts.length > 0
+                    ? <span className="ap-status pending">{parts.join(' · ')}</span>
+                    : <span className="ad-muted">—</span>
+                })()}</td>
                 <td className="ad-row-go"><ChevronRight size={16} aria-hidden="true" /></td>
               </tr>)}
               {data.branches.length === 0 && <tr><td colSpan={9} className="ap-branch-empty">Chưa có chi nhánh trong phạm vi đang chọn.</td></tr>}

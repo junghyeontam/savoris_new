@@ -55,6 +55,7 @@ public class StaffServiceImpl implements StaffService {
     @Override
     @Transactional
     public StaffDetailResponse createStaff(Integer actorId, CreateStaffRequest request) {
+        authorizeRequestedScope(actorId, request.getRole(), request.getBranchId());
         Integer branchId = branchFor(request.getRole(), request.getBranchId());
         checkCanManage(actorId, branchId, request.getRole());
         String code = request.getCode().trim().toUpperCase(java.util.Locale.ROOT);
@@ -112,10 +113,11 @@ public class StaffServiceImpl implements StaffService {
     @Transactional
     public StaffDetailResponse updateStaff(Integer actorId, Integer staffId, UpdateStaffRequest request) {
         StaffEntity staff = findStaff(staffId);
+        checkCanManage(actorId, staff.getBranchId(), staff.getRole());
+        authorizeRequestedScope(actorId, request.getRole(), request.getBranchId());
         requireNotResigned(staff);
         Integer branchId = branchFor(request.getRole(), request.getBranchId());
         // Both the current and the new role/branch must be within what the actor may manage (no self-promotion)
-        checkCanManage(actorId, staff.getBranchId(), staff.getRole());
         checkCanManage(actorId, branchId, request.getRole());
         if (Objects.equals(actorId, staffId) && staff.getRole() != request.getRole()) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Không thể tự thay đổi vai trò của chính tài khoản đang đăng nhập");
@@ -170,8 +172,8 @@ public class StaffServiceImpl implements StaffService {
     @Transactional
     public StaffDetailResponse lock(Integer actorId, Integer staffId) {
         StaffEntity staff = findStaff(staffId);
-        requireNotResigned(staff);
         checkCanManage(actorId, staff.getBranchId(), staff.getRole());
+        requireNotResigned(staff);
         notSelf(actorId, staffId);
         assertNotLastActiveOwner(staff);
         StaffEntity saved = setStatus(actorId, staff, StaffStatus.LOCKED, "STAFF_LOCKED");
@@ -183,8 +185,8 @@ public class StaffServiceImpl implements StaffService {
     @Transactional
     public StaffDetailResponse unlock(Integer actorId, Integer staffId) {
         StaffEntity staff = findStaff(staffId);
-        requireNotResigned(staff);
         checkCanManage(actorId, staff.getBranchId(), staff.getRole());
+        requireNotResigned(staff);
         return StaffDetailResponse.from(setStatus(actorId, staff, StaffStatus.ACTIVE, "STAFF_UNLOCKED"));
     }
 
@@ -208,8 +210,8 @@ public class StaffServiceImpl implements StaffService {
     @Transactional
     public void resetPassword(Integer actorId, Integer staffId, String newPassword) {
         StaffEntity staff = findStaff(staffId);
-        requireNotResigned(staff);
         checkCanManage(actorId, staff.getBranchId(), staff.getRole());
+        requireNotResigned(staff);
         notSelf(actorId, staffId);
         passwordPolicy.check(newPassword, staff.getUsername());
         staff.setPasswordHash(passwordEncoder.encode(newPassword));
@@ -305,6 +307,18 @@ public class StaffServiceImpl implements StaffService {
             throw new AppException(ErrorCode.INVALID_STATE, "Không thể gán nhân viên vào chi nhánh đã lưu trữ");
         }
         return requested;
+    }
+
+    private void authorizeRequestedScope(Integer actorId, StaffRole role, Integer requestedBranchId) {
+        if (branchAccessGuard.hasGlobal(actorId, Permission.STAFF_MANAGE)) {
+            return;
+        }
+        if (!RolePermissions.BRANCH_TEAM.contains(role)) {
+            throw new AppException(ErrorCode.FORBIDDEN, "A branch manager cannot manage " + role + " accounts");
+        }
+        if (requestedBranchId != null) {
+            branchAccessGuard.check(actorId, requestedBranchId, Permission.STAFF_MANAGE);
+        }
     }
 
     private void checkCanManage(Integer actorId, Integer branchId, StaffRole role) {

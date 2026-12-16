@@ -41,6 +41,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -80,18 +81,22 @@ public class InventoryServiceImpl implements InventoryService {
 
         // Stock count correction: keep the difference in the stock history
         BigDecimal before = inventory.getQuantity();
-        BigDecimal newQuantity = BigDecimal.valueOf(request.getQuantity());
+        BigDecimal newQuantity = request.getQuantity();
         if (newQuantity.compareTo(before) == 0) {
             return InventoryResponse.from(inventory);
+        }
+        BigDecimal difference = newQuantity.subtract(before);
+        if (difference.signum() < 0) {
+            consumeFefo(branchId, ingredientId, difference.negate());
         }
 
         StockMovementEntity movement = new StockMovementEntity();
         movement.setBranchId(branchId);
         movement.setIngredientId(ingredientId);
         movement.setType(StockMovementType.ADJUSTMENT);
-        movement.setQuantity(newQuantity.subtract(before));
+        movement.setQuantity(difference);
         movement.setUnitCost(scaleZero(inventory.getAvgUnitCost()));
-        movement.setNote(request.getNotes());
+        movement.setNote(request.getNotes() != null ? request.getNotes().trim() : null);
         movement.setCreatedBy(staffId);
         stockMovementRepository.save(movement);
 
@@ -430,17 +435,24 @@ public class InventoryServiceImpl implements InventoryService {
     @Transactional
     public StockImportResponse importStock(Integer staffId, Integer branchId, List<StockImportRequest.Row> rows) {
         branchAccessGuard.check(staffId, branchId, Permission.STOCK_MANAGE);
+        boolean canEditSharedCatalog = branchAccessGuard.hasGlobal(staffId, Permission.MENU_MANAGE);
         // Ingredients are matched by name, ignoring case and spacing, so a re-import updates instead of duplicating
         Map<String, IngredientEntity> byName = new HashMap<>();
         for (IngredientEntity i : ingredientRepository.findAll()) {
             byName.put(key(i.getName()), i);
         }
+        Set<String> seenKeys = new HashSet<>();
         int created = 0;
         int updated = 0;
         int changed = 0;
         LocalDateTime now = LocalDateTime.now();
         for (StockImportRequest.Row row : rows) {
-            IngredientEntity ingredient = byName.get(key(row.name()));
+            String rowKey = key(row.name());
+            if (!seenKeys.add(rowKey)) {
+                throw new AppException(ErrorCode.INVALID_REQUEST,
+                    "Trùng tên nguyên liệu trong danh sách nhập: " + row.name().trim());
+            }
+            IngredientEntity ingredient = byName.get(rowKey);
             if (ingredient == null) {
                 if (row.unit() == null || row.unit().isBlank()) {
                     throw new AppException(ErrorCode.INVALID_REQUEST, "Unit is required for the new ingredient " + row.name().trim());
@@ -453,20 +465,25 @@ public class InventoryServiceImpl implements InventoryService {
                 ingredient = ingredientRepository.save(ingredient);
                 byName.put(key(ingredient.getName()), ingredient);
                 created++;
-            } else if (row.minStock() != null) {
+            } else if (row.minStock() != null && canEditSharedCatalog) {
                 ingredient.setMinStock(row.minStock());
                 ingredientRepository.save(ingredient);
             }
 
             inventoryRepository.createIfAbsent(branchId, ingredient.getId(), now);
-            BranchInventoryEntity inventory = findInventory(branchId, ingredient.getId());
+            BranchInventoryEntity inventory = inventoryRepository.findByBranchIdAndIngredientIdForUpdate(branchId, ingredient.getId())
+                .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Inventory not found after createIfAbsent"));
             BigDecimal difference = row.quantity().subtract(inventory.getQuantity());
+            if (difference.signum() < 0) {
+                consumeFefo(branchId, ingredient.getId(), difference.negate());
+            }
             if (difference.signum() != 0) {
                 StockMovementEntity movement = new StockMovementEntity();
                 movement.setBranchId(branchId);
                 movement.setIngredientId(ingredient.getId());
                 movement.setType(StockMovementType.ADJUSTMENT);
                 movement.setQuantity(difference);
+                movement.setUnitCost(scaleZero(inventory.getAvgUnitCost()));
                 movement.setNote("Kiểm kho / nhập từ file");
                 movement.setCreatedBy(staffId);
                 stockMovementRepository.save(movement);

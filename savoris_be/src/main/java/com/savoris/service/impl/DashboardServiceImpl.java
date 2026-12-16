@@ -29,6 +29,7 @@ import com.savoris.repository.ReservationRepository;
 import com.savoris.repository.StaffRepository;
 import com.savoris.security.BranchAccessGuard;
 import com.savoris.security.Permission;
+import com.savoris.service.BranchScheduleService;
 import com.savoris.service.DashboardService;
 import com.savoris.service.KitchenService;
 import lombok.RequiredArgsConstructor;
@@ -65,6 +66,7 @@ public class DashboardServiceImpl implements DashboardService {
     private final CashSessionRepository cashSessionRepository;
     private final StaffRepository staffRepository;
     private final BranchAccessGuard branchAccessGuard;
+    private final BranchScheduleService branchScheduleService;
     private final Revenue revenue;
 
     @Value("${savoris.alerts.window-days:7}") private int windowDays;
@@ -171,13 +173,15 @@ public class DashboardServiceImpl implements DashboardService {
             BranchLoadResponse load = loads.get(b.getId());
             long voids = pendingApprovals.stream().filter(a -> a.getBranchId().equals(b.getId()) && a.getType() == ApprovalType.VOID_ITEM).count();
             long discounts = pendingApprovals.stream().filter(a -> a.getBranchId().equals(b.getId())
-                && (a.getType() == ApprovalType.DISCOUNT || a.getType() == ApprovalType.REFUND)).count();
+                && a.getType() == ApprovalType.DISCOUNT).count();
+            long refundReqs = pendingApprovals.stream().filter(a -> a.getBranchId().equals(b.getId())
+                && a.getType() == ApprovalType.REFUND).count();
             rows.add(new OverviewResponse.BranchRow(b.getId(), b.getCode(), b.getName(), b.getStatus().name(),
                 todayByBranch.getOrDefault(b.getId(), BigDecimal.ZERO),
                 openOrders.getOrDefault(b.getId(), 0L), completed.getOrDefault(b.getId(), 0L),
                 inUse, tables.size(), reservations.getOrDefault(b.getId(), 0L),
                 load != null ? load.getLoadPercent() : 0, load != null ? load.getStatus().name() : KitchenLoadStatus.NORMAL.name(),
-                voids, discounts,
+                voids, discounts, refundReqs,
                 Boolean.TRUE.equals(b.getTakeawayEnabled()), load != null && load.isAcceptingTakeaway()));
         }
 
@@ -217,12 +221,15 @@ public class DashboardServiceImpl implements DashboardService {
         LocalDate today = LocalDate.now();
         Map<Integer, Long> ordersToday = countsByBranch(orderItemRepository.countOrdersSinceGroupByBranch(today.atStartOfDay()));
         for (BranchEntity b : branches) {
-            if (b.getOpenTime() == null) {
+            List<BranchScheduleService.Window> windows = branchScheduleService.windowsOn(b.getId(), today);
+            if (windows.isEmpty()) {
                 continue;
             }
-            LocalTime opens = b.getOpenTime().toLocalTime();
+            BranchScheduleService.Window first = windows.get(0);
+            LocalTime opens = first.open();
+            LocalTime closes = windows.stream().map(BranchScheduleService.Window::close)
+                .max(LocalTime::compareTo).orElse(LocalTime.MAX);
             LocalDateTime due = today.atTime(opens).plusMinutes(notOpenedGraceMinutes);
-            LocalTime closes = b.getCloseTime() != null ? b.getCloseTime().toLocalTime() : LocalTime.MAX;
             boolean withinHours = now.isAfter(due) && (closes.isAfter(opens) ? now.toLocalTime().isBefore(closes) : true);
             if (withinHours && ordersToday.getOrDefault(b.getId(), 0L) == 0
                 && !cashSessionRepository.existsByBranchIdAndOpenedAtAfter(b.getId(), today.atStartOfDay())) {

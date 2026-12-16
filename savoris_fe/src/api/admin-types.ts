@@ -167,6 +167,7 @@ export interface OverviewBranchRow {
   kitchenStatus: 'NORMAL' | 'BUSY' | 'OVERLOADED'
   voidRequests: number
   discountRequests: number
+  refundRequests?: number
   takeawayEnabled: boolean
   acceptingTakeaway: boolean
 }
