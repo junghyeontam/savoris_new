@@ -103,6 +103,13 @@ public class SettingServiceImpl implements SettingService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public String getTransferQrUrlForStaff(Integer staffId, Integer branchId) {
+        branchAccessGuard.check(staffId, branchId, Permission.PAYMENT_SETTINGS);
+        return getTransferQrUrl(branchId);
+    }
+
+    @Override
     @Transactional
     public String updateTransferQrUrl(Integer staffId, Integer branchId, String url) {
         branchAccessGuard.check(staffId, branchId, Permission.PAYMENT_SETTINGS);
@@ -160,15 +167,25 @@ public class SettingServiceImpl implements SettingService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public BankAccount getBankAccountForStaff(Integer staffId, Integer branchId) {
+        branchAccessGuard.check(staffId, branchId, Permission.PAYMENT_SETTINGS);
+        return getBankAccount(branchId);
+    }
+
+    @Override
     @Transactional
     public BankAccount updateBankAccount(Integer staffId, Integer branchId, BankAccount account) {
         branchAccessGuard.check(staffId, branchId, Permission.PAYMENT_SETTINGS);
-        checkBranch(branchId);
+        checkEditableBranch(branchId);
         String bank = account == null || account.bank() == null ? "" : account.bank().trim();
         String number = account == null || account.accountNumber() == null ? "" : account.accountNumber().trim();
         String name = account == null || account.accountName() == null ? "" : account.accountName().trim();
         if (bank.isEmpty() != number.isEmpty()) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Enter both the bank and the account number, or clear both");
+        }
+        if (bank.isEmpty()) {
+            name = "";
         }
         save(staffId, branchId, BANK_CODE, "Bank of the account web takeaway guests transfer to", bank);
         save(staffId, branchId, BANK_ACCOUNT, "Account number web takeaway guests transfer to", number);
@@ -235,6 +252,16 @@ public class SettingServiceImpl implements SettingService {
     private void checkBranch(Integer branchId) {
         if (branchId == null || !branchRepository.existsById(branchId)) {
             throw new AppException(ErrorCode.BRANCH_NOT_FOUND);
+        }
+    }
+
+    private void checkEditableBranch(Integer branchId) {
+        com.savoris.entity.BranchEntity branch = branchId == null ? null : branchRepository.findById(branchId).orElse(null);
+        if (branch == null) {
+            throw new AppException(ErrorCode.BRANCH_NOT_FOUND);
+        }
+        if (branch.getStatus() == com.savoris.constant.BranchStatus.CLOSED) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Chi nhánh đã lưu trữ, không thể cập nhật cài đặt thanh toán");
         }
     }
 

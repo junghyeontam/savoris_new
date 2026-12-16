@@ -112,12 +112,16 @@ public class StaffServiceImpl implements StaffService {
     @Transactional
     public StaffDetailResponse updateStaff(Integer actorId, Integer staffId, UpdateStaffRequest request) {
         StaffEntity staff = findStaff(staffId);
+        requireNotResigned(staff);
         Integer branchId = branchFor(request.getRole(), request.getBranchId());
         // Both the current and the new role/branch must be within what the actor may manage (no self-promotion)
         checkCanManage(actorId, staff.getBranchId(), staff.getRole());
         checkCanManage(actorId, branchId, request.getRole());
         if (Objects.equals(actorId, staffId) && staff.getRole() != request.getRole()) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Không thể tự thay đổi vai trò của chính tài khoản đang đăng nhập");
+        }
+        if (staff.getRole() == StaffRole.OWNER && request.getRole() != StaffRole.OWNER) {
+            assertNotLastActiveOwner(staff);
         }
         String cleanEmail = normalizeOptionalEmail(request.getEmail());
         if (cleanEmail != null) {
@@ -141,6 +145,7 @@ public class StaffServiceImpl implements StaffService {
             || !Objects.equals(before.get("branchId"), updated.getBranchId());
         if (roleChanged) {
             primaryAssignmentSynchronizer.sync(updated, actorId);
+            refreshTokenRepository.revokeAllTokensByStaffId(staffId, LocalDateTime.now());
         }
         syncBranchManagerLink(updated);
         auditLogger.log(actorId, updated.getBranchId(), roleChanged ? "STAFF_ROLE_CHANGED" : "STAFF_UPDATED", "STAFF",
@@ -155,6 +160,7 @@ public class StaffServiceImpl implements StaffService {
         StaffEntity staff = findStaff(staffId);
         checkCanManage(actorId, staff.getBranchId(), staff.getRole());
         notSelf(actorId, staffId);
+        assertNotLastActiveOwner(staff);
         staff.setDeletedAt(LocalDateTime.now());
         StaffEntity saved = setStatus(actorId, staff, StaffStatus.RESIGNED, "STAFF_RESIGNED");
         syncBranchManagerLink(saved);
@@ -164,15 +170,20 @@ public class StaffServiceImpl implements StaffService {
     @Transactional
     public StaffDetailResponse lock(Integer actorId, Integer staffId) {
         StaffEntity staff = findStaff(staffId);
+        requireNotResigned(staff);
         checkCanManage(actorId, staff.getBranchId(), staff.getRole());
         notSelf(actorId, staffId);
-        return StaffDetailResponse.from(setStatus(actorId, staff, StaffStatus.LOCKED, "STAFF_LOCKED"));
+        assertNotLastActiveOwner(staff);
+        StaffEntity saved = setStatus(actorId, staff, StaffStatus.LOCKED, "STAFF_LOCKED");
+        syncBranchManagerLink(saved);
+        return StaffDetailResponse.from(saved);
     }
 
     @Override
     @Transactional
     public StaffDetailResponse unlock(Integer actorId, Integer staffId) {
         StaffEntity staff = findStaff(staffId);
+        requireNotResigned(staff);
         checkCanManage(actorId, staff.getBranchId(), staff.getRole());
         return StaffDetailResponse.from(setStatus(actorId, staff, StaffStatus.ACTIVE, "STAFF_UNLOCKED"));
     }
@@ -197,7 +208,9 @@ public class StaffServiceImpl implements StaffService {
     @Transactional
     public void resetPassword(Integer actorId, Integer staffId, String newPassword) {
         StaffEntity staff = findStaff(staffId);
+        requireNotResigned(staff);
         checkCanManage(actorId, staff.getBranchId(), staff.getRole());
+        notSelf(actorId, staffId);
         passwordPolicy.check(newPassword, staff.getUsername());
         staff.setPasswordHash(passwordEncoder.encode(newPassword));
         // Whoever reset it knows it: the employee replaces it at the next sign-in
@@ -258,6 +271,26 @@ public class StaffServiceImpl implements StaffService {
         return raw.trim().toLowerCase(java.util.Locale.ROOT);
     }
 
+    private static void requireNotResigned(StaffEntity staff) {
+        if (staff.getStatus() == StaffStatus.RESIGNED || staff.getDeletedAt() != null) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Tài khoản đã ngưng sử dụng, không thể thao tác");
+        }
+    }
+
+    private void assertNotLastActiveOwner(StaffEntity staff) {
+        if (staff.getRole() == StaffRole.OWNER && staff.getStatus() == StaffStatus.ACTIVE && staff.getDeletedAt() == null) {
+            long activeOwners = staffRepository.findAll().stream()
+                .filter(s -> s.getRole() == StaffRole.OWNER
+                    && s.getStatus() == StaffStatus.ACTIVE
+                    && s.getDeletedAt() == null)
+                .count();
+            if (activeOwners <= 1) {
+                throw new AppException(ErrorCode.INVALID_STATE,
+                    "Không thể khóa, ngưng sử dụng hoặc hạ quyền Quản trị chuỗi hoạt động cuối cùng");
+            }
+        }
+    }
+
     // Owner is not tied to a branch; every other role is
     private Integer branchFor(StaffRole role, Integer requested) {
         if (RolePermissions.CHAIN_ROLES.contains(role)) {
@@ -266,8 +299,10 @@ public class StaffServiceImpl implements StaffService {
         if (requested == null) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "A branch is required for role " + role);
         }
-        if (!branchRepository.existsById(requested)) {
-            throw new AppException(ErrorCode.BRANCH_NOT_FOUND);
+        BranchEntity branch = branchRepository.findById(requested)
+            .orElseThrow(() -> new AppException(ErrorCode.BRANCH_NOT_FOUND));
+        if (branch.getStatus() == BranchStatus.CLOSED) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Không thể gán nhân viên vào chi nhánh đã lưu trữ");
         }
         return requested;
     }
@@ -285,7 +320,7 @@ public class StaffServiceImpl implements StaffService {
     private void syncBranchManagerLink(StaffEntity staff) {
         for (BranchEntity linked : branchRepository.findByManagerId(staff.getId())) {
             boolean keep = staff.getRole() == StaffRole.BRANCH_MANAGER
-                && staff.getStatus() != StaffStatus.RESIGNED
+                && staff.getStatus() == StaffStatus.ACTIVE
                 && Objects.equals(linked.getId(), staff.getBranchId());
             if (!keep) {
                 linked.setManagerId(null);
@@ -294,7 +329,7 @@ public class StaffServiceImpl implements StaffService {
             }
         }
         if (staff.getRole() == StaffRole.BRANCH_MANAGER
-            && staff.getStatus() != StaffStatus.RESIGNED
+            && staff.getStatus() == StaffStatus.ACTIVE
             && staff.getBranchId() != null) {
             branchRepository.findById(staff.getBranchId()).ifPresent(target -> {
                 if (target.getStatus() != BranchStatus.CLOSED && target.getManagerId() == null) {

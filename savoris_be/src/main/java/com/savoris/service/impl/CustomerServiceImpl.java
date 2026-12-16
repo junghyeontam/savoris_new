@@ -9,6 +9,7 @@ import com.savoris.exception.AppException;
 import com.savoris.exception.ErrorCode;
 import com.savoris.repository.BranchRepository;
 import com.savoris.repository.CustomerRepository;
+import com.savoris.repository.DishReviewRepository;
 import com.savoris.repository.OrderRepository;
 import com.savoris.repository.PointTransactionRepository;
 import com.savoris.repository.ReservationRepository;
@@ -42,6 +43,7 @@ public class CustomerServiceImpl implements CustomerService {
     private final ReservationRepository reservationRepository;
     private final PointTransactionRepository pointTransactionRepository;
     private final SupportTicketRepository supportTicketRepository;
+    private final DishReviewRepository dishReviewRepository;
     private final PasswordEncoder passwordEncoder;
     private final PasswordPolicy passwordPolicy;
     private final BranchAccessGuard branchAccessGuard;
@@ -86,9 +88,10 @@ public class CustomerServiceImpl implements CustomerService {
 
     @Override
     @Transactional(readOnly = true)
-    public CustomerResponse getCustomer(Integer customerId) {
+    public CustomerResponse getCustomer(Integer actorId, Integer customerId) {
         CustomerEntity customer = customerRepository.findById(customerId)
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Không tìm thấy khách hàng"));
+        ensureActorCanManageCustomer(actorId, customer);
         return toResponse(customer);
     }
 
@@ -170,9 +173,10 @@ public class CustomerServiceImpl implements CustomerService {
         if (orderRepository.existsByCustomerId(customerId)
             || reservationRepository.existsByCustomerId(customerId)
             || pointTransactionRepository.existsByCustomerId(customerId)
-            || supportTicketRepository.existsByCustomerId(customerId)) {
+            || supportTicketRepository.existsByCustomerId(customerId)
+            || dishReviewRepository.existsByCustomerId(customerId)) {
             throw new AppException(ErrorCode.INVALID_STATE,
-                "Không thể xóa khách hàng đã phát sinh đơn hàng, đặt bàn, lịch sử điểm hoặc phiếu hỗ trợ.");
+                "Không thể xóa khách hàng đã phát sinh đơn hàng, đặt bàn, lịch sử điểm, phiếu hỗ trợ hoặc đánh giá món ăn.");
         }
 
         Map<String, Object> before = personal(customer);
@@ -192,7 +196,9 @@ public class CustomerServiceImpl implements CustomerService {
     public List<CustomerResponse> searchCustomers(Integer actorId, String q, Integer branchId) {
         Integer scopedBranchId = branchAccessGuard.scopeAny(actorId, branchId, Permission.CUSTOMER_MANAGE);
         String trimmed = q == null ? "" : q.trim().toLowerCase();
-        String pattern = trimmed.isEmpty() ? "%" : "%" + trimmed + "%";
+        String phoneQuery = trimmed.matches("^[+0-9][\\d\\s\\-.()]*$") ? PhoneNumbers.normalize(trimmed) : null;
+        String effective = phoneQuery != null ? phoneQuery.toLowerCase() : trimmed;
+        String pattern = effective.isEmpty() ? "%" : "%" + effective + "%";
         List<CustomerEntity> results = scopedBranchId == null
             ? customerRepository.searchAllCustomers(pattern)
             : customerRepository.searchBranchCustomers(pattern, scopedBranchId);
@@ -201,11 +207,11 @@ public class CustomerServiceImpl implements CustomerService {
 
     @Override
     @Transactional(readOnly = true)
-    public CustomerResponse findByPhone(String phone) {
+    public CustomerResponse findByPhone(Integer actorId, String phone) {
         String normalized = PhoneNumbers.normalizeRequired(phone);
-        return customerRepository.findByPhone(normalized)
-            .map(this::toResponse)
+        CustomerEntity customer = customerRepository.findByPhone(normalized)
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "No customer with phone " + normalized));
+        return toResponse(customer);
     }
 
     private Integer resolveCreateBranchId(Integer actorId, Integer requestedBranchId) {

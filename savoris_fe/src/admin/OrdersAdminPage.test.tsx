@@ -205,4 +205,58 @@ describe('OrdersAdminPage compact master-detail and filters', () => {
     expect(vi.mocked(get)).toHaveBeenCalledTimes(1)
     expect(String(vi.mocked(get).mock.calls[0]?.[0] ?? '')).toContain('branchId=2')
   })
+
+  it('supports REFUNDED payment filter and displays refundedAmount in detail footer', async () => {
+    vi.mocked(get).mockResolvedValue({
+      summary: {
+        totalOrders: 1,
+        takeawayTotal: 1,
+        takeawayPending: 0,
+        takeawayInProgress: 0,
+        takeawayReady: 0,
+        takeawayCompleted: 0,
+        takeawayCancelled: 1,
+        takeawayRevenue: 0,
+      },
+      orders: [
+        {
+          id: 201,
+          code: 'B1-261215-0009',
+          branchId: 1,
+          branchCode: 'CN01',
+          branchName: 'Hoàn Kiếm',
+          orderType: 'TAKEAWAY',
+          status: 'CANCELLED',
+          guestName: 'Trần An',
+          guestPhone: '0911223344',
+          paid: false,
+          paymentStatus: 'REFUNDED',
+          subtotal: 100000,
+          vatAmount: 8000,
+          totalAmount: 108000,
+          paidAmount: 108000,
+          refundedAmount: 108000,
+          remainingAmount: 0,
+          createdAt: '2026-12-15T10:00:00',
+          items: [{ id: 11, itemName: 'Bún đậu', quantity: 1, amount: 100000, status: 'SERVED' }],
+        },
+      ],
+    } as never)
+
+    render(
+      <MemoryRouter>
+        <OrdersAdminPage />
+      </MemoryRouter>,
+    )
+
+    await screen.findByText('B1-261215-0009')
+    const detail = screen.getByRole('region', { name: 'Chi tiết đơn B1-261215-0009' })
+    expect(within(detail).getAllByText('Đã hoàn tiền').length).toBeGreaterThanOrEqual(2)
+
+    fireEvent.change(screen.getByLabelText('Lọc thanh toán'), { target: { value: 'REFUNDED' } })
+    await waitFor(() => {
+      const lastUrl = String(vi.mocked(get).mock.calls.at(-1)?.[0] ?? '')
+      expect(lastUrl).toContain('paymentStatus=REFUNDED')
+    })
+  })
 })

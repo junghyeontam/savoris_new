@@ -20,6 +20,8 @@ public interface DishReviewRepository extends JpaRepository<DishReviewEntity, In
 
     List<DishReviewEntity> findByCustomerIdOrderByUpdatedAtDesc(Integer customerId);
 
+    boolean existsByCustomerId(Integer customerId);
+
     /** Rows of [menuItemId, reviewCount, averageRating] across all visible reviews */
     @Query("select r.menuItemId, count(r), avg(r.rating) from DishReviewEntity r where r.hidden = false group by r.menuItemId")
     List<Object[]> summarizeVisibleByDish();

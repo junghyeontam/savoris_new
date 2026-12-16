@@ -1,9 +1,11 @@
 package com.savoris.service.impl;
 
+import com.savoris.constant.BranchStatus;
 import com.savoris.constant.DiscountType;
 import com.savoris.dto.request.CreatePromotionRequest;
 import com.savoris.dto.response.PromotionCheckResponse;
 import com.savoris.dto.response.PromotionResponse;
+import com.savoris.entity.BranchEntity;
 import com.savoris.entity.PromotionBranchEntity;
 import com.savoris.entity.PromotionEntity;
 import com.savoris.exception.AppException;
@@ -79,9 +81,15 @@ public class PromotionServiceImpl implements PromotionService {
             throw new AppException(ErrorCode.INVALID_REQUEST,
                 "Giới hạn lượt dùng (" + request.getUsageLimit() + ") không được nhỏ hơn số lượt đã sử dụng (" + used + ")");
         }
-        List<Integer> branchIds = request.getBranchIds() != null ? request.getBranchIds().stream().distinct().toList() : List.of();
-        if (branchRepository.findAllById(branchIds).size() != branchIds.size()) {
+        List<Integer> branchIds = request.getBranchIds() != null
+            ? request.getBranchIds().stream().filter(java.util.Objects::nonNull).distinct().toList()
+            : List.of();
+        List<BranchEntity> branches = branchRepository.findAllById(branchIds);
+        if (branches.size() != branchIds.size()) {
             throw new AppException(ErrorCode.BRANCH_NOT_FOUND, "Không tìm thấy chi nhánh hợp lệ trong " + branchIds);
+        }
+        if (branches.stream().anyMatch(b -> b.getStatus() == BranchStatus.CLOSED)) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Không thể áp dụng khuyến mãi cho chi nhánh đã đóng vĩnh viễn");
         }
 
         promotion.setName(request.getName().trim());
@@ -132,7 +140,7 @@ public class PromotionServiceImpl implements PromotionService {
     @Override
     @Transactional(readOnly = true)
     public PromotionCheckResponse check(Integer staffId, String code, Integer branchId, BigDecimal orderAmount) {
-        branchAccessGuard.check(staffId, branchId, Permission.DISCOUNT_APPLY);
+        branchAccessGuard.checkAny(staffId, branchId, Permission.DISCOUNT_APPLY, Permission.MENU_MANAGE);
         PromotionEntity promotion = validate(code, branchId, orderAmount);
         return new PromotionCheckResponse(promotion.getCode(), promotion.getName(), orderAmount, discountFor(promotion, orderAmount));
     }

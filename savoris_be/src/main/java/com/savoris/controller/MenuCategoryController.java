@@ -38,6 +38,7 @@ public class MenuCategoryController {
     }
 
     @GetMapping("/{categoryId}")
+    @PreAuthorize(Can.MENU_VIEW)
     @Operation(summary = "Lấy danh mục menu")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<MenuCategoryResponse> get(@PathVariable Integer categoryId) {
@@ -68,6 +69,7 @@ public class MenuCategoryController {
     }
 
     @GetMapping("/search")
+    @PreAuthorize(Can.MENU_VIEW)
     @Operation(summary = "Tìm kiếm danh mục")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<List<MenuCategoryResponse>> search(@RequestParam String q) {

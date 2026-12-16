@@ -113,15 +113,17 @@ public class Revenue {
         return branchRepository.findAll().stream().collect(Collectors.toMap(BranchEntity::getId, Function.identity()));
     }
 
-    // Dishes + VAT at the rate the bill was charged, before promotion, points and manual discount
+    // Dishes + service charge + VAT at the rates the bill was charged, before promotion, points and manual discount
     private static BigDecimal grossOf(OrderEntity o, BigDecimal defaultVat) {
         BigDecimal subtotal = nz(o.getSubtotal());
+        BigDecimal scRate = nz(o.getServiceChargePercent()).divide(HUNDRED, 6, RoundingMode.HALF_UP);
+        BigDecimal baseWithSc = subtotal.multiply(BigDecimal.ONE.add(scRate));
         BigDecimal vat = nz(o.getVatAmount());
         BigDecimal taxedBase = nz(o.getTotalAmount()).subtract(vat);
         BigDecimal rate = taxedBase.signum() > 0
             ? vat.divide(taxedBase, 6, RoundingMode.HALF_UP)
             : defaultVat.divide(HUNDRED, 6, RoundingMode.HALF_UP);
-        return subtotal.add(subtotal.multiply(rate)).setScale(0, RoundingMode.HALF_UP);
+        return baseWithSc.multiply(BigDecimal.ONE.add(rate)).setScale(0, RoundingMode.HALF_UP);
     }
 
     private static BigDecimal nz(BigDecimal v) {

@@ -56,6 +56,7 @@ public class OrderResponse {
     private String paymentStatus;
     private BigDecimal paidAmount;
     private BigDecimal remainingAmount;
+    private BigDecimal refundedAmount;
     private LocalDateTime pickupAt;
     private TakeawayStage takeawayStage;
     private String orderSource;

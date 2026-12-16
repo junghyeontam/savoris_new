@@ -105,6 +105,7 @@ public class OrderServiceImpl implements OrderService {
     private final com.savoris.service.BranchScheduleService branchScheduleService;
     private final com.savoris.notification.TakeawayNotifier takeawayNotifier;
     private final com.savoris.repository.StaffRepository staffRepository;
+    private final com.savoris.repository.RefundRepository refundRepository;
 
     @Override
     @Transactional
@@ -643,7 +644,8 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional(readOnly = true)
     public OrderManagementResponse getManagedOrders(Integer staffId, Integer branchId, OrderType orderType, OrderStatus status,
-                                                    TakeawayStage takeawayStage, Boolean paid, String search, LocalDate from, LocalDate to) {
+                                                    TakeawayStage takeawayStage, Boolean paid, String paymentStatus,
+                                                    String search, LocalDate from, LocalDate to) {
         Integer scope = branchAccessGuard.scopeAny(staffId, branchId,
             Permission.ORDER_VIEW, Permission.TAKEAWAY_VIEW);
         boolean canSeeAllOrders = scope != null
@@ -683,16 +685,29 @@ public class OrderServiceImpl implements OrderService {
         long twCompleted = takeawayPool.stream().filter(o -> o.getStatus() == OrderStatus.COMPLETED).count();
         long twCancelled = takeawayPool.stream().filter(o -> o.getStatus() == OrderStatus.CANCELLED).count();
         BigDecimal twRevenue = canSeePrice
-            ? takeawayPool.stream().filter(OrderResponse::isPaid).map(o -> o.getTotalAmount() != null ? o.getTotalAmount() : BigDecimal.ZERO)
+            ? takeawayPool.stream()
+                .filter(o -> o.isPaid() || "REFUNDED".equals(o.getPaymentStatus()))
+                .map(o -> {
+                    BigDecimal paidAmt = o.getPaidAmount() != null ? o.getPaidAmount() : BigDecimal.ZERO;
+                    BigDecimal refAmt = o.getRefundedAmount() != null ? o.getRefundedAmount() : BigDecimal.ZERO;
+                    return paidAmt.subtract(refAmt).max(BigDecimal.ZERO);
+                })
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
             : null;
 
         String q = search != null && !search.isBlank() ? search.trim().toLowerCase() : null;
+        String payFilter = paymentStatus != null && !paymentStatus.isBlank() ? paymentStatus.trim().toUpperCase() : null;
         List<OrderResponse> filtered = enriched.stream()
             .filter(o -> effectiveType == null || o.getOrderType() == effectiveType)
             .filter(o -> status == null || o.getStatus() == status)
             .filter(o -> takeawayStage == null || o.getTakeawayStage() == takeawayStage)
             .filter(o -> paid == null || (Boolean.TRUE.equals(paid) ? o.isPaid() : "UNPAID".equals(o.getPaymentStatus())))
+            .filter(o -> payFilter == null || switch (payFilter) {
+                case "PAID" -> o.isPaid();
+                case "REFUNDED" -> "REFUNDED".equals(o.getPaymentStatus())
+                    || (o.getRefundedAmount() != null && o.getRefundedAmount().signum() > 0);
+                default -> payFilter.equals(o.getPaymentStatus());
+            })
             .filter(o -> q == null
                 || (o.getCode() != null && o.getCode().toLowerCase().contains(q))
                 || (o.getGuestName() != null && o.getGuestName().toLowerCase().contains(q))
@@ -1443,7 +1458,12 @@ public class OrderServiceImpl implements OrderService {
         Map<Integer, PaymentStatus> paymentStatusByOrder = ids.isEmpty() ? Map.of()
             : paymentRepository.findByOrderIdIn(ids).stream()
                 .collect(Collectors.toMap(com.savoris.entity.PaymentEntity::getOrderId,
-                    com.savoris.entity.PaymentEntity::getStatus, (a, b) -> b));
+                    com.savoris.entity.PaymentEntity::getStatus,
+                    (a, b) -> paymentPriority(a) >= paymentPriority(b) ? a : b));
+        Map<Integer, BigDecimal> refundedByOrder = ids.isEmpty() ? Map.of()
+            : refundRepository.findByOrderIdInAndStatus(ids, com.savoris.constant.RefundStatus.REFUNDED).stream()
+                .collect(Collectors.groupingBy(com.savoris.entity.RefundEntity::getOrderId,
+                    Collectors.reducing(BigDecimal.ZERO, com.savoris.entity.RefundEntity::getAmount, BigDecimal::add)));
         Map<Integer, BranchEntity> branchesById = orders.isEmpty() ? Map.of()
             : branchRepository.findAllById(orders.stream().map(OrderEntity::getBranchId).distinct().toList()).stream()
                 .collect(Collectors.toMap(BranchEntity::getId, Function.identity()));
@@ -1461,6 +1481,7 @@ public class OrderServiceImpl implements OrderService {
             .map(order -> withMeta(OrderResponse.from(order,
                 itemsByOrder.getOrDefault(order.getId(), List.of()).stream().map(OrderItemResponse::from).toList(),
                 loyaltyService.pointValue()), pending.get(order.getId()), paymentStatusByOrder.get(order.getId()),
+                refundedByOrder.getOrDefault(order.getId(), BigDecimal.ZERO),
                 branchesById.get(order.getBranchId()),
                 order.getCustomerId() != null ? customersById.get(order.getCustomerId()) : null,
                 staffNames, order))
@@ -1476,6 +1497,11 @@ public class OrderServiceImpl implements OrderService {
             .stream().map(a -> a.getType().name()).toList();
         PaymentStatus payStatus = paymentRepository.findByOrderId(order.getId())
             .map(com.savoris.entity.PaymentEntity::getStatus).orElse(null);
+        BigDecimal refundedAmount = refundRepository
+            .findByOrderIdAndStatus(order.getId(), com.savoris.constant.RefundStatus.REFUNDED).stream()
+            .map(com.savoris.entity.RefundEntity::getAmount)
+            .filter(Objects::nonNull)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
         BranchEntity branch = branchRepository.findById(order.getBranchId()).orElse(null);
         CustomerEntity customer = order.getCustomerId() != null
             ? customerRepository.findById(order.getCustomerId()).orElse(null) : null;
@@ -1486,10 +1512,18 @@ public class OrderServiceImpl implements OrderService {
                 .collect(Collectors.toMap(StaffEntity::getId, StaffEntity::getFullName, (a, b) -> a));
         return withMeta(OrderResponse.from(order,
             items.stream().map(OrderItemResponse::from).toList(),
-            loyaltyService.pointValue()), pending, payStatus, branch, customer, staffNames, order);
+            loyaltyService.pointValue()), pending, payStatus, refundedAmount, branch, customer, staffNames, order);
+    }
+
+    private static int paymentPriority(PaymentStatus s) {
+        if (s == PaymentStatus.PAID) return 4;
+        if (s == PaymentStatus.REFUNDED) return 3;
+        if (s == PaymentStatus.PENDING) return 2;
+        return s != null ? 1 : 0;
     }
 
     private static OrderResponse withMeta(OrderResponse response, List<String> pending, PaymentStatus payStatus,
+                                          BigDecimal refundedAmount,
                                           BranchEntity branch, CustomerEntity customer,
                                           Map<Integer, String> staffNames, OrderEntity order) {
         response.setPendingApprovals(pending != null ? pending : List.of());
@@ -1505,11 +1539,16 @@ public class OrderServiceImpl implements OrderService {
         boolean refunded = payStatus == PaymentStatus.REFUNDED;
         response.setPaid(paid);
         BigDecimal total = response.getTotalAmount() != null ? response.getTotalAmount() : BigDecimal.ZERO;
+        BigDecimal effectiveRefund = refundedAmount != null ? refundedAmount : BigDecimal.ZERO;
+        if (refunded && effectiveRefund.signum() == 0) {
+            effectiveRefund = total;
+        }
+        response.setRefundedAmount(effectiveRefund);
         response.setPaymentStatus(
             paid ? "PAID"
                 : refunded ? "REFUNDED"
                 : response.getStatus() == OrderStatus.CANCELLED ? "CANCELLED" : "UNPAID");
-        response.setPaidAmount(paid ? total : BigDecimal.ZERO);
+        response.setPaidAmount(paid || refunded ? total : BigDecimal.ZERO);
         response.setRemainingAmount(paid || refunded || response.getStatus() == OrderStatus.CANCELLED ? BigDecimal.ZERO : total);
         if (branch != null) {
             response.setBranchCode(branch.getCode());

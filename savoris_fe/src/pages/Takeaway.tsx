@@ -1,19 +1,13 @@
 import {
   AlertCircle,
   ArrowLeft,
-  Award,
   CheckCircle2,
-  Clock,
-  Landmark,
   MapPin,
   Minus,
   Plus,
   Search,
-  Send,
   ShoppingBag,
-  Tag,
   Trash2,
-  User,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -671,18 +665,18 @@ function TakeawayWorkspace({
               {totals.hasUnavailable && (
                 <button
                   type="button"
-                  className="svt-cart-chip"
+                  className="svt-text-action svt-text-action--danger"
                   onClick={() => {
                     cart.items.filter((i) => !i.available).forEach((i) => removeCartItem(i.menuItemId))
                   }}
                 >
-                  <Trash2 size={12} /> Xóa món tạm hết
+                  Xóa món tạm hết
                 </button>
               )}
               {cart.items.length > 0 && (
                 <button
                   type="button"
-                  className="svt-cart-chip"
+                  className="svt-text-action"
                   onClick={() => {
                     clearTakeawayCart(true)
                     setPromoResult(null)
@@ -692,7 +686,7 @@ function TakeawayWorkspace({
                     setSubmitError('')
                   }}
                 >
-                  <Trash2 size={12} /> Xóa giỏ
+                  Xóa giỏ
                 </button>
               )}
             </div>
@@ -700,23 +694,32 @@ function TakeawayWorkspace({
 
           {cart.items.length === 0 ? (
             <div className="svt-cart-empty">
-              <ShoppingBag size={22} style={{ opacity: 0.45 }} />
-              <p style={{ margin: 0 }}>Giỏ hàng đang trống. Chọn món bên trái để bắt đầu đặt mang về.</p>
+              <ShoppingBag size={20} strokeWidth={1.5} style={{ opacity: 0.45 }} />
+              <p>Giỏ hàng đang trống. Chọn món bên trái để bắt đầu đặt mang về.</p>
             </div>
           ) : (
             <form onSubmit={submitOrder} className="svt-cart-form">
-              <div className="svt-cart-scroll">
+              <div className="svt-cart-body">
+                {/* 1. Selected dishes */}
                 <div className="svt-cart-list">
                   {cart.items.map((item) => (
                     <div key={item.menuItemId} className={`svt-cart-item${item.available ? '' : ' is-invalid'}`}>
-                      <div className="svt-cart-top">
-                        <div>
-                          <strong className="svt-cart-item-title">{item.name}</strong>
-                          <div className="svt-cart-item-price">{money(item.price)} {item.unit ? `/ ${item.unit}` : ''}</div>
+                      <div className="svt-cart-row-head">
+                        <strong className="svt-cart-item-title">{item.name}</strong>
+                        <span className="svt-cart-line-total">{money(item.price * item.quantity)}</span>
+                      </div>
+
+                      <div className="svt-cart-row-meta">
+                        <div className="svt-cart-unit-meta">
+                          <span className="svt-cart-item-price">
+                            {money(item.price)}
+                            {item.unit ? ` / ${item.unit}` : ''}
+                          </span>
                           {!item.available && (
                             <small className="svt-cart-item-err">{item.unavailableReason ?? 'Tạm hết món'}</small>
                           )}
                         </div>
+
                         <div className="svt-cart-item-controls">
                           <button type="button" className="svt-qty-btn" aria-label={`Giảm ${item.name}`} onClick={() => updateCartItemQty(item.menuItemId, -1)}>
                             <Minus size={11} />
@@ -725,11 +728,12 @@ function TakeawayWorkspace({
                           <button type="button" className="svt-qty-btn" aria-label={`Tăng ${item.name}`} disabled={!item.available} onClick={() => updateCartItemQty(item.menuItemId, 1)}>
                             <Plus size={11} />
                           </button>
-                          <button type="button" className="svt-qty-btn" aria-label={`Xóa ${item.name}`} onClick={() => removeCartItem(item.menuItemId)}>
+                          <button type="button" className="svt-qty-btn svt-qty-btn--remove" aria-label={`Xóa ${item.name}`} onClick={() => removeCartItem(item.menuItemId)}>
                             <Trash2 size={11} />
                           </button>
                         </div>
                       </div>
+
                       <input
                         className="svt-cart-note-input"
                         maxLength={255}
@@ -742,208 +746,232 @@ function TakeawayWorkspace({
                   ))}
                 </div>
 
-                {/* Member status / points */}
-                <div className="svt-member-box">
-                  {customerSession ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                        <span className="svt-member-inline" style={{ color: '#e4dfd5' }}>
-                          <Award size={13} style={{ color: '#c1a16d' }} />
-                          <span>Hội viên <strong>{customerSession.customer.fullName}</strong></span>
-                        </span>
-                        <strong className="svt-member-points">{customerPoints.toLocaleString('vi-VN')} điểm</strong>
+                {/* 2. Member & Voucher */}
+                <div className="svt-section">
+                  <div className="svt-member-strip">
+                    {customerSession ? (
+                      <>
+                        <div className="svt-member-head">
+                          <span className="svt-member-name">
+                            Hội viên <strong>{customerSession.customer.fullName}</strong>
+                          </span>
+                          <span className="svt-member-points">{customerPoints.toLocaleString('vi-VN')} điểm</span>
+                        </div>
+                        {maxUsablePoints > 0 && (
+                          <label className="svt-points-row">
+                            <span>Đổi điểm (tối đa {maxUsablePoints} = {money(maxUsablePoints * POINT_VALUE)})</span>
+                            <input
+                              type="number"
+                              className="svt-input svt-points-input"
+                              min={0}
+                              max={maxUsablePoints}
+                              placeholder="0"
+                              value={pointsInput}
+                              onChange={(e) => setPointsInput(readIntInput(e, { max: maxUsablePoints }))}
+                            />
+                          </label>
+                        )}
+                      </>
+                    ) : (
+                      <div className="svt-member-head">
+                        <span className="svt-member-guest">Đăng nhập để tích &amp; đổi điểm thưởng.</span>
+                        <Link
+                          className="svt-text-action svt-text-action--gold"
+                          to={`/tai-khoan?next=${encodeURIComponent(`/mang-ve/${branchSlugOf(branch)}`)}`}
+                        >
+                          Đăng nhập
+                        </Link>
                       </div>
-                      {maxUsablePoints > 0 && (
-                        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: 12, color: '#cfc9be' }}>
-                          <span>Đổi điểm (tối đa {maxUsablePoints} = {money(maxUsablePoints * POINT_VALUE)})</span>
-                          <input
-                            type="number"
-                            className="svt-input"
-                            style={{ width: 84, padding: '4px 8px', textAlign: 'right' }}
-                            min={0}
-                            max={maxUsablePoints}
-                            placeholder="0"
-                            value={pointsInput}
-                            onChange={(e) => setPointsInput(readIntInput(e, { max: maxUsablePoints }))}
-                          />
-                        </label>
-                      )}
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                      <span className="svt-member-inline">
-                        <User size={12} />
-                        <span>Đăng nhập để tích &amp; đổi điểm thưởng.</span>
-                      </span>
-                      <Link
-                        className="svt-cart-chip"
-                        style={{ flex: 'none', padding: '4px 10px', fontSize: 11.5 }}
-                        to={`/tai-khoan?next=${encodeURIComponent(`/mang-ve/${branchSlugOf(branch)}`)}`}
-                      >
-                        Đăng nhập
-                      </Link>
-                    </div>
-                  )}
-                </div>
-
-                {/* Voucher */}
-                <div className="svt-field">
-                  <span><Tag size={12} /> Mã giảm giá (Voucher)</span>
-                  <div className="svt-promo-row">
-                    <input
-                      className="svt-input"
-                      placeholder="Nhập mã khuyến mãi"
-                      value={promoInput}
-                      onChange={(e) => {
-                        const next = e.target.value.toUpperCase()
-                        setPromoInput(next)
-                        setPromoError('')
-                        if (promoResult && next.trim() !== promoResult.code) {
-                          setPromoResult(null)
-                          setCartMeta({ promotionCode: '' })
-                        }
-                      }}
-                    />
-                    <button type="button" className="svt-btn svt-btn--outline" style={{ padding: '0 12px', fontSize: 12, letterSpacing: '0.04em' }} disabled={promoChecking || !promoInput.trim()} onClick={() => void applyPromo()}>
-                      {promoChecking ? '…' : 'Áp dụng'}
-                    </button>
+                    )}
                   </div>
-                  {promoResult && (
-                    <div className="svt-status-pill svt-status-pill--ok" style={{ justifyContent: 'space-between', width: '100%' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                        <CheckCircle2 size={14} /> Đã áp mã <strong>{promoResult.code}</strong>: giảm {money(promoResult.discount)}
-                      </span>
+
+                  <div className="svt-field">
+                    <label htmlFor="svt-promo-code">Mã giảm giá (Voucher)</label>
+                    <div className="svt-promo-row">
+                      <input
+                        id="svt-promo-code"
+                        className="svt-input"
+                        placeholder="Nhập mã khuyến mãi"
+                        value={promoInput}
+                        onChange={(e) => {
+                          const next = e.target.value.toUpperCase()
+                          setPromoInput(next)
+                          setPromoError('')
+                          if (promoResult && next.trim() !== promoResult.code) {
+                            setPromoResult(null)
+                            setCartMeta({ promotionCode: '' })
+                          }
+                        }}
+                      />
                       <button
                         type="button"
-                        onClick={clearPromo}
-                        style={{ background: 'none', border: 0, color: '#e9d2a6', fontSize: 11.5, textDecoration: 'underline', padding: 0, cursor: 'pointer' }}
+                        className="svt-btn svt-btn--outline svt-promo-btn"
+                        disabled={promoChecking || !promoInput.trim()}
+                        onClick={() => void applyPromo()}
                       >
-                        Bỏ mã
+                        {promoChecking ? '…' : 'Áp dụng'}
                       </button>
                     </div>
-                  )}
-                  {promoError && <div className="svt-status-pill svt-status-pill--bad"><AlertCircle size={14} /> {promoError}</div>}
+                    {promoResult && (
+                      <div className="svt-inline-note svt-inline-note--ok">
+                        <span className="svt-inline-note-text">
+                          <CheckCircle2 size={13} /> Đã áp mã <strong>{promoResult.code}</strong>: giảm {money(promoResult.discount)}
+                        </span>
+                        <button type="button" onClick={clearPromo} className="svt-text-action svt-text-action--gold">
+                          Bỏ mã
+                        </button>
+                      </div>
+                    )}
+                    {promoError && (
+                      <div className="svt-inline-note svt-inline-note--bad">
+                        <AlertCircle size={13} /> <span>{promoError}</span>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
-                {/* Recipient info */}
-                <div className="svt-field-grid">
-                  <div className="svt-field">
-                    <label htmlFor="svt-guest-name">Họ và tên người nhận</label>
-                    <input id="svt-guest-name" className="svt-input" required maxLength={100} autoComplete="name" placeholder="Nguyễn Văn A" value={guestName} onChange={(e) => setGuestName(e.target.value)} />
+                {/* 3. Recipient, Pickup & Order Note */}
+                <div className="svt-section">
+                  <span className="svt-section-kicker">Thông tin nhận món</span>
+
+                  <div className="svt-field-grid">
+                    <div className="svt-field">
+                      <label htmlFor="svt-guest-name">Họ và tên người nhận</label>
+                      <input id="svt-guest-name" className="svt-input" required maxLength={100} autoComplete="name" placeholder="Nguyễn Văn A" value={guestName} onChange={(e) => setGuestName(e.target.value)} />
+                    </div>
+
+                    <div className="svt-field">
+                      <label htmlFor="svt-guest-phone">Số điện thoại liên hệ</label>
+                      <input id="svt-guest-phone" className="svt-input" type="tel" required maxLength={15} inputMode="tel" autoComplete="tel" placeholder="0912345678" value={guestPhone} onChange={(e) => setGuestPhone(e.target.value)} />
+                    </div>
                   </div>
 
                   <div className="svt-field">
-                    <label htmlFor="svt-guest-phone">Số điện thoại liên hệ</label>
-                    <input id="svt-guest-phone" className="svt-input" type="tel" required maxLength={15} inputMode="tel" autoComplete="tel" placeholder="0912345678" value={guestPhone} onChange={(e) => setGuestPhone(e.target.value)} />
-                  </div>
-                </div>
-
-                {/* Pickup time */}
-                <div className="svt-field">
-                  <span><Clock size={12} /> Thời gian nhận món tại chi nhánh</span>
-                  <div className="svt-pickup-grid">
-                    <label className={`svt-pay-option${cart.pickupMode === 'ASAP' ? ' is-on' : ''}`}>
-                      <input type="radio" name="pickupMode" checked={cart.pickupMode === 'ASAP'} onChange={() => setCartMeta({ pickupMode: 'ASAP' })} />
-                      <span>
+                    <span className="svt-field-label">Thời gian nhận món tại chi nhánh</span>
+                    <div className="svt-segment-grid">
+                      <label className={`svt-segment-option${cart.pickupMode === 'ASAP' ? ' is-on' : ''}`}>
+                        <input
+                          type="radio"
+                          className="svt-sr-radio"
+                          name="pickupMode"
+                          checked={cart.pickupMode === 'ASAP'}
+                          onChange={() => setCartMeta({ pickupMode: 'ASAP' })}
+                        />
                         <strong>Sớm nhất có thể</strong>
                         <span>{pickupEstimate?.estimatedMinutes ? `~${pickupEstimate.estimatedMinutes} phút` : 'Theo tải bếp'}</span>
-                      </span>
-                    </label>
-                    <label className={`svt-pay-option${cart.pickupMode === 'SCHEDULED' ? ' is-on' : ''}`}>
-                      <input type="radio" name="pickupMode" checked={cart.pickupMode === 'SCHEDULED'} onChange={() => setCartMeta({ pickupMode: 'SCHEDULED' })} />
-                      <span>
+                      </label>
+                      <label className={`svt-segment-option${cart.pickupMode === 'SCHEDULED' ? ' is-on' : ''}`}>
+                        <input
+                          type="radio"
+                          className="svt-sr-radio"
+                          name="pickupMode"
+                          checked={cart.pickupMode === 'SCHEDULED'}
+                          onChange={() => setCartMeta({ pickupMode: 'SCHEDULED' })}
+                        />
                         <strong>Chọn giờ nhận</strong>
                         <span>Trong giờ mở cửa</span>
+                      </label>
+                    </div>
+                    {cart.pickupMode === 'SCHEDULED' && (
+                      <input
+                        type="datetime-local"
+                        className="svt-input"
+                        aria-label="Giờ nhận món cụ thể"
+                        min={toLocalDateTimeInput(new Date(Date.now() + 5 * 60_000).toISOString())}
+                        max={toLocalDateTimeInput(new Date(Date.now() + 7 * 24 * 60 * 60_000).toISOString())}
+                        value={cart.pickupTime}
+                        onChange={(e) => setCartMeta({ pickupTime: e.target.value })}
+                        required
+                      />
+                    )}
+                    {estimateLoading && <small className="svt-estimate-note">Đang kiểm tra tải bếp và khung giờ mở cửa…</small>}
+                    {pickupEstimate && (
+                      <small className={`svt-estimate-note${pickupEstimate.canAccept ? ' is-ok' : ' is-bad'}`}>
+                        <i className="svt-estimate-dot" aria-hidden="true" />
+                        <span>
+                          {pickupEstimate.pickupAt
+                            ? `Dự kiến sớm nhất: ${new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(pickupEstimate.pickupAt))} · `
+                            : ''}
+                          {pickupEstimate.message}
+                        </span>
+                      </small>
+                    )}
+                    {estimateError && <small className="svt-estimate-note is-bad"><i className="svt-estimate-dot" aria-hidden="true" /><span>{estimateError}</span></small>}
+                  </div>
+
+                  <div className="svt-field">
+                    <label htmlFor="svt-order-note">Ghi chú chung của đơn hàng</label>
+                    <input
+                      id="svt-order-note"
+                      className="svt-input"
+                      maxLength={500}
+                      placeholder="Cần thêm đũa/thìa, đóng hộp riêng từng món…"
+                      value={cart.orderNote}
+                      onChange={(e) => setCartMeta({ orderNote: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                {/* 4. Payment method */}
+                <div className="svt-section">
+                  <fieldset className="svt-pay-fieldset">
+                    <legend>Phương thức thanh toán</legend>
+                    <label className={`svt-pay-option${payMethod === 'CASH' ? ' is-on' : ''}`}>
+                      <input
+                        type="radio"
+                        className="svt-sr-radio"
+                        name="payMethod"
+                        value="CASH"
+                        checked={payMethod === 'CASH'}
+                        onChange={() => setPayMethod('CASH')}
+                      />
+                      <span className="svt-radio-dot" aria-hidden="true" />
+                      <span className="svt-pay-copy">
+                        <strong>Thanh toán tại quầy (Tiền mặt / Thẻ)</strong>
+                        <span>Đặt trước trực tuyến, thanh toán khi đến chi nhánh nhận món</span>
                       </span>
                     </label>
-                  </div>
-                  {cart.pickupMode === 'SCHEDULED' && (
-                    <input
-                      type="datetime-local"
-                      className="svt-input"
-                      aria-label="Giờ nhận món cụ thể"
-                      min={toLocalDateTimeInput(new Date(Date.now() + 5 * 60_000).toISOString())}
-                      max={toLocalDateTimeInput(new Date(Date.now() + 7 * 24 * 60 * 60_000).toISOString())}
-                      value={cart.pickupTime}
-                      onChange={(e) => setCartMeta({ pickupTime: e.target.value })}
-                      required
-                    />
-                  )}
-                  {estimateLoading && <small style={{ color: '#9c978d' }}>Đang kiểm tra tải bếp và khung giờ mở cửa…</small>}
-                  {pickupEstimate && (
-                    <small style={{ color: pickupEstimate.canAccept ? '#9be5b8' : '#f3a6a0' }}>
-                      {pickupEstimate.pickupAt
-                        ? `Dự kiến sớm nhất: ${new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(pickupEstimate.pickupAt))} · `
-                        : ''}
-                      {pickupEstimate.message}
-                    </small>
-                  )}
-                  {estimateError && <small style={{ color: '#f3a6a0' }}>{estimateError}</small>}
-                </div>
-
-                {/* General order note */}
-                <div className="svt-field">
-                  <label htmlFor="svt-order-note">Ghi chú chung của đơn hàng</label>
-                  <input
-                    id="svt-order-note"
-                    className="svt-input"
-                    maxLength={500}
-                    placeholder="Cần thêm đũa/thìa, đóng hộp riêng từng món…"
-                    value={cart.orderNote}
-                    onChange={(e) => setCartMeta({ orderNote: e.target.value })}
-                  />
-                </div>
-
-                {/* Payment method */}
-                <fieldset className="svt-pay-fieldset">
-                  <legend>Phương thức thanh toán</legend>
-                  <label className={`svt-pay-option${payMethod === 'CASH' ? ' is-on' : ''}`}>
-                    <input type="radio" name="payMethod" value="CASH" checked={payMethod === 'CASH'} onChange={() => setPayMethod('CASH')} />
-                    <ShoppingBag size={16} style={{ color: '#c1a16d', flex: 'none', marginTop: 2 }} />
-                    <span>
-                      <strong>Thanh toán tại quầy (Tiền mặt / Thẻ)</strong>
-                      <span>Đặt trước trực tuyến, thanh toán khi đến chi nhánh nhận món</span>
-                    </span>
-                  </label>
-                  <label className={`svt-pay-option${payMethod === 'BANK_TRANSFER' ? ' is-on' : ''}${branch.transferAvailable ? '' : ' is-off'}`}>
-                    <input
-                      type="radio"
-                      name="payMethod"
-                      value="BANK_TRANSFER"
-                      disabled={!branch.transferAvailable}
-                      checked={payMethod === 'BANK_TRANSFER'}
-                      onChange={() => setPayMethod('BANK_TRANSFER')}
-                    />
-                    <Landmark size={16} style={{ color: '#c1a16d', flex: 'none', marginTop: 2 }} />
-                    <span>
-                      <strong>Chuyển khoản trực tuyến (VietQR)</strong>
-                      <span>{branch.transferAvailable ? 'Quét mã VietQR theo đúng mã đơn sau khi xác nhận đặt' : 'Chi nhánh chưa bật tài khoản chuyển khoản'}</span>
-                    </span>
-                  </label>
-                </fieldset>
-
-                {/* Price proof */}
-                <div className="svt-money-lines">
-                  <div><span>Tiền món ăn ({totals.validCount} phần)</span><span>{money(subtotal)}</span></div>
-                  {promoDiscount > 0 && <div><span>Giảm giá mã {promoResult?.code}</span><span style={{ color: '#9be5b8' }}>−{money(promoDiscount)}</span></div>}
-                  {pointsDiscount > 0 && <div><span>Đổi {safePoints} điểm hội viên</span><span style={{ color: '#9be5b8' }}>−{money(pointsDiscount)}</span></div>}
-                  <div><span>Phí giao hàng (Mang về)</span><span>0 ₫</span></div>
-                  <div><span>Thuế VAT ({vatPercent}%)</span><span>{money(vatAmount)}</span></div>
+                    <label className={`svt-pay-option${payMethod === 'BANK_TRANSFER' ? ' is-on' : ''}${branch.transferAvailable ? '' : ' is-off'}`}>
+                      <input
+                        type="radio"
+                        className="svt-sr-radio"
+                        name="payMethod"
+                        value="BANK_TRANSFER"
+                        disabled={!branch.transferAvailable}
+                        checked={payMethod === 'BANK_TRANSFER'}
+                        onChange={() => setPayMethod('BANK_TRANSFER')}
+                      />
+                      <span className="svt-radio-dot" aria-hidden="true" />
+                      <span className="svt-pay-copy">
+                        <strong>Chuyển khoản trực tuyến (VietQR)</strong>
+                        <span>{branch.transferAvailable ? 'Quét mã VietQR theo đúng mã đơn sau khi xác nhận đặt' : 'Chi nhánh chưa bật tài khoản chuyển khoản'}</span>
+                      </span>
+                    </label>
+                  </fieldset>
                 </div>
               </div>
 
+              {/* 5. Price Summary & Submit CTA */}
               <div className="svt-cart-footer">
+                <div className="svt-money-lines">
+                  <div><span>Tiền món ăn ({totals.validCount} phần)</span><span>{money(subtotal)}</span></div>
+                  {promoDiscount > 0 && <div><span>Giảm giá mã {promoResult?.code}</span><span className="svt-discount-val">−{money(promoDiscount)}</span></div>}
+                  {pointsDiscount > 0 && <div><span>Đổi {safePoints} điểm hội viên</span><span className="svt-discount-val">−{money(pointsDiscount)}</span></div>}
+                  <div><span>Phí giao hàng (Mang về)</span><span>0 ₫</span></div>
+                  <div><span>Thuế VAT ({vatPercent}%)</span><span>{money(vatAmount)}</span></div>
+                </div>
+
                 <div className="svt-grand-row"><span>Tổng thanh toán</span><strong>{money(estimatedTotal)}</strong></div>
 
                 {submitError && (
-                  <div className="svt-status-pill svt-status-pill--bad" role="alert">
-                    <AlertCircle size={15} /> <span>{submitError}</span>
+                  <div className="svt-inline-note svt-inline-note--bad" role="alert">
+                    <AlertCircle size={14} /> <span>{submitError}</span>
                   </div>
                 )}
 
                 <button
                   type="submit"
-                  className="svt-btn svt-btn--gold"
+                  className="svt-btn svt-btn--gold svt-submit-btn"
                   disabled={
                     sending ||
                     validItems.length === 0 ||
@@ -952,7 +980,6 @@ function TakeawayWorkspace({
                     (pickupEstimate !== null && !pickupEstimate.canAccept)
                   }
                 >
-                  <Send size={15} />
                   {sending ? 'Đang gửi đơn hàng…' : 'Xác nhận đặt món mang về'}
                 </button>
               </div>

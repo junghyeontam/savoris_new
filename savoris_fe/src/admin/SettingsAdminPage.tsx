@@ -44,8 +44,11 @@ export function SettingsAdminPage() {
 
   useEffect(() => {
     if (!branchId) { setBank(null); setCustomBankMode(false); return }
+    let cancelled = false
+    setBank(null)
     get<BankAccountSetting>(`/settings/branches/${branchId}/bank-account`)
       .then((res) => {
+        if (cancelled) return
         const normalized: BankAccountSetting = {
           bank: res.bank ?? '',
           accountNumber: res.accountNumber ?? '',
@@ -56,11 +59,15 @@ export function SettingsAdminPage() {
         setBank(normalized)
         setCustomBankMode(Boolean(normalized.bank && !findVietQrBank(normalized.bank)))
         setQrPreviewError(false)
+        setError('')
       })
-      .catch(() => {
-        setBank({ bank: '', accountNumber: '', accountName: '', autoConfirm: false, webhookPath: '/api/v1/public/sepay/webhook' })
+      .catch((e) => {
+        if (cancelled) return
+        setBank(null)
         setCustomBankMode(false)
+        setError(e instanceof ApiError ? e.message : 'Không tải được cấu hình ngân hàng chi nhánh')
       })
+    return () => { cancelled = true }
   }, [branchId])
 
   useEffect(() => {
@@ -68,6 +75,10 @@ export function SettingsAdminPage() {
   }, [bank?.bank, bank?.accountNumber])
 
   async function saveVat() {
+    if (!vat.trim()) {
+      setError('Vui lòng nhập thuế suất VAT (0% – 100%).')
+      return
+    }
     const num = Number(vat)
     if (!Number.isFinite(num) || num < 0 || num > 100) {
       setError('Thuế VAT phải nằm trong khoảng 0% đến 100%.')
@@ -86,6 +97,10 @@ export function SettingsAdminPage() {
   }
 
   async function saveServiceCharge() {
+    if (!sc.trim()) {
+      setError('Vui lòng nhập phí dịch vụ (0% – 30%).')
+      return
+    }
     const num = Number(sc)
     if (!Number.isFinite(num) || num < 0 || num > 30) {
       setError('Phí dịch vụ phải nằm trong khoảng 0% đến 30%.')
@@ -105,11 +120,15 @@ export function SettingsAdminPage() {
 
   async function saveBank() {
     if (!branchId || !bank) return
+    const cleanBank = (bank.bank ?? '').replace(/[^A-Za-z0-9]/g, '')
+    const cleanAcc = (bank.accountNumber ?? '').replace(/\D/g, '')
+    const cleanName = (bank.accountName ?? '').trim()
+    if ((cleanBank && !cleanAcc) || (!cleanBank && cleanAcc)) {
+      setError('Vui lòng nhập đủ cả ngân hàng và số tài khoản (hoặc xóa cả hai để gỡ cấu hình).')
+      return
+    }
     setBankBusy(true); setError('')
     try {
-      const cleanBank = (bank.bank ?? '').replace(/[^A-Za-z0-9]/g, '')
-      const cleanAcc = (bank.accountNumber ?? '').replace(/\D/g, '')
-      const cleanName = (bank.accountName ?? '').trim()
       const saved = await put<BankAccountSetting>(`/settings/branches/${branchId}/bank-account`, {
         bank: cleanBank,
         accountNumber: cleanAcc,

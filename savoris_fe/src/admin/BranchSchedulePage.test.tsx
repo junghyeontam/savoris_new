@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { get, put } from '../api/client'
+import { get, post, put } from '../api/client'
 import { BranchSchedulePage, formatDay, parseDay } from './BranchSchedulePage'
 
 vi.mock('../api/client', () => ({ ApiError: class ApiError extends Error {}, get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }))
@@ -41,5 +41,32 @@ describe('BranchSchedulePage', () => {
         { dayOfWeek: 2, openTime: '10:00', closeTime: '15:00' },
       ],
     }))
+  })
+
+  it('preserves policy capacity when saving reservation policy and keeps closure form on failure', async () => {
+    vi.mocked(get).mockImplementation(async (path: string) => {
+      if (path.endsWith('/opening-hours')) return { branchId: 3, usingDefault: false, windows: [] } as never
+      if (path.endsWith('/closures')) return [] as never
+      return { branchId: 3, slotMinutes: 30, durationMinutes: 90, capacity: 45, effectiveCapacity: 45, pendingHoldMinutes: 60, noShowGraceMinutes: 20 } as never
+    })
+    vi.mocked(post).mockRejectedValueOnce(new Error('Không thể thêm ngày nghỉ'))
+
+    render(<BranchSchedulePage />)
+    const savePolicyBtn = await screen.findByRole('button', { name: 'Lưu chính sách' })
+    fireEvent.click(savePolicyBtn)
+
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/branches/3/reservation-policy', {
+      slotMinutes: 30,
+      durationMinutes: 90,
+      capacity: 45,
+      pendingHoldMinutes: 60,
+      noShowGraceMinutes: 20,
+    }))
+
+    const dateInput = screen.getByLabelText('Ngày') as HTMLInputElement
+    fireEvent.change(dateInput, { target: { value: '2027-02-10' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm ngày nghỉ' }))
+    await waitFor(() => expect(post).toHaveBeenCalled())
+    expect(dateInput.value).toBe('2027-02-10')
   })
 })

@@ -1,6 +1,9 @@
 package com.savoris.controller;
 
+import com.savoris.security.BranchAccessGuard;
 import com.savoris.security.Can;
+import com.savoris.security.CurrentUser;
+import com.savoris.security.Permission;
 import com.savoris.dto.request.CreateMenuItemRequest;
 import com.savoris.dto.request.UpdateMenuItemRequest;
 import com.savoris.dto.response.MenuItemResponse;
@@ -26,6 +29,7 @@ public class MenuItemController {
     private final com.savoris.service.AuditLogger auditLogger;
 
     private final MenuItemService itemService;
+    private final BranchAccessGuard branchAccessGuard;
 
     @PostMapping
     @PreAuthorize(Can.MENU_MANAGE_CHAIN)
@@ -41,8 +45,8 @@ public class MenuItemController {
     @PreAuthorize(Can.MENU_VIEW)
     @Operation(summary = "Lấy mục menu")
     @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<MenuItemResponse> get(@PathVariable Integer itemId) {
-        return ResponseEntity.ok(itemService.getItem(itemId));
+    public ResponseEntity<MenuItemResponse> get(@CurrentUser Integer staffId, @PathVariable Integer itemId) {
+        return ResponseEntity.ok(maskPriceIfHidden(staffId, itemService.getItem(itemId)));
     }
 
     @PutMapping("/{itemId}")
@@ -76,7 +80,18 @@ public class MenuItemController {
     @PreAuthorize(Can.MENU_VIEW)
     @Operation(summary = "Tìm kiếm mục menu")
     @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<List<MenuItemResponse>> search(@RequestParam String q) {
-        return ResponseEntity.ok(itemService.searchItems(q));
+    public ResponseEntity<List<MenuItemResponse>> search(@CurrentUser Integer staffId, @RequestParam String q) {
+        List<MenuItemResponse> items = itemService.searchItems(q);
+        if (!branchAccessGuard.has(staffId, Permission.PRICE_VIEW)) {
+            items.forEach(i -> i.setBasePrice(null));
+        }
+        return ResponseEntity.ok(items);
+    }
+
+    private MenuItemResponse maskPriceIfHidden(Integer staffId, MenuItemResponse item) {
+        if (!branchAccessGuard.has(staffId, Permission.PRICE_VIEW)) {
+            item.setBasePrice(null);
+        }
+        return item;
     }
 }

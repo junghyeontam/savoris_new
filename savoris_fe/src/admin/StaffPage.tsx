@@ -608,7 +608,7 @@ export function StaffPage() {
                           {/* Cột THAO TÁC */}
                           <td className="account-td">
                             <div className="account-actions">
-                              {manageable && (
+                              {manageable && !isResigned && (
                                 <button
                                   className="account-action-btn edit"
                                   title="Chỉnh sửa thông tin"
@@ -618,7 +618,7 @@ export function StaffPage() {
                                 </button>
                               )}
 
-                              {manageable && (
+                              {manageable && !isSelf && !isResigned && (
                                 <button
                                   className="account-action-btn password"
                                   title="Đổi mật khẩu"
@@ -982,8 +982,8 @@ export function StaffPage() {
                       <option value="">Toàn chuỗi (không gắn 1 chi nhánh)</option>
                     ) : (
                       <>
-                        {branches.length === 0 && <option value="">Chưa có chi nhánh</option>}
-                        {branches.map((b) => (
+                        {(editingStaff?.id ? branchLookup.filter((b) => b.status !== 'CLOSED') : branches).length === 0 && <option value="">Chưa có chi nhánh</option>}
+                        {(editingStaff?.id ? branchLookup.filter((b) => b.status !== 'CLOSED') : branches).map((b) => (
                           <option key={b.id} value={b.id}>
                             {b.code} · {b.name}
                           </option>

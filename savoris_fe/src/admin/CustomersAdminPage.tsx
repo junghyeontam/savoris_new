@@ -26,6 +26,13 @@ const TIER_LABEL: Record<string, string> = {
   PLATINUM: 'Bạch Kim',
 }
 
+const POINT_TX_LABEL: Record<string, string> = {
+  EARN: 'Tích điểm',
+  REDEEM: 'Dùng điểm',
+  ADJUST: 'Điều chỉnh',
+  EXPIRE: 'Hết hạn',
+}
+
 export function CustomersAdminPage() {
   const toast = useToast()
   const auth = useAuth()
@@ -40,6 +47,8 @@ export function CustomersAdminPage() {
   const [rows, setRows] = useState<CustomerProfile[]>([])
   const [selected, setSelected] = useState<CustomerProfile | null>(null)
   const [history, setHistory] = useState<PointTx[]>([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState('')
   const [loading, setLoading] = useState(false)
 
   // Create member account state (password required in admin portal)
@@ -89,6 +98,9 @@ export function CustomersAdminPage() {
   }, [branchId, toast])
 
   useEffect(() => {
+    setSelected(null)
+    setHistory([])
+    setHistoryError('')
     void search(q, branchId)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [branchId])
@@ -104,10 +116,15 @@ export function CustomersAdminPage() {
 
   async function openHistory(c: CustomerProfile) {
     setSelected(c)
+    setHistoryLoading(true)
+    setHistoryError('')
     try {
       setHistory(await get<PointTx[]>(`/customers/${c.id}/points`))
-    } catch {
+    } catch (e) {
       setHistory([])
+      setHistoryError(e instanceof ApiError ? e.message : 'Không tải được lịch sử điểm')
+    } finally {
+      setHistoryLoading(false)
     }
   }
 
@@ -190,11 +207,15 @@ export function CustomersAdminPage() {
       if (chainWide) {
         payload.registeredBranchId = editBranchId ? Number(editBranchId) : null
       }
+      const branchChanged = chainWide && (editing.registeredBranchId ?? null) !== (editBranchId ? Number(editBranchId) : null)
       const updated = await put<CustomerProfile>(`/customers/${editing.id}`, payload)
       setRows((prev) => prev.map((row) => (row.id === editing.id ? updated : row)))
       if (selected?.id === editing.id) setSelected(updated)
       setEditing(null)
       toast('Đã cập nhật thông tin khách hàng')
+      if (branchChanged) {
+        await search(q, branchId)
+      }
     } catch (err) {
       setEditError(err instanceof ApiError ? err.message : 'Không cập nhật được khách hàng')
     } finally {
@@ -448,21 +469,26 @@ export function CustomersAdminPage() {
             <h2 style={{ margin: 0 }}>Lịch sử điểm · {selected.fullName} ({selected.phone})</h2>
             <button type="button" className="ap-secondary" onClick={() => setSelected(null)}>Đóng</button>
           </div>
-          {history.length === 0 ? <p className="ad-muted">Chưa có giao dịch điểm nào.</p> : (
+          {historyError && <ErrorNotice message={historyError} onRetry={() => void openHistory(selected)} />}
+          {historyLoading ? (
+            <p className="ad-muted">Đang tải lịch sử điểm…</p>
+          ) : history.length === 0 && !historyError ? (
+            <p className="ad-muted">Chưa có giao dịch điểm nào.</p>
+          ) : history.length > 0 ? (
             <table className="ap-table">
               <thead><tr><th>Thời gian</th><th>Loại</th><th>Biến động</th><th>Ghi chú</th></tr></thead>
               <tbody>
                 {history.map((tx) => (
                   <tr key={tx.id}>
                     <td>{dayTime(tx.createdAt)}</td>
-                    <td>{tx.type}</td>
+                    <td>{POINT_TX_LABEL[tx.type] ?? tx.type}</td>
                     <td style={{ color: tx.points >= 0 ? '#059669' : '#dc2626', fontWeight: 600 }}>{tx.points >= 0 ? `+${tx.points}` : tx.points}</td>
                     <td>{tx.note || (tx.orderId ? `Đơn #${tx.orderId}` : '—')}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          )}
+          ) : null}
         </section>
       )}
 

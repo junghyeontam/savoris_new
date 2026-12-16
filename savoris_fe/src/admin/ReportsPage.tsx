@@ -59,7 +59,8 @@ function shortDate(label: string) {
 }
 
 export function ReportsPage() {
-  const { branchId, chainWide, branches } = useAuth()
+  const { branchId, chainWide, branches, can } = useAuth()
+  const canExport = typeof can === 'function' ? can('REPORT_EXPORT') : true
   const [preset, setPreset] = useState<Preset>('7d')
   const [custom, setCustom] = useState({ from: shiftIso(todayIso(), -6), to: todayIso() })
   const [group, setGroup] = useState<'DAY' | 'WEEK' | 'MONTH'>('DAY')
@@ -67,9 +68,16 @@ export function ReportsPage() {
   const [tab, setTab] = useState<Tab>('period')
   const [data, setData] = useState<ReportResponse | null>(null)
   const [profit, setProfit] = useState<ProfitReportResponse | null>(null)
+  const [profitError, setProfitError] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const range = useMemo(() => rangeOf(preset, custom), [preset, custom])
+
+  useEffect(() => {
+    if (tab === 'branch' && !(chainWide && !branchId)) {
+      setTab('period')
+    }
+  }, [tab, chainWide, branchId])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -77,9 +85,13 @@ export function ReportsPage() {
       const q = new URLSearchParams({ from: range.from, to: range.to, group, compare: String(compare) })
       const pq = new URLSearchParams({ from: range.from, to: range.to })
       if (branchId) { q.set('branchId', String(branchId)); pq.set('branchId', String(branchId)) }
+      setProfitError(false)
       const [rev, prof] = await Promise.all([
         get<ReportResponse>(`/reports/revenue?${q}`),
-        get<ProfitReportResponse>(`/reports/profit?${pq}`).catch(() => null),
+        get<ProfitReportResponse>(`/reports/profit?${pq}`).catch(() => {
+          setProfitError(true)
+          return null
+        }),
       ])
       setData(rev)
       setProfit(prof)
@@ -126,11 +138,11 @@ export function ReportsPage() {
         kicker="SAVORIS · PHÂN TÍCH TÀI CHÍNH"
         title="Báo cáo Doanh thu & Lợi nhuận"
         subtitle={<>{scopeName} · kỳ {range.from} → {range.to} · chỉ hóa đơn đã thanh toán (đã gồm VAT)</>}
-        actions={<>
+        actions={canExport ? <>
           <button className="ap-secondary" disabled={!data} onClick={() => { const [h, r] = exportRows(); downloadCsv(fileName, h, r) }}><Download size={15} /> CSV</button>
           <button className="ap-secondary" disabled={!data} onClick={() => { const [h, r] = exportRows(); downloadExcel(fileName, 'Doanh thu', h, r) }}><FileSpreadsheet size={15} /> Excel</button>
           <button className="ap-secondary" disabled={!data} onClick={() => window.print()}><Printer size={15} /> In</button>
-        </>}
+        </> : undefined}
       />
 
       <div className="rp-toolbar" role="group" aria-label="Bộ lọc báo cáo">
@@ -165,7 +177,7 @@ export function ReportsPage() {
 
       {data && <>
         {/* Tier 1: 4 Material-style KPI Cards */}
-        <DashboardKpis totals={data.totals} previous={data.previous ?? undefined} profit={profit} />
+        <DashboardKpis totals={data.totals} previous={data.previous ?? undefined} profit={profit} profitError={profitError} />
 
         {/* Tier 2: 3 Side-by-Side Analytics Chart Cards */}
         <div className="rp-charts-grid">
@@ -338,14 +350,14 @@ export function ReportsPage() {
                           <td>{vnd(d.revenue)}</td>
                           <td>{vnd(d.cogs)}</td>
                           <td><strong>{vnd(d.grossProfit)}</strong></td>
-                          <td><span className="ap-status active">{d.grossMarginPercent}%</span></td>
+                          <td><span className={`ap-status ${d.grossMarginPercent > 0 ? 'active' : d.grossMarginPercent < 0 ? 'pending' : ''}`}>{d.grossMarginPercent}%</span></td>
                         </tr>
                       ))}
                       {profit.byDish.length === 0 && <tr><td colSpan={7} className="ad-muted">Chưa có món hoàn tất trong kỳ để tính lợi nhuận.</td></tr>}
                     </tbody>
                   </table>
                 </>
-              ) : <p className="ad-muted">Chưa có dữ liệu giá vốn cho kỳ này.</p>)}
+              ) : <p className="ad-muted">{profitError ? 'Không tải được dữ liệu giá vốn & lợi nhuận.' : 'Chưa có dữ liệu giá vốn cho kỳ này.'}</p>)}
 
               {(tab === 'dish' || tab === 'category') && <p className="ad-footnote">* Doanh số món tính theo giá bán, trước giảm giá, chưa gồm VAT.</p>}
             </div>
@@ -422,7 +434,7 @@ export function ReportsPage() {
   )
 }
 
-function DashboardKpis({ totals, previous, profit }: { totals: ReportTotals; previous?: ReportTotals; profit: ProfitReportResponse | null }) {
+function DashboardKpis({ totals, previous, profit, profitError }: { totals: ReportTotals; previous?: ReportTotals; profit: ProfitReportResponse | null; profitError: boolean }) {
   const netDelta = delta(totals.net, previous?.net)
   const invDelta = delta(totals.invoices, previous?.invoices)
   const avgDelta = delta(totals.averageBill, previous?.averageBill)
@@ -449,14 +461,14 @@ function DashboardKpis({ totals, previous, profit }: { totals: ReportTotals; pre
         <div className="rp-kpi-top">
           <div className="rp-kpi-meta">
             <span className="rp-kpi-label">Lợi nhuận gộp</span>
-            <strong className="rp-kpi-value">{vnd(profit?.summary.grossProfit ?? totals.net)}</strong>
+            <strong className="rp-kpi-value">{profit ? vnd(profit.summary.grossProfit) : '—'}</strong>
           </div>
           <span className="rp-kpi-icon"><BarChart2 size={16} strokeWidth={1.65} aria-hidden="true" /></span>
         </div>
         <div className="rp-kpi-foot">
           {profit
             ? <><span className={marginPct > 0 ? 'rp-delta-up' : marginPct < 0 ? 'rp-delta-down' : 'rp-delta-neutral'}>{marginPct}% biên LN</span><span>· COGS {vnd(profit.summary.dishCogs)}</span></>
-            : <span>Doanh thu gộp: {vnd(totals.gross)}</span>}
+            : <span>{profitError ? 'Không tải được dữ liệu lợi nhuận' : `Doanh thu gộp: ${vnd(totals.gross)}`}</span>}
         </div>
       </div>
 

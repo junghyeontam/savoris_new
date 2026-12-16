@@ -105,6 +105,8 @@ export interface InvoiceResponse {
 export interface CashSessionResponse {
   id: number
   branchId: number
+  branchCode?: string
+  branchName?: string
   cashierId: number
   cashierName?: string
   openedAt: string
@@ -119,6 +121,7 @@ export interface CashSessionResponse {
   countedCash?: number
   difference?: number
   note?: string
+  totalRefundedCash?: number
 }
 
 export interface OrderVietQrResponse {

@@ -18,6 +18,11 @@ public interface RefundRepository extends JpaRepository<RefundEntity, Integer> {
 
     List<RefundEntity> findByPaymentIdIn(java.util.Collection<Integer> paymentIds);
 
+    List<RefundEntity> findByOrderIdInAndStatus(java.util.Collection<Integer> orderIds,
+                                                com.savoris.constant.RefundStatus status);
+
+    List<RefundEntity> findByOrderIdAndStatus(Integer orderId, com.savoris.constant.RefundStatus status);
+
     /** Amount already refunded or on its way back (requested, approved, processing, refunded) */
     @Query("select coalesce(sum(r.amount), 0) from RefundEntity r where r.paymentId = :paymentId and r.status in "
         + "(com.savoris.constant.RefundStatus.REQUESTED, com.savoris.constant.RefundStatus.APPROVED, "

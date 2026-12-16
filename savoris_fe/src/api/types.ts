@@ -492,6 +492,7 @@ export interface OrderResponse {
   paymentStatus?: 'PAID' | 'UNPAID' | 'REFUNDED' | 'CANCELLED' | string;
   paidAmount?: number;
   remainingAmount?: number;
+  refundedAmount?: number;
   pickupAt?: string;
   takeawayStage?: TakeawayStage;
   orderSource?: 'POS' | 'WEB_TAKEAWAY' | string;

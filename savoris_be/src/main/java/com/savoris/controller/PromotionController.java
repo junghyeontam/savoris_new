@@ -45,8 +45,9 @@ public class PromotionController {
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<PromotionResponse> update(@CurrentUser Integer staffId, @PathVariable Integer promotionId,
                                                     @Valid @RequestBody CreatePromotionRequest request) {
+        String beforeJson = snapshotPromotion(promotionId);
         PromotionResponse after = promotionService.updatePromotion(promotionId, request);
-        auditLogger.log(staffId, null, "PROMOTION_UPDATED", "PROMOTION", promotionId, null, auditLogger.json(after));
+        auditLogger.log(staffId, null, "PROMOTION_UPDATED", "PROMOTION", promotionId, beforeJson, auditLogger.json(after));
         return ResponseEntity.ok(after);
     }
 
@@ -55,8 +56,9 @@ public class PromotionController {
     @Operation(summary = "Ngừng mã khuyến mãi")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<PromotionResponse> deactivate(@CurrentUser Integer staffId, @PathVariable Integer promotionId) {
+        String beforeJson = snapshotPromotion(promotionId);
         PromotionResponse after = promotionService.deactivatePromotion(promotionId);
-        auditLogger.log(staffId, null, "PROMOTION_DEACTIVATED", "PROMOTION", promotionId, null, auditLogger.json(after));
+        auditLogger.log(staffId, null, "PROMOTION_DEACTIVATED", "PROMOTION", promotionId, beforeJson, auditLogger.json(after));
         return ResponseEntity.ok(after);
     }
 
@@ -65,9 +67,18 @@ public class PromotionController {
     @Operation(summary = "Kích hoạt lại mã khuyến mãi")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<PromotionResponse> activate(@CurrentUser Integer staffId, @PathVariable Integer promotionId) {
+        String beforeJson = snapshotPromotion(promotionId);
         PromotionResponse after = promotionService.activatePromotion(promotionId);
-        auditLogger.log(staffId, null, "PROMOTION_ACTIVATED", "PROMOTION", promotionId, null, auditLogger.json(after));
+        auditLogger.log(staffId, null, "PROMOTION_ACTIVATED", "PROMOTION", promotionId, beforeJson, auditLogger.json(after));
         return ResponseEntity.ok(after);
+    }
+
+    private String snapshotPromotion(Integer promotionId) {
+        return promotionService.getPromotions().stream()
+            .filter(p -> p.getId().equals(promotionId))
+            .findFirst()
+            .map(auditLogger::json)
+            .orElse(null);
     }
 
     @GetMapping

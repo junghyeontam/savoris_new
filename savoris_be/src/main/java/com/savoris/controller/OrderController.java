@@ -61,11 +61,13 @@ public class OrderController {
         @RequestParam(required = false) OrderStatus status,
         @RequestParam(required = false) TakeawayStage takeawayStage,
         @RequestParam(required = false) Boolean paid,
+        @RequestParam(required = false) String paymentStatus,
         @RequestParam(required = false) String search,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to
     ) {
-        return ResponseEntity.ok(orderService.getManagedOrders(staffId, branchId, orderType, status, takeawayStage, paid, search, from, to));
+        return ResponseEntity.ok(orderService.getManagedOrders(
+            staffId, branchId, orderType, status, takeawayStage, paid, paymentStatus, search, from, to));
     }
 
     @GetMapping("/{orderId}")

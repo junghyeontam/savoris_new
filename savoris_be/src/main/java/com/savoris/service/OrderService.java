@@ -33,8 +33,13 @@ public interface OrderService {
     OrderResponse packTakeaway(Integer staffId, Integer orderId);
     OrderResponse markTakeawayReadyForPickup(Integer staffId, Integer orderId);
     OrderResponse handoverTakeaway(Integer staffId, Integer orderId);
+    default OrderManagementResponse getManagedOrders(Integer staffId, Integer branchId, OrderType orderType, OrderStatus status,
+                                                     TakeawayStage takeawayStage, Boolean paid, String search, LocalDate from, LocalDate to) {
+        return getManagedOrders(staffId, branchId, orderType, status, takeawayStage, paid, null, search, from, to);
+    }
     OrderManagementResponse getManagedOrders(Integer staffId, Integer branchId, OrderType orderType, OrderStatus status,
-                                             TakeawayStage takeawayStage, Boolean paid, String search, LocalDate from, LocalDate to);
+                                             TakeawayStage takeawayStage, Boolean paid, String paymentStatus,
+                                             String search, LocalDate from, LocalDate to);
     /** Only what the kitchen never got (ready-made dishes not handed out); anything else goes through requestVoid */
     OrderResponse cancelItem(Integer staffId, Integer orderId, Integer itemId, String reason);
     /** A dish the kitchen already has: asks the branch manager, with a reason */

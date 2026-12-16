@@ -14,6 +14,7 @@ vi.mock('../auth', () => ({
     branchId: 1,
     chainWide: false,
     branches: [{ id: 1, code: 'CN01', name: 'Chi nhánh 01' }],
+    can: (p: string) => ['REPORT_VIEW', 'REPORT_EXPORT'].includes(p),
   }),
 }))
 
@@ -76,5 +77,32 @@ describe('ReportsPage profit & cost tab', () => {
       expect(screen.getByText(/Biên 6\.3% · độ phủ giá vốn 100%/)).toBeInTheDocument()
       expect(screen.getByText('Phở bò')).toBeInTheDocument()
     })
+  })
+
+  it('shows dash instead of net revenue when profit endpoint fails', async () => {
+    getMock.mockImplementation((path: string) => {
+      if (path.startsWith('/reports/revenue')) {
+        return Promise.resolve({
+          from: '2026-11-25',
+          to: '2026-11-25',
+          group: 'DAY',
+          branchId: 1,
+          totals: { gross: 500000, discount: 0, refunds: 0, net: 500000, invoices: 2, averageBill: 250000 },
+          previous: null,
+          series: [],
+          byBranch: [],
+          byPaymentMethod: [],
+          byDish: [],
+          byCategory: [],
+          byHour: [],
+          byOrderType: [],
+        })
+      }
+      return Promise.reject(new Error('profit error'))
+    })
+
+    render(<ReportsPage />)
+    await screen.findByText('Không tải được dữ liệu lợi nhuận')
+    expect(screen.getByText('—')).toBeInTheDocument()
   })
 })

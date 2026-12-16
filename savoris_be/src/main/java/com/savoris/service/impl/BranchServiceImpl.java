@@ -183,6 +183,9 @@ public class BranchServiceImpl implements BranchService {
         }
         BranchEntity branch = find(branchId);
         BranchStatus before = branch.getStatus();
+        if (before == status) {
+            return view(branch);
+        }
         branch.setStatus(status);
         if (before == BranchStatus.CLOSED && status == BranchStatus.ACTIVE) {
             branch.setTakeawayEnabled(true);
@@ -210,13 +213,30 @@ public class BranchServiceImpl implements BranchService {
         if (manager.getStatus() == StaffStatus.RESIGNED) {
             throw new AppException(ErrorCode.INVALID_STATE, manager.getFullName() + " has resigned");
         }
+        if (manager.getRole() == StaffRole.OWNER) {
+            throw new AppException(ErrorCode.INVALID_STATE,
+                "Không thể gán tài khoản Quản trị chuỗi làm quản lý cơ sở");
+        }
+        if (Objects.equals(staffId, managerId)) {
+            throw new AppException(ErrorCode.INVALID_STATE,
+                "Không thể tự gán chính mình làm quản lý chi nhánh");
+        }
+        if (manager.getStatus() == StaffStatus.LOCKED) {
+            throw new AppException(ErrorCode.INVALID_STATE,
+                "Tài khoản đang bị khóa, vui lòng mở khóa trước khi gán quản lý");
+        }
         Integer previous = branch.getManagerId();
         // Detach this manager from any other branch they were previously linked to
         for (BranchEntity other : branchRepository.findByManagerId(managerId)) {
             if (!Objects.equals(other.getId(), branchId)) {
+                Integer otherPrev = other.getManagerId();
                 other.setManagerId(null);
                 other.setUpdatedAt(LocalDateTime.now());
                 branchRepository.save(other);
+                auditLogger.log(staffId, other.getId(), "BRANCH_MANAGER_UNASSIGNED", "BRANCH", other.getId(),
+                    auditLogger.json(Collections.singletonMap("managerId", otherPrev)),
+                    auditLogger.json(Collections.singletonMap("managerId", null)),
+                    "Điều chuyển sang chi nhánh " + branch.getCode());
             }
         }
         // The new manager belongs to this branch with the manager role
@@ -260,6 +280,9 @@ public class BranchServiceImpl implements BranchService {
     public BranchResponse unassignManager(Integer staffId, Integer branchId) {
         branchAccessGuard.check(staffId, branchId, Permission.BRANCH_MANAGE);
         BranchEntity branch = find(branchId);
+        if (branch.getStatus() == BranchStatus.CLOSED) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Chi nhánh đã lưu trữ, không thể bỏ gán quản lý");
+        }
         Integer previous = branch.getManagerId();
         branch.setManagerId(null);
         branch.setUpdatedAt(LocalDateTime.now());
@@ -290,7 +313,7 @@ public class BranchServiceImpl implements BranchService {
                 "Không thể xóa chi nhánh đang có ca thu ngân chưa chốt. Vui lòng chốt ca trước.");
         }
         long activeReservations = reservationRepository.countByBranchIdAndStatusIn(
-            branchId, List.of(ReservationStatus.PENDING, ReservationStatus.CONFIRMED, ReservationStatus.SEATED));
+            branchId, List.of(ReservationStatus.PENDING, ReservationStatus.CONFIRMED, ReservationStatus.CHECKED_IN, ReservationStatus.SEATED));
         if (activeReservations > 0) {
             throw new AppException(ErrorCode.INVALID_STATE,
                 "Không thể xóa chi nhánh đang có " + activeReservations

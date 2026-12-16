@@ -122,7 +122,7 @@ export function MenuManagementPage() {
         ? await put<MenuItemResponse>(`/menu-items/${id}`, payload)
         : await post<MenuItemResponse>('/menu-items', payload)
       const itemId = savedItem.id ?? id
-      if (itemId) await put(`/menu-items/${itemId}/branches`, { branchIds: offeredBranchIds })
+      if (itemId && itemDraft.isActive) await put(`/menu-items/${itemId}/branches`, { branchIds: offeredBranchIds })
       if (itemId && id && branchId && offeredBranchIds.includes(branchId)) {
         const before = branchMenu.find((row) => row.menuItemId === id)?.branchPrice
         const next = branchPrice.trim() === '' ? null : Number(branchPrice)
@@ -138,7 +138,9 @@ export function MenuManagementPage() {
     setError(''); setModalError('')
     setPreviewFailed(false)
     try {
-      const offered = await get<{ branchId: number; offered: boolean }[]>(`/menu-items/${item.id}/branches`)
+      const offered = item.isActive !== false
+        ? await get<{ branchId: number; offered: boolean }[]>(`/menu-items/${item.id}/branches`)
+        : []
       setOfferedBranchIds(offered.filter((branch) => branch.offered).map((branch) => branch.branchId))
       setItemDraft({ id: item.id, code: item.code ?? '', name: item.name ?? '', description: item.description ?? '', categoryId: item.categoryId ?? 0, basePrice: item.basePrice != null ? String(item.basePrice) : '', branchPrice: branchMenu.find((row) => row.menuItemId === item.id)?.branchPrice?.toString() ?? '', imageUrl: item.imageUrl ?? '', unit: item.unit ?? 'phần', isActive: item.isActive !== false, needsKitchen: item.needsKitchen !== false, takeawayAvailable: item.takeawayAvailable !== false, station: item.station ?? 'KITCHEN' })
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Không tải được món') }

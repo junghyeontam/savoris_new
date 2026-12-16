@@ -154,5 +154,8 @@ describe('StaffPage account creation per role', () => {
 
     fireEvent.change(screen.getByLabelText('Lọc trạng thái'), { target: { value: 'RESIGNED' } })
     expect(await screen.findByText('Lễ tân CN01')).toBeInTheDocument()
+    // Filtering to RESIGNED shows only the resigned account, which must not expose edit or password reset buttons
+    expect(screen.queryAllByTitle('Chỉnh sửa thông tin')).toHaveLength(0)
+    expect(screen.queryAllByTitle('Đổi mật khẩu')).toHaveLength(0)
   })
 })

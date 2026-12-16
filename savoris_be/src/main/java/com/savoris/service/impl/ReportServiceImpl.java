@@ -101,13 +101,14 @@ public class ReportServiceImpl implements ReportService {
             previous = totals(revenue.sales(scope, prevStart, prevEnd), revenue.refunds(scope, prevStart, prevEnd));
         }
 
+        List<DishRow> dishRows = dishes(sales);
         return new ReportResponse(start, end, grouping, scope,
             totals(sales, refunds), previous,
             series(sales, refunds, start, end, grouping),
             byBranch(sales, refunds),
             byMethod(sales),
-            dishes(sales),
-            categories(sales),
+            dishRows,
+            categories(dishRows),
             byHour(sales, refunds),
             byType(sales, refunds));
     }
@@ -163,15 +164,16 @@ public class ReportServiceImpl implements ReportService {
                 List<RecipeEntity> rec = recipesByMenu.getOrDefault(line.getMenuItemId(), List.of());
                 if (!rec.isEmpty()) {
                     BigDecimal sum = BigDecimal.ZERO;
-                    boolean any = false;
+                    boolean complete = true;
                     for (RecipeEntity r : rec) {
                         BigDecimal c = avgCostByBranchIngredient.get(bId + ":" + r.getIngredientId());
-                        if (c != null && c.signum() > 0) {
-                            sum = sum.add(r.getQuantity().multiply(c));
-                            any = true;
+                        if (c == null || c.signum() <= 0) {
+                            complete = false;
+                            break;
                         }
+                        sum = sum.add(r.getQuantity().multiply(c));
                     }
-                    if (any) {
+                    if (complete) {
                         unitCost = sum.setScale(2, RoundingMode.HALF_UP);
                     }
                 }
@@ -190,12 +192,20 @@ public class ReportServiceImpl implements ReportService {
             }
         }
 
-        // Waste cost within the date range
+        Map<Integer, BranchEntity> branches = revenue.branches();
+        // Waste cost within the date range (filtered by branch business day cutoff)
         List<StockMovementEntity> wasteMovements = stockMovementRepository.findByTypeInRange(
-            scope, StockMovementType.WASTE, start.atStartOfDay(), end.plusDays(1).atStartOfDay());
+            scope, StockMovementType.WASTE, start.atStartOfDay(), end.plusDays(2).atStartOfDay());
         BigDecimal totalWasteCost = BigDecimal.ZERO;
         Map<Integer, BigDecimal> branchWaste = new java.util.HashMap<>();
         for (StockMovementEntity m : wasteMovements) {
+            if (m.getCreatedAt() == null) {
+                continue;
+            }
+            LocalDate day = Revenue.businessDay(m.getCreatedAt(), branches.get(m.getBranchId()));
+            if (day.isBefore(start) || day.isAfter(end)) {
+                continue;
+            }
             if (m.getUnitCost() != null && m.getUnitCost().signum() > 0 && m.getQuantity() != null) {
                 BigDecimal cost = m.getQuantity().abs().multiply(m.getUnitCost()).setScale(0, RoundingMode.HALF_UP);
                 totalWasteCost = totalWasteCost.add(cost);
@@ -211,7 +221,6 @@ public class ReportServiceImpl implements ReportService {
                 .divide(BigDecimal.valueOf(totalItems), 1, RoundingMode.HALF_UP);
 
         // Per-branch profit rows
-        Map<Integer, BranchEntity> branches = revenue.branches();
         Map<Integer, List<Revenue.Sale>> salesByBranch = sales.stream().collect(Collectors.groupingBy(s -> s.order().getBranchId()));
         Map<Integer, List<Revenue.Refund>> refundsByBranch = refunds.stream().collect(Collectors.groupingBy(r -> r.order().getBranchId()));
         java.util.Set<Integer> branchIds = new java.util.TreeSet<>(salesByBranch.keySet());
@@ -314,23 +323,24 @@ public class ReportServiceImpl implements ReportService {
             .findByPaymentIdIn(sales.stream().map(s -> s.payment().getId()).distinct().toList())
             .stream().collect(Collectors.groupingBy(com.savoris.entity.PaymentTenderEntity::getPaymentId));
         Map<String, BigDecimal> amounts = new LinkedHashMap<>();
-        Map<String, Long> counts = new LinkedHashMap<>();
+        Map<String, java.util.Set<Integer>> paymentIds = new LinkedHashMap<>();
         for (Revenue.Sale s : sales) {
-            List<com.savoris.entity.PaymentTenderEntity> splits = tendersByPayment.get(s.payment().getId());
+            Integer paymentId = s.payment().getId();
+            List<com.savoris.entity.PaymentTenderEntity> splits = tendersByPayment.get(paymentId);
             if (splits != null && !splits.isEmpty()) {
                 for (com.savoris.entity.PaymentTenderEntity t : splits) {
                     String m = t.getMethod().name();
                     amounts.merge(m, t.getAmount(), BigDecimal::add);
-                    counts.merge(m, 1L, Long::sum);
+                    paymentIds.computeIfAbsent(m, k -> new java.util.HashSet<>()).add(paymentId);
                 }
             } else {
                 String m = s.payment().getMethod().name();
                 amounts.merge(m, s.paid(), BigDecimal::add);
-                counts.merge(m, 1L, Long::sum);
+                paymentIds.computeIfAbsent(m, k -> new java.util.HashSet<>()).add(paymentId);
             }
         }
         return amounts.entrySet().stream()
-            .map(e -> new MethodRow(e.getKey(), e.getValue(), counts.getOrDefault(e.getKey(), 0L)))
+            .map(e -> new MethodRow(e.getKey(), e.getValue(), (long) paymentIds.getOrDefault(e.getKey(), java.util.Set.of()).size()))
             .sorted(Comparator.comparing(MethodRow::amount).reversed())
             .toList();
     }
@@ -355,8 +365,8 @@ public class ReportServiceImpl implements ReportService {
             .toList();
     }
 
-    private List<CategoryRow> categories(List<Revenue.Sale> sales) {
-        return dishes(sales).stream()
+    private List<CategoryRow> categories(List<DishRow> dishRows) {
+        return dishRows.stream()
             .collect(Collectors.groupingBy(DishRow::category, LinkedHashMap::new, Collectors.toList()))
             .entrySet().stream()
             .map(e -> new CategoryRow(e.getKey(), e.getValue().stream().mapToLong(DishRow::quantity).sum(),

@@ -107,7 +107,8 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
         q.set('takeawayStage', stageFilter)
       }
       if (paidFilter === 'PAID') q.set('paid', 'true')
-      if (paidFilter === 'UNPAID') q.set('paid', 'false')
+      else if (paidFilter === 'UNPAID') q.set('paid', 'false')
+      else if (paidFilter) q.set('paymentStatus', paidFilter)
       if (debouncedSearch) q.set('search', debouncedSearch)
       const res = await get<OrderManagementResponse>(`/orders/manage?${q}`)
       setData(res)
@@ -381,6 +382,7 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
             <option value="">Mọi thanh toán</option>
             <option value="PAID">Đã thanh toán</option>
             <option value="UNPAID">Chưa thanh toán</option>
+            <option value="REFUNDED">Đã hoàn tiền</option>
           </select>
           <label className="ad-orders-search">
             <Search size={14} aria-hidden="true" />
@@ -546,6 +548,9 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
                   {(selected.serviceChargeAmount ?? 0) > 0 && <tr><td colSpan={2}>Phí phục vụ</td><td>{vnd(selected.serviceChargeAmount)}</td></tr>}
                   <tr><td colSpan={2}>VAT</td><td>{vnd(selected.vatAmount)}</td></tr>
                   <tr className="ad-grand"><td colSpan={2}>Tổng cộng</td><td>{vnd(selected.totalAmount)}</td></tr>
+                  {(selected.refundedAmount ?? 0) > 0 && (
+                    <tr><td colSpan={2}>Đã hoàn tiền</td><td style={{ color: '#b91c1c' }}>−{vnd(selected.refundedAmount)}</td></tr>
+                  )}
                   <tr><td colSpan={2}>Đã thanh toán / Còn phải thu</td><td>{vnd(selected.paidAmount)} / <strong>{vnd(selected.remainingAmount)}</strong></td></tr>
                 </tfoot>
               )}
@@ -573,7 +578,7 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
                   fontSize: 12.5,
                 }}
               >
-                Tài khoản đang ở <strong>Chế độ xem</strong> (giám sát toàn chuỗi). Để xác nhận gửi bếp, từ chối hoặc xử lý đơn này, đăng nhập bằng <strong>Quản lý chi nhánh</strong> hoặc <strong>Thu ngân &amp; Lễ tân</strong> của chi nhánh {selected.branchCode || `#${selected.branchId}`}.
+                Tài khoản đang ở <strong>Chế độ xem</strong> (giám sát toàn chuỗi). Để xác nhận gửi bếp, từ chối hoặc xử lý đơn này, đăng nhập bằng <strong>Quản lý cơ sở</strong> hoặc <strong>Máy POS Quầy</strong> của chi nhánh {selected.branchCode || `#${selected.branchId}`}.
               </div>
             )}
 

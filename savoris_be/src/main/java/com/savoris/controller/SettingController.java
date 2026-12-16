@@ -66,8 +66,8 @@ public class SettingController {
     @PreAuthorize(Can.PAYMENT_SETTINGS)
     @Operation(summary = "Tài khoản nhận chuyển khoản", description = "Mỗi đơn mang về có mã QR riêng (số tiền + mã đơn). autoConfirm = đã đặt SEPAY_API_KEY")
     @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<BankAccountSetting> getBankAccount(@PathVariable Integer branchId) {
-        return ResponseEntity.ok(bankAccountSetting(settingService.getBankAccount(branchId)));
+    public ResponseEntity<BankAccountSetting> getBankAccount(@CurrentUser Integer staffId, @PathVariable Integer branchId) {
+        return ResponseEntity.ok(bankAccountSetting(settingService.getBankAccountForStaff(staffId, branchId)));
     }
 
     @PutMapping("/branches/{branchId}/bank-account")
@@ -90,8 +90,8 @@ public class SettingController {
     @PreAuthorize(Can.PAYMENT_SETTINGS_CHAIN)
     @Operation(summary = "Link ảnh mã QR chuyển khoản CN01", description = "Endpoint tương thích giao diện cũ; dùng /settings/branches/{branchId}/transfer-qr cho từng chi nhánh")
     @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<TransferQrSetting> getDefaultTransferQr() {
-        return getTransferQr(DEFAULT_BRANCH_ID);
+    public ResponseEntity<TransferQrSetting> getDefaultTransferQr(@CurrentUser Integer staffId) {
+        return getTransferQr(staffId, DEFAULT_BRANCH_ID);
     }
 
     @PutMapping("/transfer-qr")
@@ -116,8 +116,8 @@ public class SettingController {
     @PreAuthorize(Can.PAYMENT_SETTINGS)
     @Operation(summary = "Link ảnh mã QR chuyển khoản", description = "Khách đặt mang về chọn chuyển khoản sẽ thấy ảnh này")
     @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<TransferQrSetting> getTransferQr(@PathVariable Integer branchId) {
-        return ResponseEntity.ok(new TransferQrSetting(settingService.getTransferQrUrl(branchId)));
+    public ResponseEntity<TransferQrSetting> getTransferQr(@CurrentUser Integer staffId, @PathVariable Integer branchId) {
+        return ResponseEntity.ok(new TransferQrSetting(settingService.getTransferQrUrlForStaff(staffId, branchId)));
     }
 
     @PutMapping("/branches/{branchId}/transfer-qr")

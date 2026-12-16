@@ -1,5 +1,6 @@
 package com.savoris.service;
 
+import com.savoris.constant.BranchStatus;
 import com.savoris.constant.ReservationStatus;
 import com.savoris.dto.request.BranchScheduleRequests;
 import com.savoris.dto.response.BranchScheduleResponses;
@@ -167,19 +168,23 @@ public class BranchScheduleService {
     public BranchScheduleResponses.OpeningHours setHours(Integer staffId, Integer branchId,
                                                          BranchScheduleRequests.OpeningHours request) {
         branchAccessGuard.check(staffId, branchId, Permission.BRANCH_SETTINGS);
-        lockBranch(branchId);
+        lockEditableBranch(branchId);
+        if (request.windows().stream().anyMatch(java.util.Objects::isNull)) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Khung giờ mở cửa không hợp lệ");
+        }
         List<BranchScheduleRequests.OpeningWindow> windows = new ArrayList<>(request.windows());
         windows.sort(Comparator.comparing(BranchScheduleRequests.OpeningWindow::dayOfWeek)
             .thenComparing(BranchScheduleRequests.OpeningWindow::openTime));
         for (int i = 0; i < windows.size(); i++) {
             BranchScheduleRequests.OpeningWindow w = windows.get(i);
+            String dayLabel = DAY_NAMES[Math.max(0, Math.min(6, w.dayOfWeek() - 1))];
             if (!w.closeTime().isAfter(w.openTime())) {
-                throw new AppException(ErrorCode.INVALID_REQUEST, "Giờ đóng cửa phải sau giờ mở cửa (thứ " + w.dayOfWeek() + ")");
+                throw new AppException(ErrorCode.INVALID_REQUEST, "Giờ đóng cửa phải sau giờ mở cửa (" + dayLabel + ")");
             }
             if (i > 0) {
                 BranchScheduleRequests.OpeningWindow prev = windows.get(i - 1);
                 if (prev.dayOfWeek().equals(w.dayOfWeek()) && w.openTime().isBefore(prev.closeTime())) {
-                    throw new AppException(ErrorCode.INVALID_REQUEST, "Hai khung giờ trùng nhau (thứ " + w.dayOfWeek() + ")");
+                    throw new AppException(ErrorCode.INVALID_REQUEST, "Hai khung giờ trùng nhau (" + dayLabel + ")");
                 }
             }
         }
@@ -211,7 +216,7 @@ public class BranchScheduleService {
     @Transactional
     public BranchScheduleResponses.Closure addClosure(Integer staffId, Integer branchId, BranchScheduleRequests.Closure request) {
         branchAccessGuard.check(staffId, branchId, Permission.BRANCH_SETTINGS);
-        lockBranch(branchId);
+        lockEditableBranch(branchId);
         if (request.date().isBefore(LocalDate.now())) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Không đặt ngày nghỉ cho ngày đã qua");
         }
@@ -232,6 +237,7 @@ public class BranchScheduleService {
     @Transactional
     public void removeClosure(Integer staffId, Integer branchId, Integer closureId) {
         branchAccessGuard.check(staffId, branchId, Permission.BRANCH_SETTINGS);
+        lockEditableBranch(branchId);
         BranchClosureEntity closure = closureRepository.findById(closureId)
             .filter(c -> c.getBranchId().equals(branchId))
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Closure not found: " + closureId));
@@ -250,7 +256,7 @@ public class BranchScheduleService {
     public BranchScheduleResponses.ReservationPolicy setPolicy(Integer staffId, Integer branchId,
                                                                BranchScheduleRequests.ReservationPolicy request) {
         branchAccessGuard.check(staffId, branchId, Permission.BRANCH_SETTINGS);
-        BranchEntity branch = lockBranch(branchId);
+        BranchEntity branch = lockEditableBranch(branchId);
         BranchScheduleResponses.ReservationPolicy before = policy(branch);
         branch.setReservationSlotMinutes(request.slotMinutes());
         branch.setReservationDurationMinutes(request.durationMinutes());
@@ -314,5 +320,13 @@ public class BranchScheduleService {
 
     private BranchEntity lockBranch(Integer branchId) {
         return branchRepository.findByIdForUpdate(branchId).orElseThrow(() -> new AppException(ErrorCode.BRANCH_NOT_FOUND));
+    }
+
+    private BranchEntity lockEditableBranch(Integer branchId) {
+        BranchEntity branch = lockBranch(branchId);
+        if (branch.getStatus() == BranchStatus.CLOSED) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Chi nhánh đã lưu trữ, không thể chỉnh sửa lịch mở cửa/đặt bàn");
+        }
+        return branch;
     }
 }

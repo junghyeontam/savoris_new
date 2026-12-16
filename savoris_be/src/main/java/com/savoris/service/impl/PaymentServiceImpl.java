@@ -757,11 +757,10 @@ public class PaymentServiceImpl implements PaymentService {
     @Transactional(readOnly = true)
     public List<CashSessionResponse> cashSessions(Integer staffId, Integer branchId, LocalDate from) {
         Integer scope = branchAccessGuard.scope(staffId, branchId, Permission.PAYMENT_VIEW);
-        if (scope == null) {
-            throw new AppException(ErrorCode.INVALID_REQUEST, "Choose a branch");
-        }
         LocalDateTime since = (from != null ? from : LocalDate.now().minusDays(7)).atStartOfDay();
-        List<CashSessionEntity> sessions = cashSessionRepository.findByBranchIdAndOpenedAtAfterOrderByOpenedAtDesc(scope, since);
+        List<CashSessionEntity> sessions = scope != null
+            ? cashSessionRepository.findByBranchIdAndOpenedAtAfterOrderByOpenedAtDesc(scope, since)
+            : cashSessionRepository.findByOpenedAtAfterOrderByOpenedAtDesc(since);
         Map<Integer, String> names = staffRepository.findAllById(sessions.stream().map(CashSessionEntity::getCashierId).distinct().toList())
             .stream().collect(Collectors.toMap(StaffEntity::getId, StaffEntity::getFullName, (a, b) -> a));
         return sessions.stream().map(s -> toSession(s, names.get(s.getCashierId()))).toList();
@@ -813,7 +812,10 @@ public class PaymentServiceImpl implements PaymentService {
             nz(s.getTotalTransfer()), nz(s.getTotalOther()), nz(s.getTotalRefundedCash()));
         BigDecimal expected = open ? s.getOpeningCash().add(live.cash()).subtract(live.refundedCash()) : nz(s.getExpectedCash());
         BigDecimal difference = s.getCountedCash() != null ? s.getCountedCash().subtract(expected) : null;
-        return new CashSessionResponse(s.getId(), s.getBranchId(), s.getCashierId(), cashierName, s.getOpenedAt(),
+        BranchEntity branch = s.getBranchId() != null ? branchRepository.findById(s.getBranchId()).orElse(null) : null;
+        return new CashSessionResponse(s.getId(), s.getBranchId(),
+            branch != null ? branch.getCode() : null, branch != null ? branch.getName() : null,
+            s.getCashierId(), cashierName, s.getOpenedAt(),
             s.getOpeningCash(), s.getClosedAt(), live.count(), live.cash(), live.card(), live.transfer(), live.other(),
             expected, s.getCountedCash(), difference, s.getNote(), live.refundedCash());
     }

@@ -1,5 +1,6 @@
 package com.savoris.service.impl;
 
+import com.savoris.constant.ApprovalStatus;
 import com.savoris.constant.ApprovalType;
 import com.savoris.constant.BranchStatus;
 import com.savoris.constant.KitchenLoadStatus;
@@ -154,9 +155,12 @@ public class DashboardServiceImpl implements DashboardService {
         Map<Integer, Long> completed = countsByBranch(orderRepository.countCompletedSinceGroupByBranch(today.atStartOfDay()));
         Map<Integer, Long> reservations = reservationRepository
             .findByReservedAtBetweenOrderByReservedAtAsc(today.atStartOfDay(), today.plusDays(1).atStartOfDay()).stream()
-            .filter(r -> r.getStatus() != ReservationStatus.CANCELLED && r.getStatus() != ReservationStatus.NO_SHOW)
+            .filter(r -> r.getStatus() != ReservationStatus.CANCELLED
+                && r.getStatus() != ReservationStatus.NO_SHOW
+                && r.getStatus() != ReservationStatus.REJECTED
+                && r.getStatus() != ReservationStatus.EXPIRED)
             .collect(Collectors.groupingBy(ReservationEntity::getBranchId, Collectors.counting()));
-        List<ApprovalRequestEntity> approvalsToday = approvalRequestRepository.findByRequestedAtAfterOrderByRequestedAtDesc(today.atStartOfDay());
+        List<ApprovalRequestEntity> pendingApprovals = approvalRequestRepository.findByStatusOrderByRequestedAtAsc(ApprovalStatus.PENDING);
         Map<Integer, BranchLoadResponse> loads = kitchenService.computeLoadOfBranches(branches);
 
         List<OverviewResponse.BranchRow> rows = new ArrayList<>();
@@ -165,8 +169,9 @@ public class DashboardServiceImpl implements DashboardService {
             int inUse = (int) tables.stream()
                 .filter(t -> t.getStatus() == TableStatus.OCCUPIED || t.getStatus() == TableStatus.AWAITING_PAYMENT).count();
             BranchLoadResponse load = loads.get(b.getId());
-            long voids = approvalsToday.stream().filter(a -> a.getBranchId().equals(b.getId()) && a.getType() == ApprovalType.VOID_ITEM).count();
-            long discounts = approvalsToday.stream().filter(a -> a.getBranchId().equals(b.getId()) && a.getType() == ApprovalType.DISCOUNT).count();
+            long voids = pendingApprovals.stream().filter(a -> a.getBranchId().equals(b.getId()) && a.getType() == ApprovalType.VOID_ITEM).count();
+            long discounts = pendingApprovals.stream().filter(a -> a.getBranchId().equals(b.getId())
+                && (a.getType() == ApprovalType.DISCOUNT || a.getType() == ApprovalType.REFUND)).count();
             rows.add(new OverviewResponse.BranchRow(b.getId(), b.getCode(), b.getName(), b.getStatus().name(),
                 todayByBranch.getOrDefault(b.getId(), BigDecimal.ZERO),
                 openOrders.getOrDefault(b.getId(), 0L), completed.getOrDefault(b.getId(), 0L),

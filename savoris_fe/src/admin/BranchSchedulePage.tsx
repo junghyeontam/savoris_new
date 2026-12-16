@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { CalendarX, Clock, Trash2 } from 'lucide-react'
 import { ApiError, del, get, post, put } from '../api/client'
 import type { BranchClosure, OpeningHours, OpeningWindow, ReservationPolicy } from '../api/admin-types'
 import { useAuth } from '../auth'
 import { ErrorNotice } from '../components/Feedback'
 import { useToast } from '../components/Toast'
-import { PageHeading } from './shared'
+import { PageHeading, todayIso } from './shared'
 import { readIntInput } from '../lib/number-input'
 
 const DAYS = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật']
@@ -50,15 +50,22 @@ export function BranchSchedulePage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const branch = branches.find((b) => b.id === branchId)
+  const loadSeqRef = useRef(0)
 
   const load = useCallback(async () => {
-    if (!branchId) return
+    const seq = ++loadSeqRef.current
+    if (!branchId) {
+      setHours(null); setClosures([]); setPolicy(null); setError('')
+      return
+    }
+    setHours(null); setClosures([]); setPolicy(null); setError('')
     try {
       const [h, c, p] = await Promise.all([
         get<OpeningHours>(`/branches/${branchId}/opening-hours`),
         get<BranchClosure[]>(`/branches/${branchId}/closures`),
         get<ReservationPolicy>(`/branches/${branchId}/reservation-policy`),
       ])
+      if (seq !== loadSeqRef.current) return
       setHours(h); setDays(DAYS.map((_, i) => formatDay(h.windows, i + 1))); setClosures(c); setPolicy(p)
       setPolicyForm({
         slotMinutes: String(p.slotMinutes),
@@ -67,14 +74,17 @@ export function BranchSchedulePage() {
         noShowGraceMinutes: String(p.noShowGraceMinutes),
       })
       setError('')
-    } catch (e) { setError(e instanceof ApiError ? e.message : 'Không tải được lịch của chi nhánh') }
+    } catch (e) {
+      if (seq !== loadSeqRef.current) return
+      setError(e instanceof ApiError ? e.message : 'Không tải được lịch của chi nhánh')
+    }
   }, [branchId])
   useEffect(() => { void load() }, [load])
 
-  async function run(label: string, call: () => Promise<unknown>) {
+  async function run(label: string, call: () => Promise<unknown>): Promise<boolean> {
     setBusy(true)
-    try { await call(); toast(label); await load() }
-    catch (e) { toast(e instanceof ApiError || e instanceof Error ? e.message : 'Không lưu được', true) }
+    try { await call(); toast(label); await load(); return true }
+    catch (e) { toast(e instanceof ApiError || e instanceof Error ? e.message : 'Không lưu được', true); return false }
     finally { setBusy(false) }
   }
 
@@ -110,7 +120,7 @@ export function BranchSchedulePage() {
     void run('Đã lưu chính sách đặt bàn', () => put(`/branches/${branchId}/reservation-policy`, {
       slotMinutes,
       durationMinutes,
-      capacity: null,
+      capacity: policy.capacity ?? null,
       pendingHoldMinutes,
       noShowGraceMinutes,
     }))
@@ -135,12 +145,12 @@ export function BranchSchedulePage() {
 
     <section className="ap-panel" aria-labelledby="closures-title">
       <h2 id="closures-title"><CalendarX size={16} /> Ngày nghỉ</h2>
-      <form className="ap-form" onSubmit={(e) => {
+      <form className="ap-form" onSubmit={async (e) => {
         e.preventDefault()
-        void run('Đã thêm ngày nghỉ', () => post(`/branches/${branchId}/closures`, { date: closureDate, reason: closureReason || null }))
-          .then(() => { setClosureDate(''); setClosureReason('') })
+        const ok = await run('Đã thêm ngày nghỉ', () => post(`/branches/${branchId}/closures`, { date: closureDate, reason: closureReason || null }))
+        if (ok) { setClosureDate(''); setClosureReason('') }
       }}>
-        <label>Ngày<input type="date" required value={closureDate} onChange={(e) => setClosureDate(e.target.value)} /></label>
+        <label>Ngày<input type="date" required min={todayIso()} value={closureDate} onChange={(e) => setClosureDate(e.target.value)} /></label>
         <label>Lý do<input maxLength={200} value={closureReason} onChange={(e) => setClosureReason(e.target.value)} placeholder="Nghỉ lễ, sửa chữa…" /></label>
         <button disabled={busy}>Thêm ngày nghỉ</button>
       </form>

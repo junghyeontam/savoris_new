@@ -41,8 +41,8 @@ public class CustomerController {
     @PreAuthorize(Can.CUSTOMER_MANAGE)
     @Operation(summary = "Lấy thông tin khách hàng")
     @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<CustomerResponse> getCustomer(@PathVariable Integer customerId) {
-        return ResponseEntity.ok(customerService.getCustomer(customerId));
+    public ResponseEntity<CustomerResponse> getCustomer(@CurrentUser Integer actorId, @PathVariable Integer customerId) {
+        return ResponseEntity.ok(customerService.getCustomer(actorId, customerId));
     }
 
     @PutMapping("/{customerId}")
@@ -87,15 +87,16 @@ public class CustomerController {
     @PreAuthorize(Can.CUSTOMER_MANAGE)
     @Operation(summary = "Tìm khách theo số điện thoại", description = "Phục vụ hỏi SĐT để tích / dùng điểm")
     @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<CustomerResponse> findByPhone(@RequestParam String phone) {
-        return ResponseEntity.ok(customerService.findByPhone(phone));
+    public ResponseEntity<CustomerResponse> findByPhone(@CurrentUser Integer actorId, @RequestParam String phone) {
+        return ResponseEntity.ok(customerService.findByPhone(actorId, phone));
     }
 
     @GetMapping("/{customerId}/points")
     @PreAuthorize(Can.CUSTOMER_MANAGE)
     @Operation(summary = "Lịch sử điểm", description = "Điểm cộng khi hoàn tất đơn, trừ khi dùng; mới nhất trước")
     @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<List<PointTransactionResponse>> pointHistory(@PathVariable Integer customerId) {
+    public ResponseEntity<List<PointTransactionResponse>> pointHistory(@CurrentUser Integer actorId, @PathVariable Integer customerId) {
+        customerService.getCustomer(actorId, customerId);
         return ResponseEntity.ok(loyaltyService.history(customerId));
     }
 }

@@ -91,8 +91,10 @@ public class RoleAssignmentServiceImpl implements RoleAssignmentService {
             if (branchId == null) {
                 throw new AppException(ErrorCode.INVALID_REQUEST, "A branch is required for role " + role);
             }
-            if (!branchRepository.existsById(branchId)) {
-                throw new AppException(ErrorCode.BRANCH_NOT_FOUND);
+            com.savoris.entity.BranchEntity b = branchRepository.findById(branchId)
+                .orElseThrow(() -> new AppException(ErrorCode.BRANCH_NOT_FOUND));
+            if (b.getStatus() == com.savoris.constant.BranchStatus.CLOSED) {
+                throw new AppException(ErrorCode.INVALID_STATE, "Không thể gán quyền cho chi nhánh đã lưu trữ");
             }
         }
         checkCanManage(actorId, staff, branchId, role);

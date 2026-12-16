@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Ban, Check, CheckCircle2, Copy, Download, FileSpreadsheet, Landmark, Maximize2, Package, PackageCheck, Printer, QrCode, RefreshCw, Scissors, ShoppingBag, Undo2, Wallet, X } from 'lucide-react'
-import { ApiError, get, post, postWithHeaders, put } from '../api/client'
+import { ApiError, get, post, postWithHeaders, put, subscribeEvents } from '../api/client'
 import { mediaUrl } from '../api/site'
 import type { OrderResponse } from '../api/types'
 import type { ApprovalResponse, CashSessionResponse, InvoiceResponse, OrderVietQrResponse } from '../api/admin-types'
@@ -14,7 +14,7 @@ import { chime, unlockSound } from '../lib/chime'
 import { ITEM_STATUS_LABEL, ORDER_TYPE_LABEL } from '../lib/format'
 import { bankDisplayName } from '../lib/vietqr-banks'
 import { readDecimalInput, readIntInput } from '../lib/number-input'
-import { PageHeading, clock, dayTime, downloadCsv, downloadExcel, todayIso, useLiveBranch, vnd } from './shared'
+import { PageHeading, clock, dayTime, downloadCsv, downloadExcel, shiftIso, todayIso, useLiveBranch, vnd } from './shared'
 import { CounterOrderComposer } from './CounterOrderComposer'
 
 type Tab = 'till' | 'approvals' | 'invoices' | 'sessions' | 'mine'
@@ -30,7 +30,7 @@ export function BillingPage({ branchId: forBranch, viewOnly: forcedView }: { bra
     ...(cashier ? [['till', 'Chờ thanh toán'] as [Tab, string]] : []),
     ...(seesApprovals ? [['approvals', 'Hàng chờ duyệt'] as [Tab, string]] : []),
     ['invoices', 'Hóa đơn'],
-    ...(can('PAYMENT_VIEW') && branchId ? [['sessions', 'Ca thu ngân'] as [Tab, string]] : []),
+    ...(can('PAYMENT_VIEW') ? [['sessions', 'Ca thu ngân'] as [Tab, string]] : []),
     ...(cashier ? [['mine', 'Yêu cầu của tôi'] as [Tab, string]] : []),
   ]
   const [tab, setTab] = useState<Tab>(tabs[0][0])
@@ -45,7 +45,7 @@ export function BillingPage({ branchId: forBranch, viewOnly: forcedView }: { bra
     {activeTab === 'till' && branchId && <Till branchId={branchId} />}
     {activeTab === 'approvals' && <ApprovalQueue branchId={branchId} decide={decides} />}
     {activeTab === 'invoices' && <Invoices branchId={branchId} canRefund={!viewOnly && can('REFUND_REQUEST')} canSettle={!viewOnly && can('PAYMENT_TAKE')} />}
-    {activeTab === 'sessions' && branchId && <CashSessions branchId={branchId} />}
+    {activeTab === 'sessions' && <CashSessions branchId={branchId} />}
     {activeTab === 'mine' && <MyRequests />}
   </div>
 }
@@ -715,10 +715,12 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
 // ── Approvals ─────────────────────────────────────────────────────────────────────────────────────────
 
 function ApprovalQueue({ branchId, decide }: { branchId?: number; decide: boolean }) {
+  const { branches } = useAuth()
   const toast = useToast()
   const [rows, setRows] = useState<ApprovalResponse[]>([])
   const [history, setHistory] = useState(false)
   const [error, setError] = useState('')
+  const branchMap = useMemo(() => new Map(branches.map((b) => [b.id, b])), [branches])
   const load = useCallback(async () => {
     try {
       const q = new URLSearchParams({ status: history ? 'ALL' : 'PENDING', days: '7' })
@@ -728,6 +730,10 @@ function ApprovalQueue({ branchId, decide }: { branchId?: number; decide: boolea
   }, [branchId, history])
   useEffect(() => { void load() }, [load])
   useLiveBranch(branchId, () => { void load() })
+  useEffect(() => {
+    if (branchId || typeof subscribeEvents !== 'function') return
+    return subscribeEvents('/approvals/events', () => { void load() }, () => {})
+  }, [branchId, load])
 
   async function approve(r: ApprovalResponse) {
     try { await put(`/approvals/${r.id}/approve`, {}); toast('Đã duyệt'); await load() }
@@ -744,9 +750,14 @@ function ApprovalQueue({ branchId, decide }: { branchId?: number; decide: boolea
     <div className="ad-panel-head"><h2>{history ? 'Yêu cầu 7 ngày qua' : 'Đang chờ duyệt'}</h2>
       <label className="ad-check"><input type="checkbox" checked={history} onChange={(e) => setHistory(e.target.checked)} /> Xem cả đã xử lý</label></div>
     {error && <ErrorNotice message={error} onRetry={() => void load()} />}
-    <ul className="ad-approvals">{rows.map((r) => <li key={r.id} className={`is-${r.status.toLowerCase()}`}>
+    <ul className="ad-approvals">{rows.map((r) => {
+      const b = branchMap.get(r.branchId)
+      return <li key={r.id} className={`is-${r.status.toLowerCase()}`}>
       <div className="ad-approval-main">
-        <strong>{APPROVAL_TYPE_LABEL[r.type]}{r.type === 'DISCOUNT' ? ` ${r.discountPercent}%` : ''}</strong>
+        <strong>
+          {!branchId && <span className="ad-branch-pill" style={{ marginRight: 6 }}>{b ? `${b.code} · ${b.name}` : `CN #${r.branchId}`}</span>}
+          {APPROVAL_TYPE_LABEL[r.type]}{r.type === 'DISCOUNT' ? ` ${r.discountPercent}%` : ''}
+        </strong>
         <span>{r.tableName ? `Bàn ${r.tableName} · ` : ''}{r.orderCode}{r.itemName ? ` · ${r.quantity} × ${r.itemName}` : ''}{r.amount != null ? ` · ${vnd(r.amount)}` : ''}</span>
         <span>Lý do: {r.reason}</span>
         <small>{r.requestedByName} ({ROLE_NAME[r.requestedByRole ?? ''] ?? r.requestedByRole}) · {dayTime(r.requestedAt)}
@@ -756,7 +767,7 @@ function ApprovalQueue({ branchId, decide }: { branchId?: number; decide: boolea
       {r.status === 'PENDING' && decide
         ? <div className="ad-approval-actions"><button onClick={() => void approve(r)}><Check size={16} /> Duyệt</button><button className="ap-secondary" onClick={() => void reject(r)}><X size={16} /> Từ chối</button></div>
         : <span className={`ap-status ${approvalDone(r.status) ? 'active' : r.status === 'PENDING' ? 'pending' : ''}`}>{APPROVAL_STATUS_LABEL[r.status]}</span>}
-    </li>)}
+    </li>})}
       {rows.length === 0 && <li className="ad-muted">{history ? 'Chưa có yêu cầu nào.' : 'Không có yêu cầu chờ duyệt.'}</li>}</ul>
   </section>
 }
@@ -839,8 +850,9 @@ function Invoices({ branchId, canRefund, canSettle }: { branchId?: number; canRe
   }, [visibleRows])
   const total = visibleRows.reduce((s, r) => s + r.amount, 0)
   const refunded = visibleRows.reduce((s, r) => s + (r.refundedAmount ?? (r.status === 'REFUNDED' ? r.amount : 0)), 0)
-  const header = ['Hóa đơn', 'Chi nhánh', 'Loại', 'Bàn', 'Tạm tính', 'Giảm giá', 'VAT', 'Thanh toán', 'Phương thức', 'Trạng thái', 'Thu ngân', 'Thời gian']
+  const header = ['Hóa đơn', 'Chi nhánh', 'Loại', 'Bàn', 'Tạm tính', 'Giảm giá', 'VAT', 'Thanh toán', 'Đã hoàn', 'Phương thức', 'Trạng thái', 'Thu ngân', 'Thời gian']
   const exportRows = visibleRows.map((r) => [r.orderCode, r.branchCode ?? '', ORDER_TYPE_LABEL[r.orderType] ?? r.orderType, r.tableName ?? '', r.subtotal, r.discount, r.vatAmount, r.amount,
+    r.refundedAmount ?? (r.status === 'REFUNDED' ? r.amount : 0),
     PAYMENT_METHOD_LABEL[r.method] ?? r.method, r.status === 'REFUNDED' ? 'Đã hoàn' : 'Đã thanh toán', r.cashierName ?? '', dayTime(r.paidAt)])
 
   return <section className="ad-panel">
@@ -866,7 +878,7 @@ function Invoices({ branchId, canRefund, canSettle }: { branchId?: number; canRe
     </div>
     <div className="ap-table-wrap"><table className="ap-table ad-num">
       <thead><tr><th>Hóa đơn</th>{!branchId && <th className="is-left">CN</th>}<th className="is-left">Bàn / loại</th><th>Giảm giá</th><th>Thanh toán</th><th className="is-left">Phương thức</th><th className="is-left">Thu ngân</th><th className="is-left">Lúc</th><th /></tr></thead>
-      <tbody>{visibleRows.map((r) => <tr key={r.paymentId}>
+      <tbody>{visibleRows.map((r) => <Fragment key={r.paymentId}><tr>
         <td><strong>{r.orderCode}</strong>{r.status === 'REFUNDED' && <small className="ad-down">Đã hoàn {dayTime(r.refundedAt)}</small>}
           {r.status === 'PAID' && (r.refundedAmount ?? 0) > 0 && <small className="ad-down">Đã hoàn {vnd(r.refundedAmount)}</small>}
           {(r.refundPendingAmount ?? 0) > 0 && <small className="ad-hint">Đang hoàn {vnd(r.refundPendingAmount)}</small>}</td>
@@ -879,25 +891,48 @@ function Invoices({ branchId, canRefund, canSettle }: { branchId?: number; canRe
         <td className="is-left">{dayTime(r.paidAt)}</td>
         <td>{canRefund && refundableOf(r) > 0 && <button className="ap-text-button" onClick={() => void refund(r)}><Undo2 size={14} /> Hoàn tiền</button>}
           {((r.refundedAmount ?? 0) > 0 || (r.refundPendingAmount ?? 0) > 0) && <button className="ap-text-button" onClick={() => void showRefunds(r)}>{open === r.paymentId ? 'Ẩn' : 'Các lần hoàn'}</button>}</td>
-      </tr>)}
-        {open != null && <tr><td colSpan={9}><ul className="ad-list">{refunds.map((x) => <li key={x.id}>
+      </tr>
+        {open === r.paymentId && <tr><td colSpan={branchId ? 8 : 9}><ul className="ad-list">{refunds.map((x) => <li key={x.id}>
           <span><b>{vnd(x.amount)}</b> · {REFUND_STATUS_LABEL[x.status] ?? x.status} · {x.reason}{x.externalReference ? ` · mã ${x.externalReference}` : ''}{x.failureReason ? ` · ${x.failureReason}` : ''}</span>
           {canSettle && x.status === 'PROCESSING' && <span><button className="ap-text-button" onClick={() => void settle(x, true)}>Đã chuyển hoàn</button><button className="ap-text-button" onClick={() => void settle(x, false)}>Không thành công</button></span>}
         </li>)}</ul></td></tr>}
-        {rows.length === 0 && <tr><td colSpan={9} className="ad-muted">Không có hóa đơn trong khoảng ngày này.</td></tr>}</tbody>
+      </Fragment>)}
+        {visibleRows.length === 0 && <tr><td colSpan={branchId ? 8 : 9} className="ad-muted">Không có hóa đơn phù hợp trong khoảng ngày này.</td></tr>}</tbody>
     </table></div>
   </section>
 }
 
-function CashSessions({ branchId }: { branchId: number }) {
+function CashSessions({ branchId }: { branchId?: number }) {
+  const [from, setFrom] = useState(() => shiftIso(todayIso(), -6))
   const [rows, setRows] = useState<CashSessionResponse[]>([])
-  useEffect(() => { get<CashSessionResponse[]>(`/payments/cash-sessions?branchId=${branchId}`).then(setRows).catch(() => setRows([])) }, [branchId])
-  return <section className="ad-panel"><h2>Ca thu ngân 7 ngày qua</h2>
+  const [error, setError] = useState('')
+  const load = useCallback(async () => {
+    try {
+      const q = new URLSearchParams({ from })
+      if (branchId) q.set('branchId', String(branchId))
+      setRows(await get<CashSessionResponse[]>(`/payments/cash-sessions?${q}`))
+      setError('')
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Không tải được ca thu ngân')
+    }
+  }, [branchId, from])
+  useEffect(() => { void load() }, [load])
+  const colSpan = branchId ? 12 : 13
+  return <section className="ad-panel">
+    <div className="ad-panel-head">
+      <h2>Ca thu ngân</h2>
+      <div className="ad-row">
+        <label className="ap-filter-label">Từ ngày<input type="date" value={from} max={todayIso()} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
+      </div>
+    </div>
+    {error && <ErrorNotice message={error} onRetry={() => void load()} />}
     <div className="ap-table-wrap"><table className="ap-table ad-num">
-      <thead><tr><th>Thu ngân</th><th className="is-left">Mở</th><th className="is-left">Chốt</th><th>Hóa đơn</th><th>Tiền mặt</th><th>Thẻ</th><th>Chuyển khoản</th><th>Tiền mặt dự kiến</th><th>Đếm được</th><th>Chênh lệch</th></tr></thead>
-      <tbody>{rows.map((s) => <tr key={s.id}><td>{s.cashierName}</td><td className="is-left">{dayTime(s.openedAt)}</td><td className="is-left">{s.closedAt ? dayTime(s.closedAt) : <span className="ap-status pending">Đang mở</span>}</td>
-        <td>{s.invoiceCount}</td><td>{vnd(s.totalCash)}</td><td>{vnd(s.totalCard)}</td><td>{vnd(s.totalTransfer)}</td><td>{vnd(s.expectedCash)}</td>
+      <thead><tr>{!branchId && <th className="is-left">Chi nhánh</th>}<th>Thu ngân</th><th className="is-left">Mở</th><th className="is-left">Chốt</th><th>Tiền đầu ca</th><th>Hóa đơn</th><th>Tiền mặt</th><th>Thẻ</th><th>Chuyển khoản</th><th>Hoàn TM</th><th>Tiền mặt dự kiến</th><th>Đếm được</th><th>Chênh lệch</th></tr></thead>
+      <tbody>{rows.map((s) => <tr key={s.id}>
+        {!branchId && <td className="is-left">{s.branchCode ? `${s.branchCode} · ${s.branchName ?? ''}` : `CN #${s.branchId}`}</td>}
+        <td>{s.cashierName}</td><td className="is-left">{dayTime(s.openedAt)}</td><td className="is-left">{s.closedAt ? dayTime(s.closedAt) : <span className="ap-status pending">Đang mở</span>}</td>
+        <td>{vnd(s.openingCash)}</td><td>{s.invoiceCount}</td><td>{vnd(s.totalCash)}</td><td>{vnd(s.totalCard)}</td><td>{vnd(s.totalTransfer)}</td><td>{vnd(s.totalRefundedCash)}</td><td>{vnd(s.expectedCash)}</td>
         <td>{s.countedCash != null ? vnd(s.countedCash) : '—'}</td><td className={(s.difference ?? 0) < 0 ? 'ad-down' : ''}>{s.difference != null ? vnd(s.difference) : '—'}</td></tr>)}
-        {rows.length === 0 && <tr><td colSpan={10} className="ad-muted">Chưa có ca nào.</td></tr>}</tbody>
+        {rows.length === 0 && <tr><td colSpan={colSpan} className="ad-muted">Chưa có ca nào từ {from}.</td></tr>}</tbody>
     </table></div></section>
 }

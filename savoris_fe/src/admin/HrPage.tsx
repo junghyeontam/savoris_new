@@ -716,13 +716,13 @@ function DailyAttendanceTab({ branchId, canManage }: { branchId?: number; canMan
                           </small>
                         )}
                       </>
-                    ) : preview ? (
+                    ) : editable && preview ? (
                       <>
                         <span className="ad-muted">~{vnd(preview.totalPay)}</span>
                         <small className="ad-muted">Tạm tính · {num(preview.workUnits)} công</small>
                       </>
                     ) : (
-                      <span className="ad-muted">Chưa lưu</span>
+                      <span className="ad-muted">Chưa chấm</span>
                     )}
                   </td>
                   {editable && (
@@ -766,7 +766,9 @@ function DailyAttendanceTab({ branchId, canManage }: { branchId?: number; canMan
               <tr>
                 <td colSpan={editable ? 10 : 9} className="ad-muted">
                   {(board?.employees.length ?? 0) === 0
-                    ? <>Chưa có nhân viên hợp lệ vào ngày {formatDateVi(date)}. Bấm <b>Thêm nhân viên</b> để tạo hồ sơ.</>
+                    ? (editable
+                      ? <>Chưa có nhân viên hợp lệ vào ngày {formatDateVi(date)}. Bấm <b>Thêm nhân viên</b> để tạo hồ sơ.</>
+                      : `Chưa có dữ liệu chấm công ngày ${formatDateVi(date)}.`)
                     : 'Không tìm thấy nhân viên phù hợp với bộ lọc hiện tại.'}
                 </td>
               </tr>

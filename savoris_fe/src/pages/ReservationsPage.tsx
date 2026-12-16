@@ -4,7 +4,8 @@ import { ApiError, get, patch, post, put, subscribeEvents } from '../api/client'
 import type { ReservationHistoryLine, ReservationView, TableView, WaitlistEntryResponse } from '../api/admin-types'
 import { useAuth } from '../auth'
 import { ErrorNotice } from '../components/Feedback'
-import { RESERVATION_STATUS_LABEL } from '../lib/access'
+import { RESERVATION_STATUS_LABEL, isOwner } from '../lib/access'
+import { PageHeading } from '../admin/shared'
 import { VN_PHONE_ERROR, isValidVnPhone, normalizeVnPhone } from '../lib/phone'
 import { readIntInput } from '../lib/number-input'
 
@@ -46,13 +47,11 @@ export function actionsFor(row: ReservationView, today: string, now = Date.now()
 }
 
 export function ReservationsPage() {
-  const { session, branches, chainWide, can, branchId: headerBranchId, setBranchId: setHeaderBranchId } = useAuth()
-  const manage = can('RESERVATION_MANAGE')
+  const { session, branches, chainWide, can, branchId: headerBranchId } = useAuth()
+  const viewOnly = isOwner(can)
+  const manage = !viewOnly && can('RESERVATION_MANAGE')
   const scopedBranch = session?.staff.branchId ?? undefined
-  const [branchId, setBranchId] = useState<number | undefined>(chainWide ? headerBranchId : scopedBranch)
-  useEffect(() => {
-    setBranchId(chainWide ? headerBranchId : scopedBranch)
-  }, [chainWide, headerBranchId, scopedBranch])
+  const branchId = chainWide ? headerBranchId : scopedBranch
   const [date, setDate] = useState(day)
   const [status, setStatus] = useState('')
   const [rows, setRows] = useState<ReservationView[]>([])
@@ -164,16 +163,24 @@ export function ReservationsPage() {
   const pending = rows.filter((r) => r.status === 'PENDING').length
 
   return <div className="ap-page">
-    <div className="ap-heading"><div><span className="ap-kicker">SAVORIS · TIẾP ĐÓN</span><h1>Đặt bàn</h1><p>Xác nhận, xếp bàn và theo dõi lịch hẹn theo ngày.</p></div>
-      <div className="ap-heading-actions">
-        {chainWide && <label className="ap-filter-label">Chi nhánh<select aria-label="Chi nhánh" value={branchId ?? ''} onChange={(e) => { const next = e.target.value ? Number(e.target.value) : undefined; setBranchId(next); setHeaderBranchId(next ?? null) }}><option value="">Tất cả chi nhánh</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.code} · {b.name}</option>)}</select></label>}
+    <PageHeading
+      kicker="SAVORIS · TIẾP ĐÓN"
+      title="Đặt bàn"
+      viewOnly={viewOnly}
+      subtitle="Xác nhận, xếp bàn và theo dõi lịch hẹn theo ngày."
+      actions={<>
         <label className="ap-filter-label">Ngày<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
         <label className="ap-filter-label">Trạng thái<select aria-label="Trạng thái" value={status} onChange={(e) => setStatus(e.target.value)}>{STATUS_FILTERS.map((value) => <option key={value} value={value}>{label(value)}</option>)}</select></label>
         {manage && branchId && <button className="ap-primary" onClick={() => setDialog({ kind: 'create' })}><Plus size={15} /> Đặt bàn mới</button>}
-      </div>
-    </div>
+      </>}
+    />
     {error && <ErrorNotice message={error} />}
     {!branchId && !chainWide && <div className="ap-empty">Tài khoản chưa được gán chi nhánh.</div>}
+    {wholeChain && (
+      <div className="ad-muted" style={{ marginBottom: 10, fontSize: 13 }}>
+        Đang xem đặt bàn toàn chuỗi · chọn một chi nhánh ở thanh <strong>Phạm vi</strong> phía trên để xem danh sách chờ bàn (Waitlist).
+      </div>
+    )}
     {(branchId || chainWide) && <>
       <div className="ap-res-summary">
         <span className={`ap-live${live ? ' on' : ''}`} role="status">{live ? 'Trực tiếp · tự cập nhật khi khách đặt' : 'Đang kết nối lại… danh sách vẫn tự làm mới'}</span>

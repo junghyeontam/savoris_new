@@ -1,6 +1,7 @@
 import { Check, CreditCard, FileSpreadsheet, Flame, History, Package, PackageCheck, Plus, Save, Send, ShoppingBag, Trash2, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { downloadExcel, todayIso } from '../admin/shared'
+import { ViewOnlyBadge, downloadExcel, todayIso } from '../admin/shared'
+import { isOwner } from '../lib/access'
 import { ApiError, get, post, put } from '../api/client'
 import type { BranchResponse, IngredientResponse, InventoryResponse, PurchaseOrderResponse, SupplierResponse } from '../api/types'
 import type { StockMovementResponse } from '../api/admin-types'
@@ -250,9 +251,9 @@ export function Stock() {
     if (historyIngredientId !== 'ALL' && String(m.ingredientId) !== historyIngredientId) return false
     if (historyType === 'ALL') return true
     if (historyType === 'EXPORT') return m.type === 'EXPORT_KITCHEN' || m.type === 'EXPORT_USAGE'
-    if (historyType === 'TRANSFER') return m.type === 'TRANSFER_IN' || m.type === 'TRANSFER_OUT'
     return m.type === historyType
   })
+  const loadError = stock.error || orders.error || movements.error || low.error || ''
 
   function handleExportExcel() {
     const scopeSlug = branch ? (branch.code ?? `cn-${branch.id}`).toLowerCase() : 'toan-chuoi'
@@ -349,7 +350,7 @@ export function Stock() {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>Kho &amp; nhập hàng · {branch ? branch.name : 'Toàn chuỗi'}</h1>
+          <h1>Kho &amp; nhập hàng · {branch ? branch.name : 'Toàn chuỗi'}{isOwner(can) && <ViewOnlyBadge />}</h1>
           <p>
             {isChainView
               ? 'Theo dõi tồn kho, phiếu nhập hàng và lịch sử xuất/nhập của tất cả cửa hàng.'
@@ -381,7 +382,7 @@ export function Stock() {
         )}
       </div>
 
-      {error && <div style={{ marginBottom: 16 }}><ErrorNotice message={error} /></div>}
+      {(error || loadError) && <div style={{ marginBottom: 16 }}><ErrorNotice message={error || loadError} onRetry={() => { setError(null); void reloadAll() }} /></div>}
 
       <div className="stock-tabs-row">
         <div className="ad-tabs" role="tablist" aria-label="Phân mục kho">
@@ -603,7 +604,7 @@ export function Stock() {
                     <th className="right">Tổng tiền</th>
                     <th>Trạng thái / Thanh toán</th>
                     <th>Thời gian</th>
-                    <th className="actions"><span className="sr-only">Thao tác</span></th>
+                    {canManage && <th className="actions"><span className="sr-only">Thao tác</span></th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -638,6 +639,7 @@ export function Stock() {
                           </div>
                         </td>
                         <td className="cell-muted">{dateTime(o.receivedAt ?? o.createdAt)}</td>
+                        {canManage && (
                         <td className="actions">
                           <div className="row">
                             {o.status === 'DRAFT' && canManage && (
@@ -677,6 +679,7 @@ export function Stock() {
                             )}
                           </div>
                         </td>
+                        )}
                       </tr>
                     )
                   })}
@@ -710,7 +713,6 @@ export function Stock() {
                   <option value="ADJUSTMENT">Kiểm kho</option>
                   <option value="WASTE">Báo hủy</option>
                   <option value="EXPORT">Xuất bếp</option>
-                  <option value="TRANSFER">Chuyển kho</option>
                 </select>
               </label>
               <label className="row" style={{ gap: 6, fontSize: 13 }}>

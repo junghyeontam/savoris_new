@@ -32,7 +32,8 @@ public class DishReviewController {
         @Size(max = 1000, message = "Nội dung đánh giá tối đa 1000 ký tự") String comment
     ) {}
 
-    public record ModerateReviewRequest(boolean hidden, @Size(max = 500) String note) {}
+    public record ModerateReviewRequest(@NotNull(message = "Thiếu trạng thái ẩn/hiện") Boolean hidden,
+                                        @Size(max = 500) String note) {}
 
     /** Public: rating summary across all dishes for menu showcase badges */
     @GetMapping("/public/reviews/summary")

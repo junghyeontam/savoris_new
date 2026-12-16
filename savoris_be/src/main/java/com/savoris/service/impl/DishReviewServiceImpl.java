@@ -107,6 +107,10 @@ public class DishReviewServiceImpl implements DishReviewService {
         if (!review.getCustomerId().equals(customerId)) {
             throw new AppException(ErrorCode.FORBIDDEN, "Bạn không có quyền xóa đánh giá của khách hàng khác");
         }
+        if (review.isHidden()) {
+            throw new AppException(ErrorCode.FORBIDDEN,
+                "Đánh giá đã bị quản trị viên ẩn do vi phạm nội quy nên không thể tự xóa.");
+        }
         dishReviewRepository.delete(review);
     }
 
@@ -129,6 +133,9 @@ public class DishReviewServiceImpl implements DishReviewService {
         DishReviewEntity review = dishReviewRepository.findById(reviewId)
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Không tìm thấy đánh giá"));
         boolean before = review.isHidden();
+        if (before == hidden) {
+            return reviewView(review);
+        }
         review.setHidden(hidden);
         review.setModeratedBy(staffId);
         DishReviewEntity saved = dishReviewRepository.save(review);
@@ -144,6 +151,10 @@ public class DishReviewServiceImpl implements DishReviewService {
             note
         );
 
+        return reviewView(saved);
+    }
+
+    private ReviewView reviewView(DishReviewEntity saved) {
         String dishName = menuItemRepository.findById(saved.getMenuItemId())
             .map(MenuItemEntity::getName).orElse("Món #" + saved.getMenuItemId());
         String customerName = customerRepository.findById(saved.getCustomerId())

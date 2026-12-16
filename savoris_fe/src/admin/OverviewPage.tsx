@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Banknote, CalendarDays, CheckCircle2, ChevronRight, ClipboardList, TrendingDown, TrendingUp } from 'lucide-react'
+import { AlertTriangle, Banknote, CalendarDays, CheckCircle2, ChevronRight, ClipboardList, TrendingDown, TrendingUp } from 'lucide-react'
 import { ApiError, get } from '../api/client'
 import type { OverviewResponse } from '../api/admin-types'
 import { useAuth } from '../auth'
@@ -16,12 +16,19 @@ export function OverviewPage() {
   const owner = isOwner(can)
   const [data, setData] = useState<OverviewResponse | null>(null)
   const [error, setError] = useState('')
+  const reqIdRef = useRef(0)
 
   const load = useCallback(async () => {
+    const reqId = ++reqIdRef.current
     try {
-      setData(await get<OverviewResponse>(`/dashboard/overview${branchId ? `?branchId=${branchId}` : ''}`))
+      const res = await get<OverviewResponse>(`/dashboard/overview${branchId ? `?branchId=${branchId}` : ''}`)
+      if (reqId !== reqIdRef.current) return
+      setData(res)
       setError('')
-    } catch (e) { setError(e instanceof ApiError ? e.message : 'Không tải được tổng quan') }
+    } catch (e) {
+      if (reqId !== reqIdRef.current) return
+      setError(e instanceof ApiError ? e.message : 'Không tải được tổng quan')
+    }
   }, [branchId])
   useEffect(() => {
     void load()
@@ -87,6 +94,41 @@ export function OverviewPage() {
           <small>Bàn đang phục vụ: {tablesInUse}/{tablesTotal}</small>
         </div>
       </div>
+
+      {data.alerts.length > 0 && (
+        <section className="ad-panel" aria-label="Cảnh báo vận hành cần chú ý" style={{ marginBottom: 16 }}>
+          <div className="ad-panel-head" style={{ marginBottom: 10 }}>
+            <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}>
+              <AlertTriangle size={17} color="#D97706" aria-hidden="true" />
+              Cảnh báo vận hành ({data.alerts.length})
+            </h2>
+          </div>
+          <ul className="ad-list">
+            {data.alerts.map((a, idx) => (
+              <li
+                key={`${a.type}-${a.branchId ?? 'chain'}-${idx}`}
+                style={{
+                  borderLeft: `3px solid ${a.severity === 'critical' ? '#DC2626' : '#D97706'}`,
+                  paddingLeft: 10,
+                }}
+              >
+                <span>
+                  <span className={`ap-status ${a.severity === 'critical' ? 'pending' : ''}`} style={{ marginRight: 8 }}>
+                    {a.severity === 'critical' ? 'Khẩn' : 'Lưu ý'}
+                  </span>
+                  {a.branchName ? <strong>{a.branchName}: </strong> : null}
+                  {a.message}
+                </span>
+                {a.branchId != null && (
+                  <button type="button" className="ap-text-button" onClick={() => openBranch(a.branchId!)}>
+                    Xem chi nhánh
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="ap-branch-overview" aria-labelledby="ov-branches">
         <div className="ap-branch-overview-head">
