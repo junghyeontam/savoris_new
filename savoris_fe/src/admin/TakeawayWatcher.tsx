@@ -3,18 +3,18 @@ import { get, subscribeEvents } from '../api/client'
 import type { OrderManagementResponse } from '../api/types'
 import { useAuth } from '../auth'
 import { useToast } from '../components/Toast'
-import { isChainWide, isWaiter } from '../lib/access'
+import { isChainWide } from '../lib/access'
 import { shiftIso, todayIso } from './shared'
 
 /**
  * Watches incoming takeaway orders awaiting confirmation across the user's authorized scope
- * (whole chain for OWNER/ACCOUNTANT so orders in other branches are never missed, own branch for branch staff).
+ * (whole chain for OWNER so orders in other branches are never missed, own branch for branch staff).
  */
 export function useTakeawayWatcher() {
   const { session, can, branchId } = useAuth()
   const toast = useToast()
   const chain = isChainWide(can)
-  const watches = Boolean(session) && !isWaiter(can) && (can('TAKEAWAY_VIEW') || can('ORDER_VIEW'))
+  const watches = Boolean(session) && (can('TAKEAWAY_VIEW') || can('ORDER_VIEW'))
   const [pending, setPending] = useState(0)
   const prevRef = useRef<number | null>(null)
 

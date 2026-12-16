@@ -19,7 +19,6 @@ import {
   StickyNote,
   Ticket,
   Trash2,
-  Truck,
   UserRound,
   Utensils,
   UtensilsCrossed,
@@ -118,7 +117,6 @@ export function CounterOrderComposer({
   const canApplyDiscount = typeof can === 'function' ? can('DISCOUNT_APPLY') : true
 
   const [now, setNow] = useState(() => new Date())
-  const [orderType, setOrderType] = useState<'TAKEAWAY' | 'DELIVERY'>('TAKEAWAY')
   const [menu, setMenu] = useState<BranchMenuItemResponse[]>([])
   const [categories, setCategories] = useState<MenuCategoryResponse[]>([])
   const [loading, setLoading] = useState(true)
@@ -342,7 +340,7 @@ export function CounterOrderComposer({
     try {
       const created = await post<OrderResponse>('/orders', {
         branchId,
-        orderType,
+        orderType: 'TAKEAWAY',
         ...(customer?.id ? { customerId: customer.id } : {}),
         ...(promoCheck && promoCode.trim() ? { promotionCode: promoCode.trim() } : {}),
         ...(customer?.id && pointsToUse > 0 ? { pointsToUse } : {}),
@@ -354,7 +352,7 @@ export function CounterOrderComposer({
           ...(i.allergyNote.trim() ? { allergyNote: i.allergyNote.trim() } : {}),
         })),
       })
-      toast(`Đã tạo đơn ${orderType === 'TAKEAWAY' ? 'mang về' : 'giao hàng'} ${created.code} — chọn phương thức để thu tiền`)
+      toast(`Đã tạo đơn mang về ${created.code} — chọn phương thức để thu tiền`)
       await onCreated(created)
     } catch (e) {
       const msg = e instanceof ApiError ? e.message : 'Không tạo được đơn tại quầy'
@@ -582,29 +580,13 @@ export function CounterOrderComposer({
             )}
           </div>
 
-          {/* ORDER TYPE & CUSTOMER QUICK PILLS */}
+          {/* ORDER TYPE BADGE */}
           <div className="posc-receipt-controls">
-            <div className="posc-type-switch" role="radiogroup" aria-label="Loại đơn tại quầy">
-              <button
-                type="button"
-                role="radio"
-                aria-checked={orderType === 'TAKEAWAY'}
-                className={orderType === 'TAKEAWAY' ? 'is-on' : ''}
-                onClick={() => setOrderType('TAKEAWAY')}
-              >
+            <div className="posc-type-switch" aria-label="Loại đơn tại quầy">
+              <span className="is-on" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', fontWeight: 600 }}>
                 <ShoppingBag size={14} />
-                Mang về
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={orderType === 'DELIVERY'}
-                className={orderType === 'DELIVERY' ? 'is-on' : ''}
-                onClick={() => setOrderType('DELIVERY')}
-              >
-                <Truck size={14} />
-                Giao hàng
-              </button>
+                Mang về tại quầy
+              </span>
             </div>
           </div>
 

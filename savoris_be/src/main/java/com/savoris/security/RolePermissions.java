@@ -27,27 +27,25 @@ public final class RolePermissions {
             CHAIN_SCOPE, DASHBOARD_VIEW, REPORT_VIEW, REPORT_EXPORT,
             RESERVATION_VIEW, FLOOR_VIEW, ORDER_VIEW, TAKEAWAY_VIEW, APPROVAL_VIEW, KITCHEN_VIEW,
             MENU_VIEW, MENU_MANAGE, PRICE_VIEW, PAYMENT_VIEW, PAYMENT_SETTINGS,
-            BRANCH_MANAGE, BRANCH_SETTINGS, STAFF_VIEW, STAFF_MANAGE, AUDIT_VIEW));
+            BRANCH_MANAGE, BRANCH_SETTINGS, STAFF_VIEW, STAFF_MANAGE, AUDIT_VIEW,
+            HR_VIEW, HR_PERIOD_UNLOCK));
 
         // Branch manager: everything inside one branch, and the approvals of that branch
         GRANTS.put(StaffRole.BRANCH_MANAGER, EnumSet.of(
             DASHBOARD_VIEW, REPORT_VIEW, REPORT_EXPORT,
             RESERVATION_VIEW, RESERVATION_MANAGE,
-            FLOOR_VIEW, FLOOR_MANAGE, FLOOR_LAYOUT, TABLE_ASSIGN,
+            FLOOR_VIEW, FLOOR_MANAGE, FLOOR_LAYOUT,
             ORDER_VIEW, TAKEAWAY_VIEW, TAKEAWAY_MANAGE, APPROVAL_VIEW, APPROVAL_DECIDE, KITCHEN_VIEW,
             MENU_VIEW, MENU_AVAILABILITY, PRICE_VIEW, PAYMENT_VIEW,
-            STAFF_VIEW, STAFF_MANAGE, SHIFT_MANAGE, AUDIT_VIEW,
-            CUSTOMER_MANAGE, SUPPORT_HANDLE, STOCK_MANAGE, BRANCH_SETTINGS));
+            STAFF_VIEW, STAFF_MANAGE, AUDIT_VIEW,
+            CUSTOMER_MANAGE, SUPPORT_HANDLE, STOCK_MANAGE, BRANCH_SETTINGS,
+            HR_VIEW, HR_MANAGE));
 
-        // Waiter: their own tables plus confirmed takeaway packing/handover
-        GRANTS.put(StaffRole.WAITER, EnumSet.of(
-            RESERVATION_VIEW, FLOOR_VIEW_OWN, ORDER_VIEW_OWN, TAKEAWAY_VIEW, ORDER_TAKE, BILL_REQUEST, VOID_REQUEST, SERVE,
-            MENU_VIEW, PRICE_VIEW));
-
-        // Cashier & Front-desk: bookings, seating, table assignment, bills, takeaway orders, discounts up to the threshold, payments, closing the till
+        // POS & Front-desk: bookings, seating, dine-in orders, serving, void requests, takeaway, discounts up to threshold, payments, cash till
         GRANTS.put(StaffRole.CASHIER, EnumSet.of(
-            RESERVATION_VIEW, RESERVATION_MANAGE, FLOOR_VIEW, FLOOR_MANAGE, TABLE_ASSIGN,
-            ORDER_VIEW, TAKEAWAY_VIEW, TAKEAWAY_MANAGE, MENU_VIEW, PRICE_VIEW,
+            RESERVATION_VIEW, RESERVATION_MANAGE, FLOOR_VIEW, FLOOR_MANAGE,
+            ORDER_VIEW, TAKEAWAY_VIEW, TAKEAWAY_MANAGE, ORDER_TAKE, VOID_REQUEST, SERVE,
+            MENU_VIEW, PRICE_VIEW,
             PAYMENT_VIEW, PAYMENT_TAKE, DISCOUNT_APPLY, REFUND_REQUEST, CASH_SESSION, CUSTOMER_MANAGE, SUPPORT_HANDLE));
 
         // Kitchen & Bar: tickets of both stations (filterable), sold-out dishes; never prices or revenue
@@ -77,7 +75,7 @@ public final class RolePermissions {
 
     /** Roles a branch manager may create and edit inside their own branch */
     public static final Set<StaffRole> BRANCH_TEAM =
-        EnumSet.of(StaffRole.CASHIER, StaffRole.WAITER, StaffRole.KITCHEN);
+        EnumSet.of(StaffRole.CASHIER, StaffRole.KITCHEN);
 
     /** Roles that are not tied to a branch */
     public static final Set<StaffRole> CHAIN_ROLES = EnumSet.of(StaffRole.OWNER);

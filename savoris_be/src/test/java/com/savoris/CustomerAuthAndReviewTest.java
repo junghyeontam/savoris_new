@@ -33,7 +33,6 @@ class CustomerAuthAndReviewTest extends IntegrationTestSupport {
 
     private BranchEntity branch;
     private StaffEntity owner;
-    private StaffEntity waiter;
     private StaffEntity cashier;
     private int tableId;
     private MenuItemEntity pho;
@@ -42,7 +41,6 @@ class CustomerAuthAndReviewTest extends IntegrationTestSupport {
     void setUp() {
         branch = createBranch(null);
         owner = createStaff(StaffRole.OWNER, null);
-        waiter = createStaff(StaffRole.WAITER, branch);
         cashier = createStaff(StaffRole.CASHIER, branch);
         tableId = table(branch, 1);
         pho = createMenuItem("Phở Bò " + unique(), 120000);
@@ -123,7 +121,7 @@ class CustomerAuthAndReviewTest extends IntegrationTestSupport {
         // STRICT ISOLATION: Staff JWT cannot reach customer-only endpoints (403)
         mockMvc.perform(get("/customer/me").with(as(owner)))
             .andExpect(status().isForbidden());
-        mockMvc.perform(get("/customer/me/orders").with(as(waiter)))
+        mockMvc.perform(get("/customer/me/orders").with(as(cashier)))
             .andExpect(status().isForbidden());
 
         // Unauthenticated cannot reach /customer/me (401)
@@ -151,9 +149,10 @@ class CustomerAuthAndReviewTest extends IntegrationTestSupport {
             .andReturn().getResponse().getContentAsString();
         String tokenB = JsonPath.read(regB, "$.accessToken");
 
-        // Customer A completes a real dine-in order containing pho (kitchen cooks -> waiter serves -> cashier pays & completes)
+        // Customer A completes a real dine-in order containing pho (kitchen cooks -> POS serves, pays & completes)
         StaffEntity kitchen = createStaff(StaffRole.KITCHEN, branch);
-        String orderBody = mockMvc.perform(post("/orders").with(as(waiter))
+        ensureCashSessionOpen(cashier);
+        String orderBody = mockMvc.perform(post("/orders").with(as(cashier))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId() + ",\"orderType\":\"DINE_IN\",\"tableId\":" + tableId
                     + ",\"customerId\":" + customerAId
@@ -166,8 +165,9 @@ class CustomerAuthAndReviewTest extends IntegrationTestSupport {
 
         mockMvc.perform(put("/kitchen/items/" + itemId + "/start").with(as(kitchen))).andExpect(status().isOk());
         mockMvc.perform(put("/kitchen/items/" + itemId + "/ready").with(as(kitchen))).andExpect(status().isOk());
-        mockMvc.perform(put("/kitchen/items/" + itemId + "/served").with(as(waiter))).andExpect(status().isOk());
+        mockMvc.perform(put("/kitchen/items/" + itemId + "/served").with(as(cashier))).andExpect(status().isOk());
 
+        ensureCashSessionOpen(cashier);
         mockMvc.perform(post("/payments").with(as(cashier))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"CASH\",\"cashReceived\":" + total + "}"))
@@ -217,8 +217,8 @@ class CustomerAuthAndReviewTest extends IntegrationTestSupport {
         mockMvc.perform(delete("/customer/reviews/" + reviewAId).header("Authorization", "Bearer " + tokenB))
             .andExpect(status().isForbidden());
 
-        // Waiter cannot moderate reviews; Owner (CUSTOMER_MANAGE) hides review B with audit log
-        mockMvc.perform(patch("/reviews/" + reviewBId + "/visibility").with(as(waiter))
+        // POS cannot moderate reviews; Owner (CUSTOMER_MANAGE) hides review B with audit log
+        mockMvc.perform(patch("/reviews/" + reviewBId + "/visibility").with(as(cashier))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"hidden\":true,\"note\":\"spam\"}"))
             .andExpect(status().isForbidden());

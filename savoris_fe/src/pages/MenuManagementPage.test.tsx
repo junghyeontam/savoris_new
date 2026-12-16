@@ -1,11 +1,15 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { get, post, put } from '../api/client'
+import { ApiError, get, post, put, upload } from '../api/client'
 import { MenuManagementPage } from './MenuManagementPage'
 
-vi.mock('../api/client', () => ({
-  del: vi.fn(), get: vi.fn(), post: vi.fn(), put: vi.fn(), upload: vi.fn(),
-}))
+vi.mock('../api/client', async () => {
+  const actual = await vi.importActual<typeof import('../api/client')>('../api/client')
+  return {
+    ...actual,
+    del: vi.fn(), get: vi.fn(), post: vi.fn(), put: vi.fn(), upload: vi.fn(),
+  }
+})
 
 describe('MenuManagementPage', () => {
   afterEach(cleanup)
@@ -53,5 +57,25 @@ describe('MenuManagementPage', () => {
     expect(screen.getByRole('tab', { name: /Danh mục/ })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('heading', { name: 'Danh mục' })).toBeInTheDocument()
     expect(screen.getByText('Món chính')).toBeInTheDocument()
+  })
+
+  it('uploads a dish photo from disk and shows upload errors inside the modal', async () => {
+    vi.mocked(upload).mockResolvedValueOnce({ url: '/api/v1/public/images/menu/menu-0123456789abcdef0123456789abcdef' } as never)
+    render(<MenuManagementPage />)
+    await screen.findByRole('heading', { name: 'Thực đơn' })
+    fireEvent.click(screen.getByRole('button', { name: /Thêm món/ }))
+
+    const dialog = screen.getByRole('dialog')
+    const fileInput = dialog.querySelector('input[type="file"]') as HTMLInputElement
+    const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'cho.png', { type: 'image/png' })
+    fireEvent.change(fileInput, { target: { files: [file] } })
+
+    await waitFor(() => expect(upload).toHaveBeenCalledWith('/images', file, 'POST'))
+    expect(within(dialog).getByLabelText('Link ảnh (URL)')).toHaveValue('/api/v1/public/images/menu/menu-0123456789abcdef0123456789abcdef')
+    expect(within(dialog).getByAltText('Ảnh xem trước món')).toHaveAttribute('src', '/api/v1/public/images/menu/menu-0123456789abcdef0123456789abcdef')
+
+    vi.mocked(upload).mockRejectedValueOnce(new ApiError(400, { message: 'Chỉ chấp nhận ảnh PNG, JPEG hoặc WebP' }))
+    fireEvent.change(fileInput, { target: { files: [file] } })
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Chỉ chấp nhận ảnh PNG, JPEG hoặc WebP')
   })
 })

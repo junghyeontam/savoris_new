@@ -24,8 +24,6 @@ public class StaffDetailResponse {
     private String phone;
     private StaffRole role;
     private StaffStatus status;
-    private java.math.BigDecimal hourlyRate;
-    private LocalDateTime hiredAt;
     private LocalDateTime lastLoginAt;
     private boolean mustChangePassword;
     private LocalDateTime createdAt;
@@ -42,8 +40,6 @@ public class StaffDetailResponse {
         response.setPhone(entity.getPhone());
         response.setRole(entity.getRole());
         response.setStatus(entity.getStatus());
-        response.setHourlyRate(entity.getHourlyRate());
-        response.setHiredAt(entity.getHiredAt());
         response.setLastLoginAt(entity.getLastLoginAt());
         response.setMustChangePassword(entity.isMustChangePassword());
         response.setCreatedAt(entity.getCreatedAt());

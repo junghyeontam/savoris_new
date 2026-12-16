@@ -26,7 +26,7 @@ class TakeawayAndRoleFlowTest extends IntegrationTestSupport {
     private BranchEntity branch;
     private StaffEntity cashier;
     private StaffEntity kitchen;
-    private StaffEntity waiter;
+    private StaffEntity handheldPos;
     private int tableId;
     private MenuItemEntity pho;
 
@@ -35,7 +35,7 @@ class TakeawayAndRoleFlowTest extends IntegrationTestSupport {
         branch = createBranch(null);
         cashier = createStaff(StaffRole.CASHIER, branch);
         kitchen = createStaff(StaffRole.KITCHEN, branch);
-        waiter = createStaff(StaffRole.WAITER, branch);
+        handheldPos = createStaff(StaffRole.CASHIER, branch);
         tableId = table(branch, 1);
         pho = createMenuItem("Phở mang về " + unique(), 90000);
     }
@@ -82,6 +82,7 @@ class TakeawayAndRoleFlowTest extends IntegrationTestSupport {
         int itemId = JsonPath.read(listBefore, "$[0].items[0].id");
         int totalAmount = ((Number) JsonPath.read(listBefore, "$[0].totalAmount")).intValue();
 
+        ensureCashSessionOpen(cashier);
         mockMvc.perform(post("/payments").with(as(cashier))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"CASH\",\"cashReceived\":" + totalAmount + "}"))
@@ -114,14 +115,10 @@ class TakeawayAndRoleFlowTest extends IntegrationTestSupport {
     }
 
     @Test
-    void cashierCannotServeDineInItems_waiterOnly() throws Exception {
-        // Assign table to waiter
-        mockMvc.perform(put("/tables/" + tableId + "/assignee").with(as(cashier))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"staffId\":" + waiter.getId() + "}"))
-            .andExpect(status().isOk());
-
-        // Waiter creates DINE_IN order
-        String orderJson = mockMvc.perform(post("/orders").with(as(waiter))
+    void posAccountsServeDineInItems_whileKitchenCannotServeDineIn() throws Exception {
+        ensureCashSessionOpen(cashier);
+        // Handheld POS creates DINE_IN order once branch cash session is open
+        String orderJson = mockMvc.perform(post("/orders").with(as(handheldPos))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId() + ",\"orderType\":\"DINE_IN\",\"tableId\":" + tableId
                     + ",\"items\":[{\"menuItemId\":" + pho.getId() + ",\"quantity\":1}]}"))
@@ -132,17 +129,24 @@ class TakeawayAndRoleFlowTest extends IntegrationTestSupport {
         mockMvc.perform(put("/kitchen/items/" + itemId + "/start").with(as(kitchen))).andExpect(status().isOk());
         mockMvc.perform(put("/kitchen/items/" + itemId + "/ready").with(as(kitchen))).andExpect(status().isOk());
 
-        // Cashier must still be forbidden from serving DINE_IN tables
-        mockMvc.perform(put("/kitchen/items/" + itemId + "/served").with(as(cashier)))
+        // Kitchen cannot serve DINE_IN tables
+        mockMvc.perform(put("/kitchen/items/" + itemId + "/served").with(as(kitchen)))
             .andExpect(status().isForbidden());
 
-        // Waiter can serve their table item
-        mockMvc.perform(put("/kitchen/items/" + itemId + "/served").with(as(waiter)))
+        // Handheld POS (or primary POS) can serve table item
+        mockMvc.perform(put("/kitchen/items/" + itemId + "/served").with(as(handheldPos)))
             .andExpect(status().isOk());
     }
 
     @Test
-    void cashierCanCreateCounterTakeawayAndPayCash_whileStillForbiddenFromDineIn() throws Exception {
+    void cashierCanCreateCounterTakeawayAndDineInAfterCashSession_whileDeliveryRejected() throws Exception {
+        // Blocked before cash session opened
+        mockMvc.perform(post("/orders").with(as(cashier))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"branchId\":" + branch.getId() + ",\"orderType\":\"TAKEAWAY\",\"items\":[{\"menuItemId\":" + pho.getId() + ",\"quantity\":1}]}"))
+            .andExpect(status().isConflict());
+
+        ensureCashSessionOpen(cashier);
         // Cashier creates a counter TAKEAWAY order
         String orderJson = mockMvc.perform(post("/orders").with(as(cashier))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -161,11 +165,18 @@ class TakeawayAndRoleFlowTest extends IntegrationTestSupport {
             .andExpect(jsonPath("$.method").value("CASH"))
             .andExpect(jsonPath("$.changeAmount").value(20000));
 
-        // Cashier must still be forbidden from opening DINE_IN table orders (waiter only)
+        // Consolidated CASHIER (Máy POS Quầy) is now allowed to open DINE_IN table orders
         mockMvc.perform(post("/orders").with(as(cashier))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId() + ",\"orderType\":\"DINE_IN\",\"tableId\":" + tableId
                     + ",\"items\":[{\"menuItemId\":" + pho.getId() + ",\"quantity\":1}]}"))
-            .andExpect(status().isForbidden());
+            .andExpect(status().isCreated());
+
+        // Retired DELIVERY order type is rejected
+        mockMvc.perform(post("/orders").with(as(cashier))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"branchId\":" + branch.getId() + ",\"orderType\":\"DELIVERY\",\"items\":[{\"menuItemId\":" + pho.getId() + ",\"quantity\":1}]}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
     }
 }

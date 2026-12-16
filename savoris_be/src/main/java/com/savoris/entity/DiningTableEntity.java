@@ -30,8 +30,4 @@ public class DiningTableEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private TableStatus status = TableStatus.AVAILABLE;
-
-    // The waiter serving this table; waiters only see and work on their own tables
-    @Column(name = "assigned_waiter_id")
-    private Integer assignedWaiterId;
 }

@@ -74,27 +74,18 @@ export function isoDate(d: Date) {
 }
 
 export const ROLE_LABEL: Record<string, string> = {
-  OWNER: 'Chủ chuỗi',
-  BRANCH_MANAGER: 'Quản lý chi nhánh',
-  CASHIER: 'Thu ngân & Lễ tân',
-  WAITER: 'Phục vụ',
-  KITCHEN: 'Bếp & Quầy bar',
-  ADMIN: 'Chủ chuỗi',
-  MANAGER: 'Quản lý chi nhánh',
-  STAFF: 'Nhân viên phục vụ / Thu ngân',
-  CHEF: 'Đầu bếp',
+  OWNER: 'Quản trị chuỗi',
+  BRANCH_MANAGER: 'Quản lý cơ sở',
+  CASHIER: 'Máy POS Quầy',
+  KITCHEN: 'Màn hình Bếp & Bar',
 }
 
 /** Badge colour per role, used by <RoleBadge>. */
 export const ROLE_TONE: Record<string, 'accent' | 'info' | 'warning' | 'success' | 'violet' | 'neutral'> = {
   OWNER: 'accent',
-  ADMIN: 'accent',
   BRANCH_MANAGER: 'accent',
   CASHIER: 'info',
   KITCHEN: 'warning',
-  CHEF: 'warning',
-  WAITER: 'success',
-  WAREHOUSE: 'violet',
 }
 
 export const ORDER_TYPE_LABEL: Record<string, string> = {

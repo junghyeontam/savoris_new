@@ -58,13 +58,13 @@ class AuditCoverageTest extends IntegrationTestSupport {
     @Test
     void aRefusedLoginStaysOnRecordEvenThoughTheRequestRollsBack() throws Exception {
         BranchEntity a = createBranch(10);
-        StaffEntity waiter = createStaff(StaffRole.WAITER, a);
+        StaffEntity pos = createStaff(StaffRole.CASHIER, a);
 
         mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"" + waiter.getUsername() + "\",\"password\":\"wrong-password-1\"}"))
+                .content("{\"username\":\"" + pos.getUsername() + "\",\"password\":\"wrong-password-1\"}"))
             .andExpect(status().isUnauthorized());
 
-        List<AuditLogEntity> failed = lines("STAFF_LOGIN_FAILED", waiter.getId());
+        List<AuditLogEntity> failed = lines("STAFF_LOGIN_FAILED", pos.getId());
         assertThat(failed).hasSize(1);
         assertThat(failed.get(0).getNewValue().get("reason").asText()).isEqualTo("BAD_PASSWORD");
         // The typed password is never stored

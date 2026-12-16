@@ -1,7 +1,9 @@
 package com.savoris.security;
 
+import com.savoris.entity.HrEmployeeEntity;
 import com.savoris.exception.AppException;
 import com.savoris.exception.ErrorCode;
+import com.savoris.repository.HrEmployeeRepository;
 import com.savoris.repository.StaffRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -23,17 +25,35 @@ import java.util.Set;
 public class PasswordChangeGate implements HandlerInterceptor {
 
     private static final Set<String> ALLOWED = Set.of("GET /auth/me", "PUT /auth/me/password", "POST /auth/logout");
+    private static final Set<String> EMPLOYEE_ALLOWED = Set.of("GET /employee/me", "PUT /employee/me/password");
 
     private final StaffRepository staffRepository;
+    private final HrEmployeeRepository hrEmployeeRepository;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !(authentication.getPrincipal() instanceof Integer staffId)) {
+        if (authentication == null) {
             return true; // public endpoints and anonymous calls
         }
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        if (ALLOWED.contains(request.getMethod() + " " + path)) {
+        String key = request.getMethod() + " " + path;
+        if (authentication.getPrincipal() instanceof EmployeePrincipal ep) {
+            if (EMPLOYEE_ALLOWED.contains(key)) {
+                return true;
+            }
+            boolean mustChange = hrEmployeeRepository.findById(ep.employeeId())
+                .map(HrEmployeeEntity::isMustChangePassword)
+                .orElse(false);
+            if (mustChange) {
+                throw new AppException(ErrorCode.PASSWORD_CHANGE_REQUIRED);
+            }
+            return true;
+        }
+        if (!(authentication.getPrincipal() instanceof Integer staffId)) {
+            return true; // customers and anonymous calls
+        }
+        if (ALLOWED.contains(key)) {
             return true;
         }
         boolean mustChange = staffRepository.findById(staffId).map(s -> s.isMustChangePassword()).orElse(false);

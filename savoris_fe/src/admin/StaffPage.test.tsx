@@ -46,19 +46,23 @@ describe('StaffPage account creation per role', () => {
     vi.mocked(post).mockResolvedValue({ id: 9 } as never)
   })
 
-  it('OWNER creates BRANCH_MANAGER at CN02 with auto-suggested staff code, required email/phone, and branchId=2', async () => {
+  it('OWNER creates BRANCH_MANAGER at CN02 with auto-suggested account code, optional email/phone, and branchId=2', async () => {
     render(<StaffPage />)
     await screen.findByText('Quản lý CN01')
 
+    expect(screen.queryByRole('button', { name: /Nhật ký hoạt động/ })).not.toBeInTheDocument()
+    expect(screen.getAllByText('Chưa đăng nhập').length).toBeGreaterThan(0)
+
     fireEvent.click(screen.getByRole('button', { name: /Thêm tài khoản/ }))
-    fireEvent.change(screen.getByLabelText(/Họ và tên/), { target: { value: 'Quản lý CN02' } })
+    fireEvent.change(screen.getByLabelText(/Tên tài khoản/), { target: { value: 'Quản lý CN02' } })
     fireEvent.change(screen.getByLabelText(/Tên đăng nhập/), { target: { value: 'quanly2' } })
     fireEvent.change(screen.getByLabelText(/Mật khẩu ban đầu/), { target: { value: 'Savoris99!' } })
     fireEvent.change(screen.getByLabelText(/Vai trò/), { target: { value: 'BRANCH_MANAGER' } })
 
     // Auto-suggested code skips existing QL01 -> QL02
-    expect((screen.getByLabelText(/Mã nhân viên/) as HTMLInputElement).value).toBe('QL02')
+    expect((screen.getByLabelText(/Mã tài khoản/) as HTMLInputElement).value).toBe('QL02')
 
+    expect(screen.queryByLabelText(/Lương theo giờ/)).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText(/Chi nhánh/), { target: { value: '2' } })
     fireEvent.change(screen.getByLabelText(/Số điện thoại/), { target: { value: '0901234567' } })
     fireEvent.change(screen.getByLabelText(/Email/), { target: { value: 'quanly2@savoris.vn' } })
@@ -75,7 +79,35 @@ describe('StaffPage account creation per role', () => {
           phone: '0901234567',
           role: 'BRANCH_MANAGER',
           branchId: 2,
-          hourlyRate: 25000,
+        }),
+      ),
+    )
+  })
+
+  it('allows creating station account (CASHIER) with blank phone and email', async () => {
+    render(<StaffPage />)
+    await screen.findByText('Chủ chuỗi')
+
+    expect(screen.getByText(/Phân quyền 4 vai trò/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Thêm tài khoản/ }))
+    fireEvent.change(screen.getByLabelText(/Vai trò/), { target: { value: 'CASHIER' } })
+    fireEvent.change(screen.getByLabelText(/Tên tài khoản/), { target: { value: 'POS Quầy CN02' } })
+    fireEvent.change(screen.getByLabelText(/Tên đăng nhập/), { target: { value: 'thungan2' } })
+    fireEvent.change(screen.getByLabelText(/Mật khẩu ban đầu/), { target: { value: 'Savoris99!' } })
+    fireEvent.change(screen.getByLabelText(/Chi nhánh/), { target: { value: '2' } })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Thêm tài khoản' }).at(-1)!)
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        '/staff',
+        expect.objectContaining({
+          code: 'POS01',
+          fullName: 'POS Quầy CN02',
+          username: 'thungan2',
+          email: undefined,
+          phone: undefined,
+          role: 'CASHIER',
+          branchId: 2,
         }),
       ),
     )
@@ -88,10 +120,10 @@ describe('StaffPage account creation per role', () => {
     fireEvent.click(screen.getByRole('button', { name: /Thêm tài khoản/ }))
     fireEvent.change(screen.getByLabelText(/Vai trò/), { target: { value: 'OWNER' } })
 
-    expect((screen.getByLabelText(/Mã nhân viên/) as HTMLInputElement).value).toBe('AD02')
+    expect((screen.getByLabelText(/Mã tài khoản/) as HTMLInputElement).value).toBe('AD02')
     expect(screen.getByLabelText(/Chi nhánh/)).toBeDisabled()
 
-    fireEvent.change(screen.getByLabelText(/Họ và tên/), { target: { value: 'Đồng sở hữu' } })
+    fireEvent.change(screen.getByLabelText(/Tên tài khoản/), { target: { value: 'Đồng sở hữu' } })
     fireEvent.change(screen.getByLabelText(/Tên đăng nhập/), { target: { value: 'owner2' } })
     fireEvent.change(screen.getByLabelText(/Mật khẩu ban đầu/), { target: { value: 'Savoris99!' } })
     fireEvent.change(screen.getByLabelText(/Số điện thoại/), { target: { value: '0909876543' } })

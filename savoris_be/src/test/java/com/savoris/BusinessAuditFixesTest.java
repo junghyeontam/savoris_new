@@ -46,7 +46,7 @@ class BusinessAuditFixesTest extends IntegrationTestSupport {
     private BranchEntity branch;
     private StaffEntity owner;
     private StaffEntity manager;
-    private StaffEntity waiter;
+    private StaffEntity pos;
     private StaffEntity cashier;
     private MenuItemEntity pho;
 
@@ -55,8 +55,9 @@ class BusinessAuditFixesTest extends IntegrationTestSupport {
         branch = createBranch(null);
         owner = createStaff(StaffRole.OWNER, null);
         manager = createStaff(StaffRole.BRANCH_MANAGER, branch);
-        waiter = createStaff(StaffRole.WAITER, branch);
+        pos = createStaff(StaffRole.CASHIER, branch);
         cashier = createStaff(StaffRole.CASHIER, branch);
+        ensureCashSessionOpen(pos);
         pho = createMenuItem("Pho Dac Biet " + unique(), 100000);
     }
 
@@ -117,10 +118,10 @@ class BusinessAuditFixesTest extends IntegrationTestSupport {
                 .content("{\"bank\":\"MBBank\",\"accountNumber\":\"0123456789\",\"accountName\":\"SAVORIS\"}"))
             .andExpect(status().isOk());
 
-        String o1 = mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        String o1 = mockMvc.perform(post("/orders").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branch, "DINE_IN", table(branch, 1), dish(pho, 1))))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        String o2 = mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        String o2 = mockMvc.perform(post("/orders").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branch, "DINE_IN", table(branch, 2), dish(pho, 1))))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
 
@@ -156,7 +157,7 @@ class BusinessAuditFixesTest extends IntegrationTestSupport {
     @Test
     void paidOrderRejectsVoidRequest_andPendingVoidBlocksPayment() throws Exception {
         // Case 1: Paid order rejects void-request
-        String paidOrderJson = mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        String paidOrderJson = mockMvc.perform(post("/orders").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branch, "DINE_IN", table(branch, 1), dish(pho, 2))))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         int paidOrderId = JsonPath.read(paidOrderJson, "$.id");
@@ -165,20 +166,20 @@ class BusinessAuditFixesTest extends IntegrationTestSupport {
 
         pay(cashier, paidOrderId, paidTotal).andExpect(status().isCreated());
 
-        mockMvc.perform(put("/orders/" + paidOrderId + "/items/" + paidItemId + "/void-request").with(as(waiter))
+        mockMvc.perform(put("/orders/" + paidOrderId + "/items/" + paidItemId + "/void-request").with(as(pos))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"reason\":\"Khach doi mon\"}"))
             .andExpect(status().isConflict());
 
         // Case 2: Pending VOID_ITEM blocks payment
-        String voidOrderJson = mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        String voidOrderJson = mockMvc.perform(post("/orders").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branch, "DINE_IN", table(branch, 2), dish(pho, 1))))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         int voidOrderId = JsonPath.read(voidOrderJson, "$.id");
         int voidItemId = JsonPath.read(voidOrderJson, "$.items[0].id");
         long voidTotal = ((Number) JsonPath.read(voidOrderJson, "$.totalAmount")).longValue();
 
-        mockMvc.perform(put("/orders/" + voidOrderId + "/items/" + voidItemId + "/void-request").with(as(waiter))
+        mockMvc.perform(put("/orders/" + voidOrderId + "/items/" + voidItemId + "/void-request").with(as(pos))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"reason\":\"Huy mon\"}"))
             .andExpect(status().isOk());
@@ -211,7 +212,7 @@ class BusinessAuditFixesTest extends IntegrationTestSupport {
         inv.setQuantity(new BigDecimal("10"));
         branchInventoryRepository.save(inv);
 
-        String created = mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        String created = mockMvc.perform(post("/orders").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branch, "DINE_IN", table(branch, 1), dish(soda, 3))))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         int orderId = JsonPath.read(created, "$.id");
@@ -219,7 +220,7 @@ class BusinessAuditFixesTest extends IntegrationTestSupport {
         assertThat(branchInventoryRepository.findByBranchIdAndIngredientId(branch.getId(), can.getId())
             .orElseThrow().getQuantity()).isEqualByComparingTo("7");
 
-        mockMvc.perform(put("/orders/" + orderId + "/cancel").with(as(waiter)))
+        mockMvc.perform(put("/orders/" + orderId + "/cancel").with(as(pos)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("CANCELLED"));
 

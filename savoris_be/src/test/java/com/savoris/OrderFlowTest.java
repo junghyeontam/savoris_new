@@ -29,7 +29,8 @@ class OrderFlowTest extends IntegrationTestSupport {
     @BeforeEach
     void setUp() {
         branch = createBranch(null);
-        cashier = createStaff(StaffRole.WAITER, branch);
+        cashier = createStaff(StaffRole.CASHIER, branch);
+        ensureCashSessionOpen(cashier);
         pho = createMenuItem("Pho bo", 55000);
         tea = createMenuItem("Tra da", 5000);
     }
@@ -147,18 +148,12 @@ class OrderFlowTest extends IntegrationTestSupport {
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("ORDER_NOT_PAID"));
 
-        // The waiter asks for the bill: the table waits for payment
-        mockMvc.perform(put("/orders/" + orderId + "/request-bill").with(as(cashier)))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.billRequestedAt").isNotEmpty());
-        mockMvc.perform(get("/branches/" + branch.getId() + "/tables").with(as(till)))
-            .andExpect(jsonPath("$[4].status").value("AWAITING_PAYMENT"));
-
+        // Direct payment & completion releases table to CLEANING -> AVAILABLE
         pay(till, orderId, 55000).andExpect(status().isCreated());
         mockMvc.perform(put("/orders/" + orderId + "/complete").with(as(till)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("COMPLETED"));
-        // Guests left: the table needs clearing, which its waiter reports
+        // Guests left: the table needs clearing, which POS marks available
         mockMvc.perform(get("/branches/" + branch.getId() + "/tables").with(as(till)))
             .andExpect(jsonPath("$[4].status").value("CLEANING"));
         mockMvc.perform(put("/tables/" + table(branch, 5) + "/status").with(as(cashier))
@@ -173,6 +168,16 @@ class OrderFlowTest extends IntegrationTestSupport {
 
     @Test
     void cancellingAnOrderRemovesItsDishesFromTheKitchenQueue() throws Exception {
+        String createdDineIn = mockMvc.perform(post("/orders").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
+                .content(orderJson(branch, "DINE_IN", table(branch, 3), dish(pho, 1))))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        int dineInId = JsonPath.read(createdDineIn, "$.id");
+        // Dine-in order with kitchen items cannot be dropped in whole (even by CASHIER): needs void request per item
+        mockMvc.perform(put("/orders/" + dineInId + "/cancel").with(as(cashier)))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("APPROVAL_REQUIRED"));
+
         String created = mockMvc.perform(post("/orders").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branch, "TAKEAWAY", null, dish(pho, 2), dish(tea, 1))))
             .andReturn().getResponse().getContentAsString();
@@ -180,20 +185,16 @@ class OrderFlowTest extends IntegrationTestSupport {
 
         StaffEntity chef = createStaff(StaffRole.KITCHEN, branch);
         mockMvc.perform(get("/kitchen/branches/" + branch.getId() + "/queue").with(as(chef)))
-            .andExpect(jsonPath("$", hasSize(2)));
+            .andExpect(jsonPath("$", hasSize(3)));
 
-        // The kitchen has the dishes: the waiter cannot drop the bill alone
-        mockMvc.perform(put("/orders/" + orderId + "/cancel").with(as(cashier)))
-            .andExpect(status().isConflict())
-            .andExpect(jsonPath("$.code").value("APPROVAL_REQUIRED"));
-        // The cashier closes an unpaid takeaway
+        // The cashier closes an unpaid PENDING takeaway before cooking starts
         mockMvc.perform(put("/orders/" + orderId + "/cancel").with(as(cashierOf(branch.getId()))))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("CANCELLED"))
             .andExpect(jsonPath("$.items[0].status").value("CANCELLED"));
 
         mockMvc.perform(get("/kitchen/branches/" + branch.getId() + "/queue").with(as(chef)))
-            .andExpect(jsonPath("$", hasSize(0)));
+            .andExpect(jsonPath("$", hasSize(1)));
     }
 
     @Test

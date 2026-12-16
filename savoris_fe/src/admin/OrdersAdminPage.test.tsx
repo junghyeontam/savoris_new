@@ -115,7 +115,7 @@ describe('OrdersAdminPage compact master-detail and filters', () => {
     )
 
     const codeList = await screen.findByRole('list', { name: 'Danh sách mã đơn hàng' })
-    const buttons = within(codeList).getAllByRole('button')
+    const buttons = await within(codeList).findAllByRole('button')
     expect(buttons).toHaveLength(2)
     expect(buttons[0].textContent?.trim()).toBe('B1-261213-0003')
     expect(buttons[1].textContent?.trim()).toBe('B1-261213-0001')

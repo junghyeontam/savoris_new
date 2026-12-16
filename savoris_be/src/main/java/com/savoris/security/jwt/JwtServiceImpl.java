@@ -1,6 +1,7 @@
 package com.savoris.security.jwt;
 
 import com.savoris.entity.CustomerEntity;
+import com.savoris.entity.HrEmployeeEntity;
 import com.savoris.entity.StaffEntity;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtParser;
@@ -94,13 +95,44 @@ public class JwtServiceImpl implements JwtService {
     }
 
     @Override
+    public String generateEmployeeAccessToken(HrEmployeeEntity employee) {
+        return Jwts.builder()
+            .id(UUID.randomUUID().toString())
+            .subject("employee:" + employee.getId())
+            .claim("employeeId", employee.getId())
+            .claim("branchId", employee.getBranchId())
+            .claim("code", employee.getCode())
+            .claim("tokenType", "EMPLOYEE_ACCESS")
+            .issuedAt(new Date())
+            .expiration(new Date(System.currentTimeMillis() + jwtProperties.getRefreshTokenExpiration() * 1000))
+            .signWith(rsaKeyProvider.getPrivateKey(), SignatureAlgorithm.RS256)
+            .compact();
+    }
+
+    @Override
+    public Integer validateEmployeeAccessToken(String token) {
+        try {
+            Claims claims = parser.parseSignedClaims(token).getPayload();
+            String tokenType = (String) claims.get("tokenType");
+            if (!"EMPLOYEE_ACCESS".equals(tokenType)) {
+                return null;
+            }
+            Object raw = claims.get("employeeId");
+            return raw instanceof Number n ? n.intValue() : null;
+        } catch (Exception ex) {
+            log.debug("Invalid or expired employee token: {}", ex.toString());
+            return null;
+        }
+    }
+
+    @Override
     public Integer validateAccessToken(String token) {
         try {
             Claims claims = parser.parseSignedClaims(token).getPayload();
 
             String tokenType = (String) claims.get("tokenType");
             if (!"ACCESS".equals(tokenType)) {
-                if (!"CUSTOMER_ACCESS".equals(tokenType)) {
+                if (!"CUSTOMER_ACCESS".equals(tokenType) && !"EMPLOYEE_ACCESS".equals(tokenType)) {
                     log.warn("Invalid token type: {}", tokenType);
                 }
                 return null;

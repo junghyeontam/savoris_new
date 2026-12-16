@@ -1,8 +1,10 @@
 package com.savoris.security.jwt;
 
 import com.savoris.repository.CustomerRepository;
+import com.savoris.repository.HrEmployeeRepository;
 import com.savoris.repository.StaffRepository;
 import com.savoris.security.CustomerPrincipal;
+import com.savoris.security.EmployeePrincipal;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,6 +30,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
     private final StaffRepository staffRepository;
     private final CustomerRepository customerRepository;
+    private final HrEmployeeRepository hrEmployeeRepository;
     private final com.savoris.security.AssignmentPermissionResolver permissionResolver;
 
     @Override
@@ -84,6 +87,25 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                 );
                                 SecurityContextHolder.getContext().setAuthentication(authentication);
                                 log.debug("Set Security Context for customer: {}", customerId);
+                            }
+                        } else {
+                            // 3) Employee self-service portal access token — distinct principal + ROLE_EMPLOYEE only
+                            Integer employeeId = jwtService.validateEmployeeAccessToken(jwt);
+                            if (employeeId != null) {
+                                var employee = hrEmployeeRepository.findById(employeeId).orElse(null);
+                                if (employee != null && employee.isPortalEnabled() && employee.getPasswordHash() != null) {
+                                    UsernamePasswordAuthenticationToken authentication =
+                                        new UsernamePasswordAuthenticationToken(
+                                            new EmployeePrincipal(employee.getId(), employee.getBranchId(), employee.getCode()),
+                                            null,
+                                            List.of(new SimpleGrantedAuthority("ROLE_EMPLOYEE"))
+                                        );
+                                    authentication.setDetails(
+                                        new WebAuthenticationDetailsSource().buildDetails(request)
+                                    );
+                                    SecurityContextHolder.getContext().setAuthentication(authentication);
+                                    log.debug("Set Security Context for employee: {}", employeeId);
+                                }
                             }
                         }
                     }

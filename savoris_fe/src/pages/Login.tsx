@@ -1,7 +1,9 @@
-import { Eye, EyeOff, LockKeyhole, LogIn, UserRound } from 'lucide-react'
+import { ArrowLeft, Eye, EyeOff, LockKeyhole, LogIn, UserRound } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth'
+import { AuthShell } from '../components/AuthShell'
 import { ErrorNotice } from '../components/Feedback'
 import { Icon } from '../components/ui/Icon'
 
@@ -23,61 +25,83 @@ export function Login() {
   }
 
   return (
-    <div className="al">
-      <div className="al-overlay" aria-hidden="true" />
-      <main className="al-center">
-        <div className="al-form-wrap">
-          <div className="al-brand">
-            <span className="al-brand-name">SAVORIS</span>
-            <span className="al-brand-sub">Khu vực nhân viên</span>
-          </div>
-
-          <h1 className="al-form-title">Đăng nhập</h1>
-          <p className="al-form-sub">Dùng tài khoản do quản lý cấp.</p>
-
-          {error && <ErrorNotice message={error} />}
-
-          <form onSubmit={submit} className="al-form" noValidate>
-            <label className="al-field">
-              <span>Tên đăng nhập</span>
-              <div className="al-input-wrap">
-                <Icon icon={UserRound} className="al-input-icon" />
-                <input
-                  className="al-input" autoComplete="username" placeholder="vd: quanly"
-                  value={username} onChange={(e) => setUsername(e.target.value)}
-                  required autoFocus spellCheck={false} autoCapitalize="none"
-                />
-              </div>
-            </label>
-            <label className="al-field">
-              <span>Mật khẩu</span>
-              <div className="al-input-wrap">
-                <Icon icon={LockKeyhole} className="al-input-icon" />
-                <input
-                  className="al-input al-input--pw" type={showPw ? 'text' : 'password'}
-                  autoComplete="current-password" placeholder="••••••"
-                  value={password} onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-                <button type="button" className="al-pw-eye" onClick={() => setShowPw((v) => !v)}
-                  aria-label={showPw ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} aria-pressed={showPw}>
-                  <Icon icon={showPw ? EyeOff : Eye} size={18} />
-                </button>
-              </div>
-            </label>
-
-            <button className="al-submit" disabled={busy} aria-busy={busy}>
-              {busy ? <span className="spinner" aria-hidden="true" /> : <Icon icon={LogIn} size={20} />}
-              {busy ? 'Đang đăng nhập…' : 'Đăng nhập'}
+    <AuthShell
+      portalSub="Quản trị & Máy trạm vận hành"
+      activePortal="staff"
+      title="Đăng nhập hệ thống"
+      subtitle="Dành cho Quản trị chuỗi, Quản lý cơ sở, Máy POS và Bếp & Bar."
+      footer={(
+        <>
+          <div className="al-foot-row">
+            <button
+              type="button"
+              className="al-foot-link"
+              onClick={() => setShowForgotHelp((visible) => !visible)}
+            >
+              Quên mật khẩu?
             </button>
-          </form>
-
-          <div className="al-foot">
-            <button type="button" className="al-forgot" onClick={() => setShowForgotHelp((visible) => !visible)}>Quên mật khẩu?</button>
-            {showForgotHelp && <p role="status">Vui lòng liên hệ quản lý cơ sở của bạn để đặt lại mật khẩu.</p>}
+            <Link to="/" className="al-foot-link">
+              <ArrowLeft size={14} /> Về trang chủ
+            </Link>
           </div>
-        </div>
-      </main>
-    </div>
+          {showForgotHelp && (
+            <div className="al-help-box" role="status">
+              Liên hệ Quản trị chuỗi hoặc Quản lý cơ sở để được đặt lại mật khẩu tài khoản trạm.
+            </div>
+          )}
+        </>
+      )}
+    >
+      {error && <ErrorNotice message={error} />}
+
+      <form onSubmit={submit} className="al-form" noValidate>
+        <label className="al-field">
+          <span>Tên đăng nhập</span>
+          <div className="al-input-wrap">
+            <Icon icon={UserRound} className="al-input-icon" />
+            <input
+              className="al-input"
+              autoComplete="username"
+              placeholder="vd: admin, quanly, thungan, daubep"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              required
+              autoFocus
+              spellCheck={false}
+              autoCapitalize="none"
+            />
+          </div>
+        </label>
+        <label className="al-field">
+          <span>Mật khẩu</span>
+          <div className="al-input-wrap">
+            <Icon icon={LockKeyhole} className="al-input-icon" />
+            <input
+              className="al-input al-input--pw"
+              type={showPw ? 'text' : 'password'}
+              autoComplete="current-password"
+              placeholder="••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+            <button
+              type="button"
+              className="al-pw-eye"
+              onClick={() => setShowPw((v) => !v)}
+              aria-label={showPw ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+              aria-pressed={showPw}
+            >
+              <Icon icon={showPw ? EyeOff : Eye} size={18} />
+            </button>
+          </div>
+        </label>
+
+        <button className="al-submit" disabled={busy} aria-busy={busy}>
+          {busy ? <span className="spinner" aria-hidden="true" /> : <Icon icon={LogIn} size={18} />}
+          {busy ? 'Đang đăng nhập…' : 'Đăng nhập'}
+        </button>
+      </form>
+    </AuthShell>
   )
 }

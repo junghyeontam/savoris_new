@@ -28,8 +28,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * End-to-end verification of the consolidated 5-role workflow (OWNER, BRANCH_MANAGER, CASHIER, WAITER, KITCHEN)
- * and live synchronization between public website endpoints and the admin portal.
+ * End-to-end verification of the consolidated 4-role workflow (OWNER, BRANCH_MANAGER, CASHIER, KITCHEN),
+ * multi-POS cash-session enforcement, and live synchronization between public website endpoints and the admin portal.
  */
 class ConsolidatedRolesAndWebSyncTest extends IntegrationTestSupport {
 
@@ -39,7 +39,7 @@ class ConsolidatedRolesAndWebSyncTest extends IntegrationTestSupport {
     private StaffEntity owner;
     private StaffEntity manager;
     private StaffEntity cashier;
-    private StaffEntity waiter;
+    private StaffEntity handheldPos;
     private StaffEntity kitchen;
     private MenuItemEntity food;
     private MenuItemEntity drink;
@@ -51,7 +51,7 @@ class ConsolidatedRolesAndWebSyncTest extends IntegrationTestSupport {
         owner = createStaff(StaffRole.OWNER, null);
         manager = createStaff(StaffRole.BRANCH_MANAGER, branch);
         cashier = createStaff(StaffRole.CASHIER, branch);
-        waiter = createStaff(StaffRole.WAITER, branch);
+        handheldPos = createStaff(StaffRole.CASHIER, branch);
         kitchen = createStaff(StaffRole.KITCHEN, branch);
 
         food = createMenuItem("Bún chả " + unique(), 80000);
@@ -83,7 +83,7 @@ class ConsolidatedRolesAndWebSyncTest extends IntegrationTestSupport {
         resEntity.setReservedAt(LocalDateTime.now().withSecond(0).withNano(0));
         reservationRepository.save(resEntity);
 
-        // 2. Merged CASHIER (Thu ngân & Lễ tân) confirms, checks in, and seats guests assigning WAITER
+        // 2. Main POS (Máy POS Quầy) confirms, checks in, seats guests, and opens branch cash session
         mockMvc.perform(put("/reservations/" + reservationId + "/confirm").with(as(cashier)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("CONFIRMED"));
@@ -92,12 +92,20 @@ class ConsolidatedRolesAndWebSyncTest extends IntegrationTestSupport {
             .andExpect(jsonPath("$.status").value("CHECKED_IN"));
         mockMvc.perform(put("/reservations/" + reservationId + "/seat").with(as(cashier))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"tableId\":" + tableId + ",\"waiterId\":" + waiter.getId() + "}"))
+                .content("{\"tableId\":" + tableId + "}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("SEATED"));
 
-        // 3. WAITER opens dine-in order with 1 food (KITCHEN) + 1 drink (BAR)
-        String orderJson = mockMvc.perform(post("/orders").with(as(waiter))
+        // Must fail before any cash session is opened in branch
+        mockMvc.perform(post("/orders").with(as(handheldPos))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(orderJson(branch, "DINE_IN", tableId, dish(food, 1), dish(drink, 1))))
+            .andExpect(status().isConflict());
+
+        ensureCashSessionOpen(cashier);
+
+        // 3. Handheld POS (same branch, no own cash session yet) opens dine-in order with 1 food (KITCHEN) + 1 drink (BAR)
+        String orderJson = mockMvc.perform(post("/orders").with(as(handheldPos))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branch, "DINE_IN", tableId, dish(food, 1), dish(drink, 1))))
             .andExpect(status().isCreated())
@@ -126,12 +134,12 @@ class ConsolidatedRolesAndWebSyncTest extends IntegrationTestSupport {
             mockMvc.perform(put("/kitchen/items/" + itemId + "/ready").with(as(kitchen))).andExpect(status().isOk());
         }
 
-        // 5. WAITER serves items & requests bill
+        // 5. Handheld POS serves items; obsolete /request-bill endpoint is gone
         for (Integer itemId : itemIds) {
-            mockMvc.perform(put("/kitchen/items/" + itemId + "/served").with(as(waiter))).andExpect(status().isOk());
+            mockMvc.perform(put("/kitchen/items/" + itemId + "/served").with(as(handheldPos))).andExpect(status().isOk());
         }
-        mockMvc.perform(put("/orders/" + orderId + "/request-bill").with(as(waiter)))
-            .andExpect(status().isOk());
+        mockMvc.perform(put("/orders/" + orderId + "/request-bill").with(as(cashier)))
+            .andExpect(status().is4xxClientError());
 
         // 6. CASHIER requests 15% discount (exceeds 10% threshold) -> must NOT self-approve; BRANCH_MANAGER approves
         mockMvc.perform(put("/orders/" + orderId + "/discount").with(as(cashier))
@@ -156,7 +164,12 @@ class ConsolidatedRolesAndWebSyncTest extends IntegrationTestSupport {
             .andReturn().getResponse().getContentAsString();
         long finalTotal = ((Number) JsonPath.read(updatedOrder, "$.totalAmount")).longValue();
 
-        // 7. CASHIER takes payment -> OWNER reads payments & revenue (replaces ACCOUNTANT) and cannot take money
+        // 7. Handheld without its own cash session cannot collect payment (409), while Main POS collects -> OWNER reads reports
+        mockMvc.perform(post("/payments").with(as(handheldPos))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"CASH\",\"cashReceived\":" + finalTotal + "}"))
+            .andExpect(status().isConflict());
+        ensureCashSessionOpen(cashier);
         mockMvc.perform(post("/payments").with(as(cashier))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"CASH\",\"cashReceived\":" + finalTotal + "}"))
@@ -210,6 +223,7 @@ class ConsolidatedRolesAndWebSyncTest extends IntegrationTestSupport {
             .andReturn().getResponse().getContentAsString();
         List<Integer> itemIds = JsonPath.read(confirmedJson, "$.items[*].id");
 
+        ensureCashSessionOpen(cashier);
         mockMvc.perform(post("/payments").with(as(cashier))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"CASH\",\"cashReceived\":" + total + "}"))

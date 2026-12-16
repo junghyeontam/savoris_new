@@ -36,7 +36,7 @@ class OperationsTest extends IntegrationTestSupport {
     private BranchEntity branch;
     private StaffEntity cashier;
     private StaffEntity manager;
-    private StaffEntity waiter;
+    private StaffEntity posHelper;
     private StaffEntity chef;
     private MenuItemEntity pho;
     private MenuItemEntity tea;
@@ -46,7 +46,8 @@ class OperationsTest extends IntegrationTestSupport {
         branch = createBranch(null);
         cashier = createStaff(StaffRole.CASHIER, branch);
         manager = createStaff(StaffRole.BRANCH_MANAGER, branch);
-        waiter = createStaff(StaffRole.WAITER, branch);
+        posHelper = createStaff(StaffRole.CASHIER, branch);
+        ensureCashSessionOpen(posHelper);
         chef = createStaff(StaffRole.KITCHEN, branch);
         pho = createMenuItem("Phở " + unique(), 60000);
         tea = createMenuItem("Trà " + unique(), 50000);
@@ -89,6 +90,7 @@ class OperationsTest extends IntegrationTestSupport {
 
     @Test
     void cardRefundsWaitForTheBank_andAFailureReleasesTheAmount() throws Exception {
+        ensureCashSessionOpen(cashier);
         int orderId = takeaway(dish(pho, 1));
         int paymentId = id(mockMvc.perform(post("/payments").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
             .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"CARD\"}")).andExpect(status().isCreated()));
@@ -131,6 +133,7 @@ class OperationsTest extends IntegrationTestSupport {
 
     @Test
     void aRetriedPaymentWithTheSameKeyIsChargedOnce() throws Exception {
+        ensureCashSessionOpen(cashier);
         int orderId = takeaway(dish(pho, 1));
         String body = "{\"orderId\":" + orderId + ",\"cashReceived\":100000}";
         String first = mockMvc.perform(post("/payments").with(as(cashier)).header("Idempotency-Key", "pay-" + orderId)
@@ -153,17 +156,16 @@ class OperationsTest extends IntegrationTestSupport {
     @Test
     void guestsPaySeparately_bySplittingTheBill() throws Exception {
         int t1 = table(branch, 1);
-        String created = mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        String created = mockMvc.perform(post("/orders").with(as(posHelper)).contentType(MediaType.APPLICATION_JSON)
             .content(orderJson(branch, "DINE_IN", t1, dish(pho, 2), dish(tea, 1)))).andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
         int orderId = JsonPath.read(created, "$.id");
         List<Integer> lines = JsonPath.read(created, "$.items[*].id");
         BigDecimal before = new BigDecimal(JsonPath.read(created, "$.totalAmount").toString());
-        mockMvc.perform(put("/orders/" + orderId + "/request-bill").with(as(waiter))).andExpect(status().isOk());
 
-        mockMvc.perform(post("/orders/" + orderId + "/split").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post("/orders/" + orderId + "/split").with(as(posHelper)).contentType(MediaType.APPLICATION_JSON)
             .content("{\"itemIds\":" + lines + "}")).andExpect(status().isBadRequest());   // one dish must stay
-        String split = mockMvc.perform(post("/orders/" + orderId + "/split").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        String split = mockMvc.perform(post("/orders/" + orderId + "/split").with(as(posHelper)).contentType(MediaType.APPLICATION_JSON)
             .content("{\"itemIds\":[" + lines.get(1) + "]}")).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         int newId = JsonPath.read(split, "$.id");
 
@@ -171,7 +173,6 @@ class OperationsTest extends IntegrationTestSupport {
         var target = orderRepository.findById(newId).orElseThrow();
         assertThat(target.getTableId()).isEqualTo(t1);
         assertThat(target.getDiningSessionId()).isEqualTo(source.getDiningSessionId());
-        assertThat(source.getBillRequestedAt()).isNull();                          // not final any more
         assertThat(source.getTotalAmount().add(target.getTotalAmount())).isEqualByComparingTo(before);
         assertThat(target.getTotalAmount()).isEqualByComparingTo("50000");
 
@@ -184,9 +185,9 @@ class OperationsTest extends IntegrationTestSupport {
     // ------------------------------------------------------------------ kitchen
 
     @Test
-    void theKitchenReportsProblems_theWaiterSeesThem_andOutOfStockStopsNewOrders() throws Exception {
+    void theKitchenReportsProblems_thePosSeesThem_andOutOfStockStopsNewOrders() throws Exception {
         int t2 = table(branch, 2);
-        String created = mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        String created = mockMvc.perform(post("/orders").with(as(posHelper)).contentType(MediaType.APPLICATION_JSON)
             .content("{\"branchId\":" + branch.getId() + ",\"orderType\":\"DINE_IN\",\"tableId\":" + t2 + ",\"items\":["
                 + "{\"menuItemId\":" + pho.getId() + ",\"quantity\":1,\"allergyNote\":\"Dị ứng đậu phộng\"},"
                 + "{\"menuItemId\":" + tea.getId() + ",\"quantity\":1}]}"))
@@ -200,28 +201,28 @@ class OperationsTest extends IntegrationTestSupport {
 
         mockMvc.perform(put("/kitchen/items/" + phoLine + "/issue").with(as(chef)).contentType(MediaType.APPLICATION_JSON)
             .content("{\"type\":\"CANNOT_PREPARE\"}")).andExpect(status().isBadRequest());  // say what is wrong
-        mockMvc.perform(put("/kitchen/items/" + phoLine + "/issue").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(put("/kitchen/items/" + phoLine + "/issue").with(as(posHelper)).contentType(MediaType.APPLICATION_JSON)
             .content("{\"type\":\"DELAYED\"}")).andExpect(status().isForbidden());
         mockMvc.perform(put("/kitchen/items/" + phoLine + "/issue").with(as(chef)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"type\":\"OUT_OF_STOCK\",\"note\":\"Hết bánh phở\"}"))
             .andExpect(jsonPath("$.priority").value("ISSUE"));
 
-        mockMvc.perform(get("/orders/" + orderId).with(as(waiter)))
+        mockMvc.perform(get("/orders/" + orderId).with(as(posHelper)))
             .andExpect(jsonPath("$.items[0].issueType").value("OUT_OF_STOCK"));
         // Sold out at the branch: a new bill with it is refused
-        mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post("/orders").with(as(posHelper)).contentType(MediaType.APPLICATION_JSON)
             .content(orderJson(branch, "DINE_IN", table(branch, 3), dish(pho, 1)))).andExpect(status().isConflict());
 
-        mockMvc.perform(put("/kitchen/items/" + phoLine + "/issue/resolve").with(as(waiter))).andExpect(status().isOk());
-        mockMvc.perform(put("/kitchen/items/" + phoLine + "/issue/resolve").with(as(waiter))).andExpect(status().isConflict());
-        mockMvc.perform(get("/orders/" + orderId).with(as(waiter)))
+        mockMvc.perform(put("/kitchen/items/" + phoLine + "/issue/resolve").with(as(posHelper))).andExpect(status().isOk());
+        mockMvc.perform(put("/kitchen/items/" + phoLine + "/issue/resolve").with(as(posHelper))).andExpect(status().isConflict());
+        mockMvc.perform(get("/orders/" + orderId).with(as(posHelper)))
             .andExpect(jsonPath("$.items[0].issueType").doesNotExist());
     }
 
     // ------------------------------------------------------------------ helpers
 
     private int takeaway(int[]... dishes) throws Exception {
-        return id(mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        return id(mockMvc.perform(post("/orders").with(as(posHelper)).contentType(MediaType.APPLICATION_JSON)
             .content(orderJson(branch, "TAKEAWAY", null, dishes))).andExpect(status().isCreated()));
     }
 

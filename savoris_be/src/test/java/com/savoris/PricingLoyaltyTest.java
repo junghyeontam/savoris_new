@@ -56,7 +56,8 @@ class PricingLoyaltyTest extends IntegrationTestSupport {
     void setUp() {
         branch = createBranch(null);
         owner = createStaff(StaffRole.OWNER, null);
-        cashier = createStaff(StaffRole.WAITER, branch);
+        cashier = createStaff(StaffRole.CASHIER, branch);
+        ensureCashSessionOpen(cashier);
         chef = createStaff(StaffRole.KITCHEN, branch);
         manager = createStaff(StaffRole.BRANCH_MANAGER, branch);
         pho = createMenuItem("Pho bo", 50000);
@@ -135,7 +136,13 @@ class PricingLoyaltyTest extends IntegrationTestSupport {
         for (int i = 0; i < 8; i++) {
             BranchEntity b = i == 0 ? branch : createBranch(null);
             branches.add(b);
-            cashiers.add(i == 0 ? cashier : createStaff(StaffRole.WAITER, b));
+            if (i == 0) {
+                cashiers.add(cashier);
+            } else {
+                StaffEntity c = createStaff(StaffRole.CASHIER, b);
+                ensureCashSessionOpen(c);
+                cashiers.add(c);
+            }
         }
 
         ExecutorService pool = Executors.newFixedThreadPool(cashiers.size());

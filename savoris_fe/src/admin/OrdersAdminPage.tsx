@@ -24,7 +24,7 @@ import { PAYMENT_METHOD_LABEL, TAKEAWAY_STAGE_LABEL, isChainWide, isOwner } from
 import { ITEM_STATUS_LABEL, ORDER_TYPE_LABEL } from '../lib/format'
 import { PageHeading, clock, dayTime, shiftIso, todayIso, useLiveBranch, useLiveChainOrders, vnd } from './shared'
 
-type OrderTypeFilter = 'ALL' | 'DINE_IN' | 'TAKEAWAY' | 'DELIVERY'
+type OrderTypeFilter = 'ALL' | 'DINE_IN' | 'TAKEAWAY'
 
 const ORDER_STATUS_VI: Record<string, string> = {
   AWAITING_PAYMENT: 'Chờ thanh toán / xác nhận',
@@ -174,7 +174,7 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
 
   function handleSelectType(nextType: OrderTypeFilter) {
     setTypeFilter(nextType)
-    if (nextType === 'DINE_IN' || nextType === 'DELIVERY') {
+    if (nextType === 'DINE_IN') {
       setStageFilter('')
     }
   }
@@ -379,7 +379,6 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
                 ['ALL', 'Tất cả đơn'],
                 ['TAKEAWAY', 'Mang về'],
                 ['DINE_IN', 'Tại nhà hàng'],
-                ['DELIVERY', 'Giao hàng'],
               ] as [OrderTypeFilter, string][]).map(([k, lbl]) => (
                 <button key={k} type="button" role="tab" aria-selected={typeFilter === k} className={typeFilter === k ? 'is-on' : ''} onClick={() => handleSelectType(k)}>
                   {lbl}

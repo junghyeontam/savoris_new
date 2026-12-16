@@ -138,13 +138,6 @@ public class OrderEntity {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
-    // The waiter asked for the bill: the table shows "Chờ thanh toán" and the cashier sees it first
-    @Column(name = "bill_requested_at")
-    private LocalDateTime billRequestedAt;
-
-    @Column(name = "bill_requested_by")
-    private Integer billRequestedBy;
-
     @Builder.Default
     @Column(name = "manual_discount_percent", nullable = false, precision = 5, scale = 2)
     private BigDecimal manualDiscountPercent = BigDecimal.ZERO;

@@ -27,7 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class KitchenFlowTest extends IntegrationTestSupport {
 
     private BranchEntity branch;
-    private StaffEntity waiter;
+    private StaffEntity pos;
     private StaffEntity chef;
     private MenuItemEntity pho;
     private MenuItemEntity rice;
@@ -35,30 +35,31 @@ class KitchenFlowTest extends IntegrationTestSupport {
     @BeforeEach
     void setUp() {
         branch = createBranch(null);
-        waiter = createStaff(StaffRole.WAITER, branch);
+        pos = createStaff(StaffRole.CASHIER, branch);
+        ensureCashSessionOpen(pos);
         chef = createStaff(StaffRole.KITCHEN, branch);
         pho = createMenuItem("Pho bo", 55000);
         rice = createMenuItem("Com rang", 45000);
     }
 
     private String order(String type, Integer table, int[]... dishes) throws Exception {
-        return mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        return mockMvc.perform(post("/orders").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branch, type, table, dishes)))
             .andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
     }
 
     @Test
-    void waiterMarksAReadyDishServed_butCannotCook() throws Exception {
+    void posMarksAReadyDishServed_butCannotCook() throws Exception {
         int itemId = JsonPath.read(order("DINE_IN", table(branch, 2), dish(pho, 1)), "$.items[0].id");
 
-        mockMvc.perform(put("/kitchen/items/" + itemId + "/start").with(as(waiter)))
+        mockMvc.perform(put("/kitchen/items/" + itemId + "/start").with(as(pos)))
             .andExpect(status().isForbidden());
         mockMvc.perform(put("/kitchen/items/" + itemId + "/start").with(as(chef))).andExpect(status().isOk());
         mockMvc.perform(put("/kitchen/items/" + itemId + "/ready").with(as(chef))).andExpect(status().isOk());
 
         // The floor brings the dish out from the POS screen
-        mockMvc.perform(put("/kitchen/items/" + itemId + "/served").with(as(waiter)))
+        mockMvc.perform(put("/kitchen/items/" + itemId + "/served").with(as(pos)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("SERVED"));
     }
@@ -90,14 +91,14 @@ class KitchenFlowTest extends IntegrationTestSupport {
             .andExpect(jsonPath("$.cookedBy").value(chef.getId()));
 
         // Cannot skip steps or go back
-        mockMvc.perform(put("/kitchen/items/" + itemId + "/served").with(as(waiter)))
+        mockMvc.perform(put("/kitchen/items/" + itemId + "/served").with(as(pos)))
             .andExpect(status().isConflict());
         mockMvc.perform(put("/kitchen/items/" + itemId + "/start").with(as(chef)))
             .andExpect(status().isConflict());
 
         mockMvc.perform(put("/kitchen/items/" + itemId + "/ready").with(as(chef)))
             .andExpect(jsonPath("$.status").value("READY"));
-        mockMvc.perform(put("/kitchen/items/" + itemId + "/served").with(as(waiter)))
+        mockMvc.perform(put("/kitchen/items/" + itemId + "/served").with(as(pos)))
             .andExpect(jsonPath("$.status").value("SERVED"));
 
         mockMvc.perform(get("/kitchen/branches/" + branch.getId() + "/queue").with(as(chef)))

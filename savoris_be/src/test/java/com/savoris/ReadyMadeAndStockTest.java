@@ -22,7 +22,6 @@ class ReadyMadeAndStockTest extends IntegrationTestSupport {
     private BranchEntity branch;
     private StaffEntity admin;
     private StaffEntity cashier;
-    private StaffEntity waiter;
     private StaffEntity chef;
     private StaffEntity manager;
     private MenuItemEntity coke;
@@ -31,8 +30,8 @@ class ReadyMadeAndStockTest extends IntegrationTestSupport {
     void setUp() throws Exception {
         branch = createBranch(null);
         admin = createStaff(StaffRole.OWNER, null);
-        cashier = createStaff(StaffRole.WAITER, branch);
-        waiter = createStaff(StaffRole.WAITER, branch);
+        cashier = createStaff(StaffRole.CASHIER, branch);
+        ensureCashSessionOpen(cashier);
         chef = createStaff(StaffRole.KITCHEN, branch);
         manager = createStaff(StaffRole.BRANCH_MANAGER, branch);
         coke = createMenuItem("Coca chai " + unique(), 20000);
@@ -53,7 +52,7 @@ class ReadyMadeAndStockTest extends IntegrationTestSupport {
         mockMvc.perform(get("/kitchen/branches/" + branch.getId() + "/queue").with(as(chef))).andExpect(jsonPath("$", hasSize(0)));
         mockMvc.perform(get("/kitchen/branches/" + branch.getId() + "/load").with(as(chef))).andExpect(jsonPath("$.loadPercent").value(0));
         int itemId = JsonPath.read(order, "$.items[0].id");
-        mockMvc.perform(put("/kitchen/items/" + itemId + "/served").with(as(waiter))).andExpect(status().isOk());
+        mockMvc.perform(put("/kitchen/items/" + itemId + "/served").with(as(cashier))).andExpect(status().isOk());
     }
 
     @Test

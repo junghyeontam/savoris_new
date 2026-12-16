@@ -32,7 +32,8 @@ class PeakHourTest extends IntegrationTestSupport {
     @Test
     void fullKitchen_pausesTakeawayAndDelivery_butKeepsServingSeatedGuests() throws Exception {
         BranchEntity branch = createBranch(5);
-        StaffEntity cashier = createStaff(StaffRole.WAITER, branch);
+        StaffEntity cashier = createStaff(StaffRole.CASHIER, branch);
+        ensureCashSessionOpen(cashier);
         StaffEntity chef = createStaff(StaffRole.KITCHEN, branch);
         MenuItemEntity pho = createMenuItem("Pho bo", 55000);
         MenuItemEntity rice = createMenuItem("Com rang", 45000);
@@ -56,7 +57,7 @@ class PeakHourTest extends IntegrationTestSupport {
             .andExpect(status().isServiceUnavailable())
             .andExpect(jsonPath("$.code").value("BRANCH_BUSY"));
         mockMvc.perform(post("/orders").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
-                .content(orderJson(branch, "DELIVERY", null, dish(rice, 1))))
+                .content(orderJson(branch, "TAKEAWAY", null, dish(rice, 1))))
             .andExpect(status().isServiceUnavailable());
 
         // Guests at a table are still served
@@ -95,7 +96,9 @@ class PeakHourTest extends IntegrationTestSupport {
         for (int i = 0; i < branchCount; i++) {
             BranchEntity branch = createBranch(null);
             branches.add(branch);
-            cashiers.add(createStaff(StaffRole.WAITER, branch));
+            StaffEntity cashier = createStaff(StaffRole.CASHIER, branch);
+            ensureCashSessionOpen(cashier);
+            cashiers.add(cashier);
         }
 
         List<Callable<String>> requests = new ArrayList<>();

@@ -36,7 +36,7 @@ export function MenuManagementPage() {
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [modalError, setModalError] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
 
   async function load() {
@@ -66,24 +66,18 @@ export function MenuManagementPage() {
     void refreshBranchMenu(branchId)
   }, [branchId])
 
-  useEffect(() => {
-    if (!notice) return
-    const t = setTimeout(() => setNotice(''), 3000)
-    return () => clearTimeout(t)
-  }, [notice])
-
   const orderedCategories = useMemo(() => categories, [categories])
   const categoryName = (id?: number) => categories.find((category) => category.id === id)?.name ?? 'Chưa có danh mục'
 
   async function saveCategory(event: FormEvent) {
     event.preventDefault()
     if (!editingCategory) return
-    setBusy(true); setError(''); setNotice('')
+    setBusy(true); setError('')
     try {
       const payload = { name: editingCategory.name.trim(), sortOrder: editingCategory.sortOrder.trim() === '' ? 0 : Number(editingCategory.sortOrder), isActive: editingCategory.isActive }
       if (editingCategory.id) await put(`/menu-categories/${editingCategory.id}`, payload)
       else await post('/menu-categories', payload)
-      setEditingCategory(null); setNotice('Đã lưu danh mục'); await load()
+      setEditingCategory(null); await load()
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Không lưu được danh mục') }
     finally { setBusy(false) }
   }
@@ -95,7 +89,7 @@ export function MenuManagementPage() {
       confirmLabel: 'Ẩn danh mục',
       danger: true,
     }))) return
-    try { await del(`/menu-categories/${category.id}`); setNotice('Đã ẩn danh mục'); await load() }
+    try { await del(`/menu-categories/${category.id}`); await load() }
     catch (e) { setError(e instanceof ApiError ? e.message : 'Không xóa được danh mục') }
   }
 
@@ -120,16 +114,13 @@ export function MenuManagementPage() {
     const errs = validateItem(itemDraft)
     if (Object.keys(errs).length > 0) { setErrors(errs); return }
     setErrors({})
-    setBusy(true); setError(''); setNotice('')
+    setBusy(true); setModalError('')
     try {
       const { id, branchPrice, ...fields } = itemDraft
       const payload = { ...fields, imageUrl: fields.imageUrl.trim(), basePrice: Number(fields.basePrice) }
       const savedItem = id
         ? await put<MenuItemResponse>(`/menu-items/${id}`, payload)
         : await post<MenuItemResponse>('/menu-items', payload)
-      const saved = id
-        ? items.find((item) => item.id === id)
-        : undefined
       const itemId = savedItem.id ?? id
       if (itemId) await put(`/menu-items/${itemId}/branches`, { branchIds: offeredBranchIds })
       if (itemId && id && branchId && offeredBranchIds.includes(branchId)) {
@@ -137,14 +128,14 @@ export function MenuManagementPage() {
         const next = branchPrice.trim() === '' ? null : Number(branchPrice)
         if (next !== (before ?? null)) await put(`/branches/${branchId}/menu/${itemId}/price`, { price: next })
       }
-      setItemDraft(null); setNotice(saved ? 'Đã cập nhật món' : 'Đã thêm món'); await load(); await refreshBranchMenu()
-    } catch (e) { setError(e instanceof ApiError ? e.message : 'Không lưu được món') }
+      setItemDraft(null); setModalError(''); await load(); await refreshBranchMenu()
+    } catch (e) { setModalError(e instanceof ApiError ? e.message : 'Không lưu được món') }
     finally { setBusy(false) }
   }
 
   async function editItem(item: MenuItemResponse) {
     if (!item.id) return
-    setError('')
+    setError(''); setModalError('')
     setPreviewFailed(false)
     try {
       const offered = await get<{ branchId: number; offered: boolean }[]>(`/menu-items/${item.id}/branches`)
@@ -160,7 +151,7 @@ export function MenuManagementPage() {
       confirmLabel: 'Ẩn món',
       danger: true,
     }))) return
-    try { await del(`/menu-items/${item.id}`); setNotice('Đã ẩn món'); await load(); await refreshBranchMenu() }
+    try { await del(`/menu-items/${item.id}`); await load(); await refreshBranchMenu() }
     catch (e) { setError(e instanceof ApiError ? e.message : 'Không xóa được món') }
   }
 
@@ -173,7 +164,7 @@ export function MenuManagementPage() {
       if (branchId == null) return
       offered ? selected.add(branchId) : selected.delete(branchId)
       await put(`/menu-items/${item.id}/branches`, { branchIds: [...selected] })
-      setNotice('Đã cập nhật chi nhánh bán món'); await load(); await refreshBranchMenu()
+      await load(); await refreshBranchMenu()
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Không cập nhật được chi nhánh bán món') }
     finally { setBusy(false) }
   }
@@ -183,7 +174,6 @@ export function MenuManagementPage() {
     setBusy(true); setError('')
     try {
       await put(`/branches/${branchId}/menu/${item.id}/availability`, { available: nextAvailable })
-      setNotice(nextAvailable ? `Đã mở bán lại ${item.name}` : `Đã báo hết ${item.name}`)
       await refreshBranchMenu()
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Không cập nhật được tình trạng món') }
     finally { setBusy(false) }
@@ -191,19 +181,19 @@ export function MenuManagementPage() {
 
   async function uploadPhoto(file?: File) {
     if (!file) return
-    setImageUploading(true); setError('')
+    setImageUploading(true); setModalError('')
     try {
       const response = await upload<{ url: string }>('/images', file, 'POST')
       setPreviewFailed(false)
       setItemDraft((draft) => draft ? { ...draft, imageUrl: response.url } : draft)
-    } catch (e) { setError(e instanceof ApiError ? e.message : 'Tải ảnh lên Cloudinary thất bại') }
+    } catch (e) { setModalError(e instanceof ApiError ? e.message : 'Tải ảnh lên thất bại') }
     finally { setImageUploading(false) }
   }
 
   if (loading) return <div className="ap-page"><div className="ap-empty">Đang tải thực đơn…</div></div>
   const visibleItems = canManageChain ? items : items.filter((item) => branchMenu.some((row) => row.menuItemId === item.id))
   return <div className="ap-page menu-page">
-      <div className="ap-heading"><div><span className="ap-kicker">SAVORIS · QUẢN LÝ SẢN PHẨM</span><h1>Thực đơn</h1><p>{canManageChain ? 'Một giá chuẩn cho toàn chuỗi; đổi giá chỉ áp dụng cho đơn mới. Chọn chi nhánh để cài món được bán tại điểm đó.' : 'Bật hoặc tắt tình trạng còn món / hết món ngay tại chi nhánh; thay đổi áp dụng tức thì cho khách đặt online và POS.'}</p></div><div className="menu-head-actions">{tab === 'items' && canManageChain && <label className="menu-branch-scope"><span>Chi nhánh đang chỉnh</span><select aria-label="Chi nhánh đang chỉnh thực đơn" value={branchId ?? ''} onChange={(e) => setBranchId(Number(e.target.value) || null)}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.code} · {branch.name}</option>)}</select></label>}{canManageChain && (tab === 'items' ? <button className="ap-primary" onClick={() => { setPreviewFailed(false); setItemDraft(emptyItem()); setOfferedBranchIds(branchId ? [branchId] : []) }}><Plus size={16}/> Thêm món</button> : <button className="ap-primary" onClick={() => setEditingCategory({ name: '', sortOrder: String(categories.length + 1), isActive: true })}><Plus size={16}/> Thêm danh mục</button>)}</div></div>
+      <div className="ap-heading"><div><span className="ap-kicker">SAVORIS · QUẢN LÝ SẢN PHẨM</span><h1>Thực đơn</h1><p>{canManageChain ? 'Một giá chuẩn cho toàn chuỗi; đổi giá chỉ áp dụng cho đơn mới. Chọn chi nhánh để cài món được bán tại điểm đó.' : 'Bật hoặc tắt tình trạng còn món / hết món ngay tại chi nhánh; thay đổi áp dụng tức thì cho khách đặt online và POS.'}</p></div><div className="menu-head-actions">{tab === 'items' && canManageChain && <label className="menu-branch-scope"><span>Chi nhánh đang chỉnh</span><select aria-label="Chi nhánh đang chỉnh thực đơn" value={branchId ?? ''} onChange={(e) => setBranchId(Number(e.target.value) || null)}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.code} · {branch.name}</option>)}</select></label>}{canManageChain && (tab === 'items' ? <button className="ap-primary" onClick={() => { setPreviewFailed(false); setModalError(''); setErrors({}); setItemDraft(emptyItem()); setOfferedBranchIds(branchId ? [branchId] : []) }}><Plus size={16}/> Thêm món</button> : <button className="ap-primary" onClick={() => setEditingCategory({ name: '', sortOrder: String(categories.length + 1), isActive: true })}><Plus size={16}/> Thêm danh mục</button>)}</div></div>
 
     {canManageChain && (
       <div className="ad-tabs menu-tabs" role="tablist" aria-label="Phân mục quản lý thực đơn">
@@ -216,7 +206,7 @@ export function MenuManagementPage() {
       </div>
     )}
 
-    {error && <div className="menu-message is-error" role="alert">{error}</div>}{notice && <div className="menu-message">{notice}</div>}
+    {error && <div className="menu-message is-error" role="alert">{error}</div>}
 
     {canManageChain && tab === 'categories' ? (
       <section className="menu-panel"><div className="menu-section-head"><div><h2>Danh mục</h2><p>Sắp xếp thứ tự hiển thị bằng số thứ tự. Ẩn danh mục sẽ đồng thời ẩn nhóm món trên trang khách.</p></div></div>
@@ -229,7 +219,8 @@ export function MenuManagementPage() {
       </section>
     )}
 
-    {itemDraft && <div className="menu-modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) { setItemDraft(null); setErrors({}) } }}><section className="menu-modal" role="dialog" aria-modal="true" aria-labelledby="menu-item-title"><div className="menu-modal-head"><h2 id="menu-item-title">{itemDraft.id ? 'Sửa món' : 'Thêm món'}</h2><button className="menu-icon-button" aria-label="Đóng" onClick={() => { setItemDraft(null); setErrors({}) }}><X size={18}/></button></div><form onSubmit={saveItem}>
+    {itemDraft && <div className="menu-modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) { setItemDraft(null); setModalError(''); setErrors({}) } }}><section className="menu-modal" role="dialog" aria-modal="true" aria-labelledby="menu-item-title"><div className="menu-modal-head"><h2 id="menu-item-title">{itemDraft.id ? 'Sửa món' : 'Thêm món'}</h2><button className="menu-icon-button" aria-label="Đóng" onClick={() => { setItemDraft(null); setModalError(''); setErrors({}) }}><X size={18}/></button></div><form onSubmit={saveItem}>
+      {modalError && <div className="menu-message is-error" role="alert">{modalError}</div>}
       <div className="menu-form-grid"><label>Mã món<input disabled={!!itemDraft.id} value={itemDraft.code} onChange={(e) => setItemDraft({ ...itemDraft, code: e.target.value.trim().toUpperCase() })}/>{errors.code && <span className="menu-field-error">{errors.code}</span>}</label><label>Tên món<input value={itemDraft.name} onChange={(e) => setItemDraft({ ...itemDraft, name: e.target.value })}/>{errors.name && <span className="menu-field-error">{errors.name}</span>}</label><label>Danh mục<select value={itemDraft.categoryId || ''} onChange={(e) => setItemDraft({ ...itemDraft, categoryId: Number(e.target.value) })}><option value="" disabled>Chọn danh mục</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select>{errors.categoryId && <span className="menu-field-error">{errors.categoryId}</span>}</label><label>Giá (VND)<input type="number" min="0" step="1000" value={itemDraft.basePrice} onChange={(e) => setItemDraft({ ...itemDraft, basePrice: readIntInput(e) })}/>{errors.basePrice && <span className="menu-field-error">{errors.basePrice}</span>}</label>{itemDraft.id && branchId != null && offeredBranchIds.includes(branchId) && <label>Giá tại chi nhánh {branches.find((b) => b.id === branchId)?.code} (VND)<input type="number" min="0" step="1000" placeholder="Để trống = giá chuỗi" value={itemDraft.branchPrice} onChange={(e) => setItemDraft({ ...itemDraft, branchPrice: readIntInput(e) })}/>{errors.branchPrice && <span className="menu-field-error">{errors.branchPrice}</span>}</label>}<label>Đơn vị<input value={itemDraft.unit} onChange={(e) => setItemDraft({ ...itemDraft, unit: e.target.value })}/></label><label className="menu-span-2">Mô tả<textarea rows={3} value={itemDraft.description} onChange={(e) => setItemDraft({ ...itemDraft, description: e.target.value })}/></label></div>
       <div className="menu-photo-field">
         <span>Ảnh món</span>
@@ -272,11 +263,11 @@ export function MenuManagementPage() {
         </div>
         {errors.imageUrl && <span className="menu-field-error menu-span-2">{errors.imageUrl}</span>}
         <label className="menu-photo-upload"><ImagePlus size={16}/>{imageUploading ? 'Đang tải lên…' : itemDraft.imageUrl ? 'Tải ảnh khác' : 'Tải ảnh từ máy'}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={imageUploading} onChange={(e) => { void uploadPhoto(e.target.files?.[0]); e.target.value = '' }}/></label>
-        <small>Dán trực tiếp link ảnh ở trên, hoặc tải file JPG/PNG/WebP tối đa 5 MB (khi có cấu hình Cloudinary).</small>
+        <small>Dán trực tiếp link ảnh ở trên, hoặc tải file JPG/PNG/WebP tối đa 5 MB từ máy.</small>
       </div>
       <div className="menu-options"><label><input type="checkbox" checked={itemDraft.takeawayAvailable} onChange={(e) => setItemDraft({ ...itemDraft, takeawayAvailable: e.target.checked })}/> Bán mang về</label><label><input type="checkbox" checked={itemDraft.needsKitchen} onChange={(e) => setItemDraft({ ...itemDraft, needsKitchen: e.target.checked })}/> Cần chế biến (bỏ chọn cho đồ làm sẵn)</label><label>Trạm <select value={itemDraft.station} onChange={(e) => setItemDraft({ ...itemDraft, station: e.target.value as 'KITCHEN' | 'BAR' })}><option value="KITCHEN">Bếp</option><option value="BAR">Bar</option></select></label><label><input type="checkbox" checked={itemDraft.isActive} onChange={(e) => setItemDraft({ ...itemDraft, isActive: e.target.checked })}/> Đang hoạt động</label></div>
       <fieldset className="menu-branches"><legend>Chi nhánh bán món</legend>{branches.map((branch) => <label key={branch.id}><input type="checkbox" checked={offeredBranchIds.includes(branch.id!)} onChange={(e) => setOfferedBranchIds((ids) => e.target.checked ? [...ids, branch.id!] : ids.filter((id) => id !== branch.id))}/>{branch.code} · {branch.name}</label>)}<small>{itemDraft.id ? 'Bật thêm chi nhánh bán món này.' : 'Chọn chi nhánh sẽ bán món này.'}</small></fieldset>
-      <div className="menu-modal-actions"><button type="button" className="menu-secondary" onClick={() => { setItemDraft(null); setErrors({}) }}>Hủy</button><button disabled={busy || imageUploading || categories.length === 0}><Save size={15}/>{busy ? 'Đang lưu…' : 'Lưu món'}</button></div>
+      <div className="menu-modal-actions"><button type="button" className="menu-secondary" onClick={() => { setItemDraft(null); setModalError(''); setErrors({}) }}>Hủy</button><button disabled={busy || imageUploading || categories.length === 0}><Save size={15}/>{busy ? 'Đang lưu…' : 'Lưu món'}</button></div>
     </form></section></div>}
   </div>
 }

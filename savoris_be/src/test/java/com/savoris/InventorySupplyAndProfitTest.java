@@ -47,7 +47,6 @@ class InventorySupplyAndProfitTest extends IntegrationTestSupport {
     private StaffEntity owner;
     private StaffEntity managerA;
     private StaffEntity managerB;
-    private StaffEntity waiterB;
     private StaffEntity chefB;
     private StaffEntity cashierB;
     private SupplierEntity supplier;
@@ -60,9 +59,9 @@ class InventorySupplyAndProfitTest extends IntegrationTestSupport {
         owner = createStaff(StaffRole.OWNER, null);
         managerA = createStaff(StaffRole.BRANCH_MANAGER, branchA);
         managerB = createStaff(StaffRole.BRANCH_MANAGER, branchB);
-        waiterB = createStaff(StaffRole.WAITER, branchB);
         chefB = createStaff(StaffRole.KITCHEN, branchB);
         cashierB = createStaff(StaffRole.CASHIER, branchB);
+        ensureCashSessionOpen(cashierB);
 
         SupplierEntity s = new SupplierEntity();
         s.setName("NCC " + unique());
@@ -194,7 +193,7 @@ class InventorySupplyAndProfitTest extends IntegrationTestSupport {
             .andExpect(status().isOk());
 
         // Order 2 bowls (revenue 320,000; COGS 2 * 0.5 * 200,000 = 200,000)
-        String ord = mockMvc.perform(post("/orders").with(as(waiterB))
+        String ord = mockMvc.perform(post("/orders").with(as(cashierB))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branchB.getId() + ",\"orderType\":\"TAKEAWAY\",\"items\":["
                     + "{\"menuItemId\":" + pho.getId() + ",\"quantity\":2}]}"))
@@ -205,6 +204,7 @@ class InventorySupplyAndProfitTest extends IntegrationTestSupport {
         // Kitchen cooks dish -> deducts 1 kg beef and snapshots unit cost 100,000/bowl
         mockMvc.perform(put("/kitchen/items/" + itemId + "/start").with(as(chefB))).andExpect(status().isOk());
         mockMvc.perform(put("/kitchen/items/" + itemId + "/ready").with(as(chefB))).andExpect(status().isOk());
+        ensureCashSessionOpen(cashierB);
         mockMvc.perform(post("/payments").with(as(cashierB))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"CARD\"}"))
@@ -255,7 +255,7 @@ class InventorySupplyAndProfitTest extends IntegrationTestSupport {
         MenuItemEntity soup = createMenuItem("Súp " + unique(), 100000);
 
         // Order 1: 2 x 600,000 = 1,200,000 as BRONZE (1.0x) -> 120 points, upgrades to SILVER (>= 1,000,000)
-        String o1 = mockMvc.perform(post("/orders").with(as(waiterB))
+        String o1 = mockMvc.perform(post("/orders").with(as(cashierB))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branchB.getId() + ",\"orderType\":\"TAKEAWAY\",\"customerId\":"
                     + customer.getId() + ",\"items\":[{\"menuItemId\":" + steak.getId() + ",\"quantity\":2}]}"))
@@ -264,7 +264,8 @@ class InventorySupplyAndProfitTest extends IntegrationTestSupport {
         int o1Item = JsonPath.read(o1, "$.items[0].id");
         mockMvc.perform(put("/kitchen/items/" + o1Item + "/start").with(as(chefB))).andExpect(status().isOk());
         mockMvc.perform(put("/kitchen/items/" + o1Item + "/ready").with(as(chefB))).andExpect(status().isOk());
-        mockMvc.perform(put("/kitchen/items/" + o1Item + "/served").with(as(waiterB))).andExpect(status().isOk());
+        mockMvc.perform(put("/kitchen/items/" + o1Item + "/served").with(as(cashierB))).andExpect(status().isOk());
+        ensureCashSessionOpen(cashierB);
         mockMvc.perform(post("/payments").with(as(cashierB)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"orderId\":" + o1Id + ",\"paymentMethod\":\"CARD\"}"))
             .andExpect(status().isCreated());
@@ -278,7 +279,7 @@ class InventorySupplyAndProfitTest extends IntegrationTestSupport {
             .andExpect(jsonPath("$.spendToNextTier").value(3800000));
 
         // Order 2: 100,000 as SILVER (1.1x) -> floor(10 * 1.1) = 11 points (total 131)
-        String o2 = mockMvc.perform(post("/orders").with(as(waiterB))
+        String o2 = mockMvc.perform(post("/orders").with(as(cashierB))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branchB.getId() + ",\"orderType\":\"TAKEAWAY\",\"customerId\":"
                     + customer.getId() + ",\"items\":[{\"menuItemId\":" + soup.getId() + ",\"quantity\":1}]}"))
@@ -287,7 +288,7 @@ class InventorySupplyAndProfitTest extends IntegrationTestSupport {
         int o2Item = JsonPath.read(o2, "$.items[0].id");
         mockMvc.perform(put("/kitchen/items/" + o2Item + "/start").with(as(chefB))).andExpect(status().isOk());
         mockMvc.perform(put("/kitchen/items/" + o2Item + "/ready").with(as(chefB))).andExpect(status().isOk());
-        mockMvc.perform(put("/kitchen/items/" + o2Item + "/served").with(as(waiterB))).andExpect(status().isOk());
+        mockMvc.perform(put("/kitchen/items/" + o2Item + "/served").with(as(cashierB))).andExpect(status().isOk());
         mockMvc.perform(post("/payments").with(as(cashierB)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"orderId\":" + o2Id + ",\"paymentMethod\":\"CARD\"}"))
             .andExpect(status().isCreated());

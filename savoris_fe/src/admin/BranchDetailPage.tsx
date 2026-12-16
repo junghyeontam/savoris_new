@@ -1,15 +1,16 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { ArrowLeft, ChefHat, ReceiptText, ShoppingBag, Utensils } from 'lucide-react'
+import { ArrowLeft, ChefHat, ReceiptText, ShoppingBag, UserCheck, Utensils } from 'lucide-react'
 import { ApiError, get } from '../api/client'
 import type { BranchResponse } from '../api/types'
 import { FloorPage } from './FloorPage'
 import { KitchenScreen } from './KitchenScreen'
 import { BillingPage } from './BillingPage'
 import { OrdersAdminPage } from './OrdersAdminPage'
+import { HrPage } from './HrPage'
 import { ViewOnlyBadge } from './shared'
 
-type Tab = 'floor' | 'orders' | 'kitchen' | 'billing'
+type Tab = 'floor' | 'orders' | 'kitchen' | 'billing' | 'hr'
 
 export function BranchDetailPage() {
   const { branchId: paramId } = useParams()
@@ -67,6 +68,9 @@ export function BranchDetailPage() {
           <button role="tab" aria-selected={tab === 'billing'} className={tab === 'billing' ? 'is-on' : ''} onClick={() => setTab('billing')}>
             <ReceiptText size={15} style={{ verticalAlign: '-2px', marginRight: 5 }} /> Hóa đơn
           </button>
+          <button role="tab" aria-selected={tab === 'hr'} className={tab === 'hr' ? 'is-on' : ''} onClick={() => setTab('hr')}>
+            <UserCheck size={15} style={{ verticalAlign: '-2px', marginRight: 5 }} /> Nhân sự &amp; Công
+          </button>
         </div>
       </div>
 
@@ -75,6 +79,7 @@ export function BranchDetailPage() {
         {tab === 'orders' && <OrdersAdminPage branchId={branchId} viewOnly={true} />}
         {tab === 'kitchen' && <KitchenScreen branchId={branchId} viewOnly={true} />}
         {tab === 'billing' && <BillingPage branchId={branchId} viewOnly={true} />}
+        {tab === 'hr' && <HrPage branchId={branchId} viewOnly={true} />}
       </div>
     </div>
   )

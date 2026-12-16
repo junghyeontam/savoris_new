@@ -8,7 +8,6 @@ import {
   Trash2,
   Search,
   Users,
-  History,
   X,
   Eye,
   EyeOff,
@@ -16,14 +15,11 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { ApiError, get, post, put, del } from '../api/client'
-import type { AuditLogResponse, BranchResponse, StaffResponse } from '../api/types'
+import type { BranchResponse, StaffResponse } from '../api/types'
 import { VN_PHONE_ERROR, isValidVnPhone, normalizeVnPhone } from '../lib/phone'
-import { readIntInput } from '../lib/number-input'
 import { useAuth } from '../auth'
 import { BRANCH_TEAM, CHAIN_ROLES, ROLE_MATRIX, ROLE_NAME, ROLES, type Role } from '../lib/access'
-import { dayTime } from './shared'
 import { useToast } from '../components/Toast'
-import { RoleAssignmentsModal } from './RoleAssignmentsModal'
 import { passwordProblem } from '../pages/ChangePassword'
 import './staff-page.css'
 
@@ -63,21 +59,19 @@ function formatDateTime(val?: string): string {
   }
 }
 
-// Display role mapping aligned with SAVORIS 5-role consolidated matrix
+// Display role mapping aligned with SAVORIS 4-role consolidated matrix
 const ROLE_DISPLAY: Record<string, { label: string; className: string }> = {
-  OWNER: { label: 'Chủ chuỗi', className: 'role-owner' },
-  BRANCH_MANAGER: { label: 'Quản lý chi nhánh', className: 'role-manager' },
-  CASHIER: { label: 'Thu ngân & Lễ tân', className: 'role-cashier' },
-  WAITER: { label: 'Phục vụ', className: '' },
-  KITCHEN: { label: 'Bếp & Quầy bar', className: 'role-kitchen' },
+  OWNER: { label: 'Quản trị chuỗi', className: 'role-owner' },
+  BRANCH_MANAGER: { label: 'Quản lý cơ sở', className: 'role-manager' },
+  CASHIER: { label: 'Máy POS Quầy', className: 'role-cashier' },
+  KITCHEN: { label: 'Màn hình Bếp & Bar', className: 'role-kitchen' },
 }
 
 const ROLE_CODE_PREFIX: Record<Role, string> = {
   OWNER: 'AD',
   BRANCH_MANAGER: 'QL',
-  CASHIER: 'TN',
-  WAITER: 'PV',
-  KITCHEN: 'BP',
+  CASHIER: 'POS',
+  KITCHEN: 'KDS',
 }
 
 function suggestStaffCode(role: Role, existing: StaffResponse[]): string {
@@ -93,9 +87,8 @@ function suggestStaffCode(role: Role, existing: StaffResponse[]): string {
 export function StaffPage() {
   const { session, can, chainWide, branches } = useAuth()
   const toast = useToast()
-  const [tab, setTab] = useState<'staff' | 'roles' | 'logs'>('staff')
+  const [tab, setTab] = useState<'staff' | 'roles'>('staff')
   const [staffList, setStaffList] = useState<StaffResponse[]>([])
-  const [logs, setLogs] = useState<AuditLogResponse[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -115,9 +108,8 @@ export function StaffPage() {
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [showInitialPassword, setShowInitialPassword] = useState(false)
-  const [selectedRole, setSelectedRole] = useState<Role>('WAITER')
+  const [selectedRole, setSelectedRole] = useState<Role>('CASHIER')
   const [selectedBranchId, setSelectedBranchId] = useState<number | null>(null)
-  const [hourlyRate, setHourlyRate] = useState<string>('25000')
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -133,9 +125,6 @@ export function StaffPage() {
   // Confirm delete modal
   const [deleteStaffTarget, setDeleteStaffTarget] = useState<StaffResponse | null>(null)
   const [deleting, setDeleting] = useState(false)
-
-  // Role assignments modal (extra roles per branch)
-  const [assignStaff, setAssignStaff] = useState<StaffResponse | null>(null)
 
   const isOwner = can('BRANCH_MANAGE')
   const canManageStaff = can('STAFF_MANAGE')
@@ -186,22 +175,8 @@ export function StaffPage() {
     }
   }
 
-  const loadLogs = async () => {
-    setLoading(true)
-    setError('')
-    try {
-      const data = await get<AuditLogResponse[]>('/audit-logs')
-      setLogs(data ?? [])
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Không tải được nhật ký hoạt động')
-    } finally {
-      setLoading(false)
-    }
-  }
-
   useEffect(() => {
     if (tab === 'staff') void loadStaff()
-    else if (tab === 'logs') void loadLogs()
   }, [tab])
 
   const defaultBranchForRole = (role: Role): number | null => {
@@ -212,7 +187,7 @@ export function StaffPage() {
   }
 
   const openCreate = () => {
-    const initialRole: Role = 'WAITER'
+    const initialRole: Role = 'CASHIER'
     setStaffCode(suggestStaffCode(initialRole, staffList))
     setCodeTouched(false)
     setFullName('')
@@ -223,13 +198,12 @@ export function StaffPage() {
     setShowInitialPassword(false)
     setSelectedRole(initialRole)
     setSelectedBranchId(defaultBranchForRole(initialRole))
-    setHourlyRate('25000')
     setFormError('')
     setEditingStaff({})
   }
 
   const openEdit = (s: StaffResponse) => {
-    const role = (s.role as Role) ?? 'WAITER'
+    const role = (s.role as Role) ?? 'CASHIER'
     setStaffCode(s.code ?? '')
     setCodeTouched(true)
     setFullName(s.fullName ?? '')
@@ -240,7 +214,6 @@ export function StaffPage() {
     setShowInitialPassword(false)
     setSelectedRole(role)
     setSelectedBranchId(CHAIN_ROLES.includes(role) ? null : (s.branchId ?? defaultBranchForRole(role)))
-    setHourlyRate(String(s.hourlyRate ?? 25000))
     setFormError('')
     setEditingStaff(s)
   }
@@ -274,15 +247,16 @@ export function StaffPage() {
     const cleanCode = staffCode.trim().toUpperCase()
     const cleanUsername = username.trim()
     const cleanEmail = email.trim()
-    const cleanPhone = normalizeVnPhone(phone)
+    const rawPhone = phone.trim()
+    const cleanPhone = rawPhone ? normalizeVnPhone(rawPhone) : ''
 
     if (!cleanName) {
-      setFormError('Vui lòng nhập họ và tên.')
+      setFormError('Vui lòng nhập tên tài khoản / máy trạm.')
       return
     }
     if (!editingStaff?.id) {
       if (!cleanCode) {
-        setFormError('Vui lòng nhập mã nhân viên (ví dụ: QL02, PV02).')
+        setFormError('Vui lòng nhập mã tài khoản (ví dụ: POS01, KDS01, QL02).')
         return
       }
       if (cleanUsername.length < 3) {
@@ -295,12 +269,12 @@ export function StaffPage() {
         return
       }
     }
-    if (!isValidVnPhone(phone)) {
+    if (rawPhone && !isValidVnPhone(rawPhone)) {
       setFormError(VN_PHONE_ERROR)
       return
     }
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setFormError('Vui lòng nhập địa chỉ email hợp lệ (bắt buộc).')
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setFormError('Địa chỉ email không hợp lệ.')
       return
     }
 
@@ -309,22 +283,16 @@ export function StaffPage() {
       setFormError(`Vai trò ${ROLE_DISPLAY[selectedRole]?.label ?? selectedRole} bắt buộc phải gắn với một chi nhánh.`)
       return
     }
-    const parsedHourlyRate = hourlyRate.trim() === '' ? NaN : Number(hourlyRate)
-    if (!Number.isFinite(parsedHourlyRate) || parsedHourlyRate < 0) {
-      setFormError('Mức lương giờ không được để trống hoặc âm.')
-      return
-    }
 
     setSaving(true)
     try {
       if (editingStaff?.id) {
         await put(`/staff/${editingStaff.id}`, {
           fullName: cleanName,
-          email: cleanEmail,
-          phone: cleanPhone,
+          email: cleanEmail || undefined,
+          phone: cleanPhone || undefined,
           role: selectedRole,
           branchId: effectiveBranchId,
-          hourlyRate: parsedHourlyRate,
         })
         toast('Đã cập nhật thông tin tài khoản')
       } else {
@@ -332,12 +300,11 @@ export function StaffPage() {
           code: cleanCode,
           fullName: cleanName,
           username: cleanUsername,
-          email: cleanEmail,
-          phone: cleanPhone,
+          email: cleanEmail || undefined,
+          phone: cleanPhone || undefined,
           password,
           role: selectedRole,
           branchId: effectiveBranchId,
-          hourlyRate: parsedHourlyRate,
         })
         toast(`Đã tạo tài khoản @${cleanUsername} (${ROLE_DISPLAY[selectedRole]?.label ?? selectedRole})`)
       }
@@ -401,7 +368,7 @@ export function StaffPage() {
     setDeleting(true)
     try {
       await del(`/staff/${deleteStaffTarget.id}`)
-      toast(`Đã xóa / cho nghỉ việc tài khoản @${deleteStaffTarget.username}`)
+      toast(`Đã ngưng sử dụng tài khoản @${deleteStaffTarget.username}`)
       setDeleteStaffTarget(null)
       void loadStaff()
     } catch (err) {
@@ -440,8 +407,8 @@ export function StaffPage() {
           <h1 className="account-title">Quản lý Tài khoản</h1>
           <p className="account-subtitle">
             {chainWide
-              ? 'Quản lý toàn bộ danh sách tài khoản và phân quyền hệ thống'
-              : 'Quản lý danh sách nhân sự (Thu ngân & Lễ tân, Phục vụ, Bếp & Bar) thuộc chi nhánh của bạn'}
+              ? 'Quản lý tài khoản quản trị & máy trạm vận hành toàn hệ thống'
+              : 'Quản lý tài khoản máy trạm (Máy POS Quầy, Màn hình Bếp & Bar) thuộc chi nhánh của bạn'}
           </p>
         </div>
         {canManageStaff && (
@@ -463,13 +430,7 @@ export function StaffPage() {
           className={`account-tab-btn ${tab === 'roles' ? 'is-active' : ''}`}
           onClick={() => setTab('roles')}
         >
-          <ShieldCheck size={14} /> Phân quyền 5 vai trò
-        </button>
-        <button
-          className={`account-tab-btn ${tab === 'logs' ? 'is-active' : ''}`}
-          onClick={() => setTab('logs')}
-        >
-          <History size={14} /> Nhật ký hoạt động (Audit log)
+          <ShieldCheck size={14} /> Phân quyền 4 vai trò
         </button>
       </div>
 
@@ -484,7 +445,7 @@ export function StaffPage() {
               <input
                 type="text"
                 className="account-search-input"
-                placeholder="Tìm mã NV, username, email, họ tên..."
+                placeholder="Tìm mã tài khoản, username, tên trạm, email..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -528,7 +489,7 @@ export function StaffPage() {
                 <option value="CURRENT">Đang hoạt động &amp; Bị khóa</option>
                 <option value="ACTIVE">Đang hoạt động</option>
                 <option value="LOCKED">Bị khóa</option>
-                <option value="RESIGNED">Đã nghỉ việc</option>
+                <option value="RESIGNED">Đã ngưng sử dụng</option>
                 <option value="ALL">Tất cả trạng thái</option>
               </select>
             </div>
@@ -556,7 +517,7 @@ export function StaffPage() {
                       <th className="account-th">LIÊN HỆ</th>
                       <th className="account-th">VAI TRÒ</th>
                       <th className="account-th">TRẠNG THÁI</th>
-                      <th className="account-th">NGÀY TẠO</th>
+                      <th className="account-th">HOẠT ĐỘNG GẦN NHẤT</th>
                       <th className="account-th">THAO TÁC</th>
                     </tr>
                   </thead>
@@ -598,12 +559,16 @@ export function StaffPage() {
                           {/* Cột CHI NHÁNH */}
                           <td className="account-td account-branch-cell" title={branchText}>{branchText}</td>
 
-                          {/* Cột LIÊN HỆ (SĐT + Email gộp gọn) */}
+                          {/* Cột LIÊN HỆ (SĐT + Email tùy chọn) */}
                           <td className="account-td">
-                            <div className="account-contact-cell">
-                              <span className="account-contact-phone">{s.phone || '—'}</span>
-                              <span className="account-contact-email" title={s.email || ''}>{s.email || '—'}</span>
-                            </div>
+                            {s.phone || s.email ? (
+                              <div className="account-contact-cell">
+                                {s.phone && <span className="account-contact-phone">{s.phone}</span>}
+                                {s.email && <span className="account-contact-email" title={s.email}>{s.email}</span>}
+                              </div>
+                            ) : (
+                              <span style={{ color: '#94A3B8' }}>—</span>
+                            )}
                           </td>
 
                           {/* Cột VAI TRÒ */}
@@ -617,7 +582,7 @@ export function StaffPage() {
                           <td className="account-td">
                             {isResigned ? (
                               <span className="account-status-badge account-status-locked">
-                                <span className="account-status-dot" /> Đã nghỉ việc
+                                <span className="account-status-dot" /> Ngưng sử dụng
                               </span>
                             ) : isLocked ? (
                               <span className="account-status-badge account-status-locked">
@@ -630,9 +595,14 @@ export function StaffPage() {
                             )}
                           </td>
 
-                          {/* Cột NGÀY TẠO */}
+                          {/* Cột HOẠT ĐỘNG GẦN NHẤT */}
                           <td className="account-td account-date-cell">
-                            {formatDateTime(s.createdAt || s.hiredAt)}
+                            <div className="account-contact-cell">
+                              <span>{s.lastLoginAt ? formatDateTime(s.lastLoginAt) : 'Chưa đăng nhập'}</span>
+                              <span className="account-contact-email">
+                                Tạo: {formatDateTime(s.createdAt)}
+                              </span>
+                            </div>
                           </td>
 
                           {/* Cột THAO TÁC */}
@@ -645,18 +615,6 @@ export function StaffPage() {
                                   onClick={() => openEdit(s)}
                                 >
                                   <Pencil size={13} />
-                                </button>
-                              )}
-
-                              {/* Phân công vai trò theo chi nhánh: không ai tự phân quyền cho mình */}
-                              {manageable && !isSelf && (
-                                <button
-                                  className="account-action-btn edit"
-                                  title="Phân công vai trò theo chi nhánh"
-                                  aria-label="Phân công vai trò theo chi nhánh"
-                                  onClick={() => setAssignStaff(s)}
-                                >
-                                  <ShieldCheck size={13} />
                                 </button>
                               )}
 
@@ -683,7 +641,7 @@ export function StaffPage() {
                               {manageable && !isSelf && !isResigned && (
                                 <button
                                   className="account-action-btn delete"
-                                  title="Xóa tài khoản / Cho nghỉ việc"
+                                  title="Ngưng sử dụng tài khoản"
                                   onClick={() => setDeleteStaffTarget(s)}
                                 >
                                   <Trash2 size={13} />
@@ -700,7 +658,7 @@ export function StaffPage() {
             )}
           </div>
         </div>
-      ) : tab === 'roles' ? (
+      ) : (
         <div className="account-card">
           <div className="account-table-wrap">
             <table className="account-table">
@@ -730,50 +688,6 @@ export function StaffPage() {
                 ))}
               </tbody>
             </table>
-          </div>
-        </div>
-      ) : (
-        /* Audit logs view */
-        <div>
-          <div className="account-card">
-            {loading ? (
-              <div className="account-empty">Đang tải nhật ký hoạt động…</div>
-            ) : logs.length === 0 ? (
-              <div className="account-empty">Chưa có nhật ký ghi nhận</div>
-            ) : (
-              <div className="account-table-wrap">
-                <table className="account-table">
-                  <thead>
-                    <tr>
-                      <th className="account-th">Thời gian</th>
-                      <th className="account-th">Người thao tác</th>
-                      <th className="account-th">Hành động</th>
-                      <th className="account-th">Đối tượng</th>
-                      <th className="account-th">Chi tiết</th>
-                    </tr>
-                  </thead>
-                  <tbody className="account-tbody">
-                    {logs.map((l) => (
-                      <tr key={l.id}>
-                        <td className="account-td account-date-cell">{dayTime(l.createdAt)}</td>
-                        <td className="account-td" style={{ fontWeight: 600 }}>
-                          NV #{l.staffId}
-                        </td>
-                        <td className="account-td">
-                          <span className="account-role-badge">{l.action}</span>
-                        </td>
-                        <td className="account-td">
-                          {l.entityType} #{l.entityId}
-                        </td>
-                        <td className="account-td" style={{ color: '#64748B', fontSize: '12.5px' }}>
-                          {l.newValue || l.oldValue || '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
           </div>
         </div>
       )}
@@ -905,16 +819,6 @@ export function StaffPage() {
         </div>
       )}
 
-      {assignStaff && (
-        <RoleAssignmentsModal
-          staff={assignStaff}
-          branches={branches}
-          chainManager={chainWide && can('STAFF_MANAGE')}
-          manageableBranchId={ownBranchId}
-          onClose={() => setAssignStaff(null)}
-        />
-      )}
-
       {/* MODAL: THÊM / SỬA TÀI KHOẢN */}
       {editingStaff && (
         <div className="account-modal-backdrop" onClick={() => !saving && setEditingStaff(null)}>
@@ -930,8 +834,8 @@ export function StaffPage() {
                   </h3>
                   <p className="account-modal-subtitle">
                     {editingStaff.id
-                      ? 'Cập nhật vai trò, email, điện thoại, lương giờ hoặc chi nhánh'
-                      : 'Tạo tài khoản nhân sự mới theo đúng vai trò và phạm vi chi nhánh'}
+                      ? 'Cập nhật vai trò, chi nhánh hoặc thông tin liên hệ tài khoản'
+                      : 'Tạo tài khoản quản trị hoặc máy trạm mới theo vai trò và phạm vi chi nhánh'}
                   </p>
                 </div>
               </div>
@@ -954,14 +858,14 @@ export function StaffPage() {
               <div className="account-form-row">
                 <div className="account-form-group">
                   <label className="account-form-label" htmlFor="staff-fullname">
-                    Họ và tên <span className="account-form-label-required">*</span>
+                    Tên tài khoản / Máy trạm <span className="account-form-label-required">*</span>
                   </label>
                   <input
                     id="staff-fullname"
                     required
                     type="text"
                     className="account-form-input"
-                    placeholder="Ví dụ: Nguyễn Văn A"
+                    placeholder="VD: POS Quầy CN01, KDS Bếp & Bar CN01, Quản lý CN01"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                   />
@@ -970,7 +874,7 @@ export function StaffPage() {
                 {!editingStaff.id && (
                   <div className="account-form-group">
                     <label className="account-form-label" htmlFor="staff-code">
-                      Mã nhân viên <span className="account-form-label-required">*</span>
+                      Mã tài khoản <span className="account-form-label-required">*</span>
                     </label>
                     <input
                       id="staff-code"
@@ -978,7 +882,7 @@ export function StaffPage() {
                       type="text"
                       maxLength={20}
                       className="account-form-input"
-                      placeholder="VD: QL02, PV02"
+                      placeholder="VD: POS01, KDS01, QL02"
                       value={staffCode}
                       onChange={(e) => {
                         setCodeTouched(true)
@@ -1098,16 +1002,15 @@ export function StaffPage() {
               <div className="account-form-row">
                 <div className="account-form-group">
                   <label className="account-form-label" htmlFor="staff-phone">
-                    Số điện thoại <span className="account-form-label-required">*</span>
+                    Số điện thoại (tùy chọn)
                   </label>
                   <input
                     id="staff-phone"
-                    required
                     type="tel"
                     maxLength={15}
                     autoComplete="off"
                     className="account-form-input"
-                    placeholder="0901234567"
+                    placeholder="Bỏ trống với tài khoản máy trạm"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                   />
@@ -1115,35 +1018,18 @@ export function StaffPage() {
 
                 <div className="account-form-group">
                   <label className="account-form-label" htmlFor="staff-email">
-                    Email <span className="account-form-label-required">*</span>
+                    Email (tùy chọn)
                   </label>
                   <input
                     id="staff-email"
-                    required
                     type="email"
                     autoComplete="off"
                     className="account-form-input"
-                    placeholder="ten@savoris.vn"
+                    placeholder="Bỏ trống với tài khoản máy trạm"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                   />
                 </div>
-              </div>
-
-              <div className="account-form-group">
-                <label className="account-form-label" htmlFor="staff-hourly">
-                  Lương theo giờ (VND/giờ) <span className="account-form-label-required">*</span>
-                </label>
-                <input
-                  id="staff-hourly"
-                  required
-                  type="number"
-                  min={0}
-                  step={1}
-                  className="account-form-input"
-                  value={hourlyRate}
-                  onChange={(e) => setHourlyRate(readIntInput(e))}
-                />
               </div>
 
               <div className="account-modal-footer">
@@ -1164,7 +1050,7 @@ export function StaffPage() {
         </div>
       )}
 
-      {/* MODAL: XÁC NHẬN XÓA / CHO NGHỈ VIỆC */}
+      {/* MODAL: XÁC NHẬN NGƯNG SỬ DỤNG */}
       {deleteStaffTarget && (
         <div
           className="account-modal-backdrop"
@@ -1177,9 +1063,9 @@ export function StaffPage() {
                   <Trash2 size={20} />
                 </div>
                 <div>
-                  <h3 className="account-modal-title">Xóa tài khoản</h3>
+                  <h3 className="account-modal-title">Ngưng sử dụng tài khoản</h3>
                   <p className="account-modal-subtitle">
-                    Xác nhận cho nghỉ việc tài khoản <b>@{deleteStaffTarget.username}</b>
+                    Xác nhận ngưng sử dụng tài khoản <b>@{deleteStaffTarget.username}</b>
                   </p>
                 </div>
               </div>
@@ -1193,7 +1079,7 @@ export function StaffPage() {
             </div>
 
             <p style={{ fontSize: '13.5px', color: '#475569', lineHeight: 1.5, margin: '0 0 16px 0' }}>
-              Hệ thống sẽ vô hiệu hóa quyền đăng nhập của nhân sự{' '}
+              Hệ thống sẽ vô hiệu hóa quyền đăng nhập của tài khoản{' '}
               <b>{deleteStaffTarget.fullName}</b> (@{deleteStaffTarget.username}). Lịch sử hóa đơn,
               order và nhật ký hoạt động vẫn được bảo lưu an toàn.
             </p>
@@ -1213,7 +1099,7 @@ export function StaffPage() {
                 onClick={() => void handleDeleteStaff()}
                 disabled={deleting}
               >
-                {deleting ? 'Đang xử lý…' : 'Xác nhận xóa'}
+                {deleting ? 'Đang xử lý…' : 'Xác nhận ngưng dùng'}
               </button>
             </div>
           </div>

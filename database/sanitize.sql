@@ -34,10 +34,18 @@ UPDATE customers
 UPDATE orders
    SET guest_name = CASE WHEN guest_name IS NULL OR guest_name = '' THEN guest_name ELSE 'Khách lẻ' END,
        guest_phone = CASE WHEN guest_phone IS NULL OR guest_phone = '' THEN guest_phone ELSE '0920000000' END,
-       delivery_phone = CASE WHEN delivery_phone IS NULL OR delivery_phone = '' THEN delivery_phone ELSE '0920000000' END,
-       delivery_address = CASE WHEN delivery_address IS NULL OR delivery_address = '' THEN delivery_address ELSE 'Địa chỉ mẫu' END,
        note = NULL,
        public_token = encode(gen_random_bytes(16), 'hex');
+-- Delivery columns were dropped in V38; only anonymise them on older schemas that still have them.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_schema = 'public' AND table_name = 'orders' AND column_name = 'delivery_phone') THEN
+        EXECUTE $q$UPDATE orders
+            SET delivery_phone = CASE WHEN delivery_phone IS NULL OR delivery_phone = '' THEN delivery_phone ELSE '0920000000' END,
+                delivery_address = CASE WHEN delivery_address IS NULL OR delivery_address = '' THEN delivery_address ELSE 'Địa chỉ mẫu' END$q$;
+    END IF;
+END $$;
 UPDATE reservations
    SET customer_name = 'Khách đặt bàn ' || id,
        customer_phone = '0930000' || lpad(id::text, 3, '0'),

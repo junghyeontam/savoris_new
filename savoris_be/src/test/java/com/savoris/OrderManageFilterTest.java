@@ -34,7 +34,6 @@ class OrderManageFilterTest extends IntegrationTestSupport {
 
     private BranchEntity branch;
     private StaffEntity manager;
-    private StaffEntity waiter;
     private StaffEntity cashier;
     private MenuItemEntity drink;
     private CustomerEntity member;
@@ -43,8 +42,8 @@ class OrderManageFilterTest extends IntegrationTestSupport {
     void setUp() {
         branch = createBranch(null);
         manager = createStaff(StaffRole.BRANCH_MANAGER, branch);
-        waiter = createStaff(StaffRole.WAITER, branch);
         cashier = createStaff(StaffRole.CASHIER, branch);
+        ensureCashSessionOpen(cashier);
         drink = createMenuItem("Trà đào cam sả " + unique(), 45000);
         // Set needsKitchen=false so POS orders can be cleanly paid/cancelled as ready-made items
         drink.setNeedsKitchen(false);
@@ -62,7 +61,7 @@ class OrderManageFilterTest extends IntegrationTestSupport {
     @Test
     void manageOrdersFilters_memberEnrichment_paidExclusionAndDateValidation() throws Exception {
         // 1. Dine-in order attached to a registered customer (guestName/guestPhone empty in DB)
-        String dineInJson = mockMvc.perform(post("/orders").with(as(waiter))
+        String dineInJson = mockMvc.perform(post("/orders").with(as(cashier))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId() + ",\"orderType\":\"DINE_IN\",\"tableId\":" + table(branch, 1)
                     + ",\"customerId\":" + member.getId()

@@ -1,8 +1,8 @@
 import { Suspense, lazy, type ReactNode } from 'react'
 import { NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
-import { Award, BarChart3, Building2, CalendarClock, CalendarDays, ChefHat, Clock, Headset, History, LayoutDashboard, LogOut, Package, ReceiptText, Settings, ShieldAlert, ShoppingBag, Soup, Star, Tag, Users, Utensils } from 'lucide-react'
+import { Award, BarChart3, Building2, CalendarClock, CalendarDays, ChefHat, Headset, History, LayoutDashboard, LogOut, Package, ReceiptText, Settings, ShieldAlert, ShoppingBag, Soup, Star, Store, Tag, UserCheck, Users, Utensils } from 'lucide-react'
 import { STAFF, useAuth } from '../auth'
-import { MENU, ROLE_NAME, homePath, isWaiter, type Can } from '../lib/access'
+import { MENU, ROLE_NAME, homePath, type Can } from '../lib/access'
 import logo from '../assets/savoris-logo.webp'
 import '../pages/admin-portal.css'
 import './admin.css'
@@ -10,6 +10,7 @@ import { useApprovalWatcher } from './ApprovalWatcher'
 import { useTakeawayWatcher } from './TakeawayWatcher'
 
 const OverviewPage = lazy(() => import('./OverviewPage').then((m) => ({ default: m.OverviewPage })))
+const Pos = lazy(() => import('../pages/Pos').then((m) => ({ default: m.Pos })))
 const OrdersAdminPage = lazy(() => import('./OrdersAdminPage').then((m) => ({ default: m.OrdersAdminPage })))
 const ReportsPage = lazy(() => import('./ReportsPage').then((m) => ({ default: m.ReportsPage })))
 const ReservationsPage = lazy(() => import('../pages/ReservationsPage').then((m) => ({ default: m.ReservationsPage })))
@@ -28,12 +29,11 @@ const CustomersAdminPage = lazy(() => import('./CustomersAdminPage').then((m) =>
 const ReviewsAdminPage = lazy(() => import('./ReviewsAdminPage').then((m) => ({ default: m.ReviewsAdminPage })))
 const AuditLogPage = lazy(() => import('./AuditLogPage').then((m) => ({ default: m.AuditLogPage })))
 const SettingsAdminPage = lazy(() => import('./SettingsAdminPage').then((m) => ({ default: m.SettingsAdminPage })))
-const ShiftsAdminPage = lazy(() => import('./ShiftsAdminPage').then((m) => ({ default: m.ShiftsAdminPage })))
-const MyShifts = lazy(() => import('../pages/MyShifts').then((m) => ({ default: m.MyShifts })))
+const HrPage = lazy(() => import('./HrPage').then((m) => ({ default: m.HrPage })))
 
 const ICONS: Record<string, typeof Users> = {
-  overview: LayoutDashboard, orders: ShoppingBag, reservations: CalendarDays, floor: Utensils, kitchen: ChefHat, billing: ReceiptText,
-  stock: Package, shifts: CalendarClock, myShifts: Clock, reports: BarChart3, menu: Soup, promotions: Tag, reviews: Star,
+  overview: LayoutDashboard, pos: Store, orders: ShoppingBag, reservations: CalendarDays, floor: Utensils, kitchen: ChefHat, billing: ReceiptText,
+  stock: Package, hr: UserCheck, reports: BarChart3, menu: Soup, promotions: Tag, reviews: Star,
   customers: Award, branches: Building2, staff: Users, support: Headset, schedule: CalendarClock,
   audit: History, settings: Settings,
 }
@@ -51,14 +51,12 @@ function StockAdminPage() {
 }
 
 // Pages where the owner and the accountant pick the branch (or the whole chain) in the header
-const SCOPED = ['/admin/overview', '/admin/orders', '/admin/reports', '/admin/reservations', '/admin/billing', '/admin/branch-schedule', '/admin/stock', '/admin/shifts', '/admin/audit']
+const SCOPED = ['/admin/overview', '/admin/orders', '/admin/reports', '/admin/reservations', '/admin/billing', '/admin/branch-schedule', '/admin/stock', '/admin/hr', '/admin/audit']
 
 function SignedIn() {
-  const { session, authLoading, can } = useAuth()
+  const { session, authLoading } = useAuth()
   if (authLoading) return <div className="ap-auth-loading" aria-busy="true">Đang xác thực…</div>
   if (!session) return <Navigate to={`${STAFF}/dang-nhap`} replace />
-  // The waiter works from the phone screen
-  if (isWaiter(can)) return <Navigate to="/phuc-vu" replace />
   return <Outlet />
 }
 
@@ -143,6 +141,7 @@ export function AdminApp() {
       <Route path="/admin" element={<AdminLayout />}>
         <Route index element={<Home />} />
         <Route path="overview" element={<Allowed when={show('/admin/overview')}><OverviewPage /></Allowed>} />
+        <Route path="pos" element={<Allowed when={show('/admin/pos')}><Pos /></Allowed>} />
         <Route path="orders" element={<Allowed when={show('/admin/orders')}><OrdersAdminPage /></Allowed>} />
         <Route path="reports" element={<Allowed when={show('/admin/reports')}><ReportsPage /></Allowed>} />
         <Route path="reservations" element={<Allowed when={show('/admin/reservations')}><ReservationsPage /></Allowed>} />
@@ -152,8 +151,7 @@ export function AdminApp() {
         {/* "QR & thanh toán" became "Thanh toán" */}
         <Route path="payments" element={<Navigate to="/admin/billing" replace />} />
         <Route path="stock" element={<Allowed when={show('/admin/stock')}><StockAdminPage /></Allowed>} />
-        <Route path="shifts" element={<Allowed when={show('/admin/shifts')}><ShiftsAdminPage /></Allowed>} />
-        <Route path="my-shifts" element={<Allowed when={show('/admin/my-shifts')}><div className="ap-page"><MyShifts /></div></Allowed>} />
+        <Route path="hr" element={<Allowed when={show('/admin/hr')}><HrPage /></Allowed>} />
         <Route path="menu" element={<Allowed when={show('/admin/menu')}><MenuManagementPage /></Allowed>} />
         <Route path="promotions" element={<Allowed when={show('/admin/promotions')}><PromotionsAdminPage /></Allowed>} />
         <Route path="reviews" element={<Allowed when={show('/admin/reviews')}><ReviewsAdminPage /></Allowed>} />

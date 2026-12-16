@@ -26,7 +26,6 @@ class MenuCrudSyncAndOrderingTest extends IntegrationTestSupport {
     private BranchEntity branch;
     private StaffEntity owner;
     private StaffEntity manager;
-    private StaffEntity waiter;
     private StaffEntity cashier;
     private int tableId;
 
@@ -35,8 +34,8 @@ class MenuCrudSyncAndOrderingTest extends IntegrationTestSupport {
         branch = createBranch(null);
         owner = createStaff(StaffRole.OWNER, null);
         manager = createStaff(StaffRole.BRANCH_MANAGER, branch);
-        waiter = createStaff(StaffRole.WAITER, branch);
         cashier = createStaff(StaffRole.CASHIER, branch);
+        ensureCashSessionOpen(cashier);
         tableId = table(branch, 1);
     }
 
@@ -100,11 +99,7 @@ class MenuCrudSyncAndOrderingTest extends IntegrationTestSupport {
             .andExpect(status().isConflict());
 
         // Dine-in order succeeds at the NEW price (95,000) and keeps snapshot after further edits/deletion
-        mockMvc.perform(put("/tables/" + tableId + "/assignee").with(as(cashier))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"staffId\":" + waiter.getId() + "}"))
-            .andExpect(status().isOk());
-
-        String orderJson = mockMvc.perform(post("/orders").with(as(waiter))
+        String orderJson = mockMvc.perform(post("/orders").with(as(cashier))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId() + ",\"orderType\":\"DINE_IN\",\"tableId\":" + tableId
                     + ",\"items\":[{\"menuItemId\":" + itemId + ",\"quantity\":1}]}"))
@@ -125,7 +120,7 @@ class MenuCrudSyncAndOrderingTest extends IntegrationTestSupport {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.items[0].itemName").value("Bún thang Hà Nội"))
             .andExpect(jsonPath("$.items[0].unitPrice").value(95000));
-        mockMvc.perform(post("/orders").with(as(waiter))
+        mockMvc.perform(post("/orders").with(as(cashier))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId() + ",\"orderType\":\"DINE_IN\",\"tableId\":" + tableId
                     + ",\"items\":[{\"menuItemId\":" + itemId + ",\"quantity\":1}]}"))
@@ -146,7 +141,7 @@ class MenuCrudSyncAndOrderingTest extends IntegrationTestSupport {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.categories[*].id", not(hasItem(cat2Id))))
             .andExpect(jsonPath("$.dishes[*].id", not(hasItem(item2Id))));
-        mockMvc.perform(post("/orders").with(as(waiter))
+        mockMvc.perform(post("/orders").with(as(cashier))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId() + ",\"orderType\":\"DINE_IN\",\"tableId\":" + tableId
                     + ",\"items\":[{\"menuItemId\":" + item2Id + ",\"quantity\":1}]}"))

@@ -41,8 +41,6 @@ public interface OrderService {
     OrderResponse requestVoid(Integer staffId, Integer orderId, Integer itemId, String reason);
     /** The manager's decision on a void request: cancel the dish, or put it back where it was */
     void decideVoid(Integer deciderId, ApprovalRequestEntity request, boolean approved);
-    /** The waiter asks for the bill: the table turns "awaiting payment" and the cashier sees it */
-    OrderResponse requestBill(Integer staffId, Integer orderId);
     /** Cashier's discount in percent; above the branch threshold it waits for the manager instead */
     OrderResponse applyManualDiscount(Integer staffId, Integer orderId, BigDecimal percent, String reason);
     /** A discount the manager approved */

@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
  * promotions are created: that is real data the chain enters itself.
  *
  * Accounts (all with savoris.bootstrap.password), one per role: admin (owner) for the whole chain;
- * quanly, thungan, phucvu, daubep at CN01.
+ * quanly, thungan, daubep at CN01.
  */
 @Slf4j
 @Component
@@ -66,12 +66,11 @@ public class BootstrapDataSeeder implements ApplicationRunner {
         if (staffRepository.count() == 0) {
             Integer firstBranch = branchRepository.findByCode("CN01").map(BranchEntity::getId).orElseThrow();
             String hash = passwordEncoder.encode(password);
-            account("admin", "Chủ chuỗi", StaffRole.OWNER, null, hash);
+            account("admin", "Quản trị chuỗi", StaffRole.OWNER, null, hash);
             account("quanly", "Quản lý CN01", StaffRole.BRANCH_MANAGER, firstBranch, hash);
-            account("thungan", "Thu ngân & Lễ tân CN01", StaffRole.CASHIER, firstBranch, hash);
-            account("phucvu", "Phục vụ CN01", StaffRole.WAITER, firstBranch, hash);
-            account("daubep", "Bếp & Bar CN01", StaffRole.KITCHEN, firstBranch, hash);
-            log.info("Created one account per role: admin, quanly, thungan, phucvu, daubep");
+            account("thungan", "POS Quầy CN01", StaffRole.CASHIER, firstBranch, hash);
+            account("daubep", "KDS Bếp & Bar CN01", StaffRole.KITCHEN, firstBranch, hash);
+            log.info("Created one account per role: admin, quanly, thungan, daubep");
         }
     }
 

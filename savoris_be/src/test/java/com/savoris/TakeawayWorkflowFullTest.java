@@ -61,7 +61,6 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
     private StaffEntity owner;
     private StaffEntity managerA;
     private StaffEntity managerB;
-    private StaffEntity waiterA;
     private StaffEntity cashierA;
     private StaffEntity kitchenA;
     private MenuItemEntity bunDau;
@@ -74,7 +73,6 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
         owner = createStaff(StaffRole.OWNER, null);
         managerA = createStaff(StaffRole.BRANCH_MANAGER, branchA);
         managerB = createStaff(StaffRole.BRANCH_MANAGER, branchB);
-        waiterA = createStaff(StaffRole.WAITER, branchA);
         cashierA = createStaff(StaffRole.CASHIER, branchA);
         kitchenA = createStaff(StaffRole.KITCHEN, branchA);
         bunDau = createMenuItem("Bún đậu mắm tôm " + unique(), 95000);
@@ -175,21 +173,16 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.openOrders", greaterThanOrEqualTo(1)));
 
-        // TC17 + TC32: CASHIER (Thu ngân & Lễ tân) and WAITER both see incoming pending takeaway of their own branch
+        // TC17 + TC32: CASHIER (Máy POS Quầy) sees incoming pending takeaway of own branch; KITCHEN cannot take payment (403)
         mockMvc.perform(get("/orders/manage").with(as(cashierA)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.orders[*].code", hasItem(orderCode)));
 
-        mockMvc.perform(get("/orders/branch/" + branchA.getId()).with(as(waiterA)))
+        mockMvc.perform(get("/orders/branch/" + branchA.getId()).with(as(cashierA)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[*].code", hasItem(orderCode)));
 
-        mockMvc.perform(get("/orders/manage").with(as(waiterA)))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.orders[*].code", hasItem(orderCode)));
-
-        // WAITER cannot take payment (403)
-        mockMvc.perform(post("/payments").with(as(waiterA))
+        mockMvc.perform(post("/payments").with(as(kitchenA))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"CASH\",\"cashReceived\":" + totalAmount + "}"))
             .andExpect(status().isForbidden());
@@ -212,7 +205,7 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
         assertThat(queueBody).doesNotContain(phone1);
 
         // Cannot pack before kitchen finishes cooking
-        mockMvc.perform(put("/orders/" + orderId + "/takeaway/pack").with(as(waiterA)))
+        mockMvc.perform(put("/orders/" + orderId + "/takeaway/pack").with(as(cashierA)))
             .andExpect(status().isConflict());
 
         // TC20 + TC21: Kitchen starts cooking (takeawayStage -> PREPARING) and marks ready
@@ -229,23 +222,23 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("READY"));
 
-        // TC18 + TC22 + TC23 + TC24: Waiter sees confirmed branch takeaway, packs it, marks READY_FOR_PICKUP
-        mockMvc.perform(get("/orders/branch/" + branchA.getId()).with(as(waiterA)))
+        // TC18 + TC22 + TC23 + TC24: POS sees confirmed branch takeaway, packs it, marks READY_FOR_PICKUP
+        mockMvc.perform(get("/orders/branch/" + branchA.getId()).with(as(cashierA)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[*].code", hasItem(orderCode)));
 
-        mockMvc.perform(put("/orders/" + orderId + "/takeaway/pack").with(as(waiterA)))
+        mockMvc.perform(put("/orders/" + orderId + "/takeaway/pack").with(as(cashierA)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.takeawayStage").value("PACKING"))
             .andExpect(jsonPath("$.confirmedByName").value(cashierA.getFullName()))
-            .andExpect(jsonPath("$.packedByName").value(waiterA.getFullName()));
+            .andExpect(jsonPath("$.packedByName").value(cashierA.getFullName()));
 
-        mockMvc.perform(put("/orders/" + orderId + "/takeaway/ready").with(as(waiterA)))
+        mockMvc.perform(put("/orders/" + orderId + "/takeaway/ready").with(as(cashierA)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.takeawayStage").value("READY_FOR_PICKUP"));
 
         // Cannot regress from READY_FOR_PICKUP back to PACKING
-        mockMvc.perform(put("/orders/" + orderId + "/takeaway/pack").with(as(waiterA)))
+        mockMvc.perform(put("/orders/" + orderId + "/takeaway/pack").with(as(cashierA)))
             .andExpect(status().isConflict());
 
         // Customer sees READY_FOR_PICKUP on tracking endpoint
@@ -255,10 +248,11 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
             .andExpect(jsonPath("$.paid").value(false));
 
         // TC28: Handover before payment is rejected (ORDER_NOT_PAID 409)
-        mockMvc.perform(put("/orders/" + orderId + "/takeaway/handover").with(as(waiterA)))
+        mockMvc.perform(put("/orders/" + orderId + "/takeaway/handover").with(as(cashierA)))
             .andExpect(status().isConflict());
 
         // TC25 + TC26 + TC27: Cashier pays at counter; duplicate payment rejected (409)
+        ensureCashSessionOpen(cashierA);
         mockMvc.perform(post("/payments").with(as(cashierA))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"CASH\",\"cashReceived\":" + totalAmount + "}"))
@@ -387,8 +381,8 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
 
         // Finish ready -> pack -> readyForPickup -> pay -> handover: stock must STILL be 600g (never deducted twice)
         mockMvc.perform(put("/kitchen/items/" + cookItemId + "/ready").with(as(kitchenA))).andExpect(status().isOk());
-        mockMvc.perform(put("/orders/" + cookOrderId + "/takeaway/pack").with(as(waiterA))).andExpect(status().isOk());
-        mockMvc.perform(put("/orders/" + cookOrderId + "/takeaway/ready").with(as(waiterA))).andExpect(status().isOk());
+        mockMvc.perform(put("/orders/" + cookOrderId + "/takeaway/pack").with(as(cashierA))).andExpect(status().isOk());
+        mockMvc.perform(put("/orders/" + cookOrderId + "/takeaway/ready").with(as(cashierA))).andExpect(status().isOk());
         pay(cashierA, cookOrderId, cookTotal).andExpect(status().isCreated());
         mockMvc.perform(put("/orders/" + cookOrderId + "/takeaway/handover").with(as(cashierA))).andExpect(status().isOk());
 

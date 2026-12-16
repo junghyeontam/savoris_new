@@ -17,7 +17,7 @@ vi.mock('../components/Toast', () => ({ useToast: () => vi.fn() }))
 let mockAuthState = {
   branchId: 1,
   can: (p: string) =>
-    ['FLOOR_VIEW', 'FLOOR_MANAGE', 'TABLE_ASSIGN', 'FLOOR_LAYOUT', 'ORDER_VIEW', 'PRICE_VIEW'].includes(p),
+    ['FLOOR_VIEW', 'FLOOR_MANAGE', 'FLOOR_LAYOUT', 'ORDER_VIEW', 'PRICE_VIEW'].includes(p),
 }
 
 vi.mock('../auth', () => ({
@@ -26,8 +26,8 @@ vi.mock('../auth', () => ({
 
 const AREAS = [{ id: 10, branchId: 1, name: 'Tầng 1' }]
 const TABLES = [
-  { id: 101, areaId: 10, name: 'A01', capacity: 4, status: 'AVAILABLE', assignedWaiterId: 5, assignedWaiterName: 'Nam' },
-  { id: 102, areaId: 10, name: 'A02', capacity: 6, status: 'OCCUPIED', assignedWaiterId: 5, assignedWaiterName: 'Nam' },
+  { id: 101, areaId: 10, name: 'A01', capacity: 4, status: 'AVAILABLE' },
+  { id: 102, areaId: 10, name: 'A02', capacity: 6, status: 'OCCUPIED' },
 ]
 
 describe('FloorPage floor plan and layout editing', () => {
@@ -38,13 +38,12 @@ describe('FloorPage floor plan and layout editing', () => {
     mockAuthState = {
       branchId: 1,
       can: (p: string) =>
-        ['FLOOR_VIEW', 'FLOOR_MANAGE', 'TABLE_ASSIGN', 'FLOOR_LAYOUT', 'ORDER_VIEW', 'PRICE_VIEW'].includes(p),
+        ['FLOOR_VIEW', 'FLOOR_MANAGE', 'FLOOR_LAYOUT', 'ORDER_VIEW', 'PRICE_VIEW'].includes(p),
     }
     vi.mocked(get).mockImplementation(async (url: string) => {
       if (url === '/branches/1/areas') return AREAS as never
       if (url === '/branches/1/tables') return TABLES as never
       if (url === '/orders/branch/1') return [] as never
-      if (url === '/branches/1/waiters') return [{ id: 5, fullName: 'Nam' }] as never
       return [] as never
     })
     vi.mocked(post).mockResolvedValue({ id: 20 } as never)
@@ -65,6 +64,8 @@ describe('FloorPage floor plan and layout editing', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Bàn A01/ }))
     const drawer = await screen.findByRole('complementary', { name: 'Bàn A01' })
+    expect(screen.queryByText('Chưa phân công')).not.toBeInTheDocument()
+    expect(within(drawer).queryByLabelText('Phân công phục vụ')).not.toBeInTheDocument()
 
     fireEvent.change(within(drawer).getByLabelText('Số khách vãng lai'), { target: { value: '3' } })
     fireEvent.click(within(drawer).getByRole('button', { name: 'Xếp khách' }))

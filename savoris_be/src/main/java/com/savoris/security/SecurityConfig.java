@@ -72,6 +72,7 @@ public class SecurityConfig {
                     "/auth/refresh",
                     "/customer/auth/register",
                     "/customer/auth/login",
+                    "/employee/auth/login",
                     "/public/**",
                     "/swagger-ui/**",
                     "/v3/api-docs/**",
@@ -83,15 +84,19 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET,  "/reservations/guest/slots").permitAll()
                 .requestMatchers(HttpMethod.POST, "/reservations/guest").permitAll()
 
-                // Customer-only endpoints: require CUSTOMER_ACCESS JWT (never accessible by staff tokens)
+                // Customer-only endpoints: require CUSTOMER_ACCESS JWT (never accessible by staff or employee tokens)
                 .requestMatchers("/customer/**").hasRole("CUSTOMER")
 
-                // All other endpoints require staff authentication (explicitly deny customer principals)
+                // Employee-only self-service portal endpoints: require EMPLOYEE_ACCESS JWT
+                .requestMatchers("/employee/**").hasRole("EMPLOYEE")
+
+                // All other endpoints require staff authentication (explicitly deny customer and employee principals)
                 .anyRequest().access((authentication, context) -> {
                     var authObj = authentication.get();
                     boolean isStaff = authObj != null
                         && authObj.isAuthenticated()
                         && !(authObj.getPrincipal() instanceof CustomerPrincipal)
+                        && !(authObj.getPrincipal() instanceof EmployeePrincipal)
                         && !"anonymousUser".equals(authObj.getPrincipal());
                     return new org.springframework.security.authorization.AuthorizationDecision(isStaff);
                 })

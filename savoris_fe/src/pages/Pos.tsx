@@ -1,11 +1,12 @@
-import { AlertTriangle, Ban, Bell, Check, Clock, CupSoda, Globe, HandPlatter, Landmark, LogOut, Minus, Plus, ReceiptText, Search, Send, ShoppingBag, Ticket, Trash2, UtensilsCrossed, UserRound, Wallet, X } from 'lucide-react'
+import { AlertTriangle, Ban, Bell, Check, Clock, CupSoda, Globe, HandPlatter, Minus, Plus, Search, Send, ShoppingBag, Ticket, Trash2, UtensilsCrossed, UserRound, Wallet, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ApiError, get, post, put } from '../api/client'
+import type { CashSessionResponse } from '../api/admin-types'
 import type {
   AreaResponse, BranchLoadResponse, BranchMenuItemResponse, CustomerResponse, MenuCategoryResponse, OrderItemResponse,
   OrderResponse, PaymentResponse, PromotionCheckResponse, TableResponse,
 } from '../api/types'
-import { mediaUrl } from '../api/site'
 import { useLiveBranch } from '../admin/shared'
 import { can, useAuth } from '../auth'
 import { TAKEAWAY_STAGE_LABEL, type Permission } from '../lib/access'
@@ -19,7 +20,7 @@ import { useToast } from '../components/Toast'
 import { ITEM_STATUS_LABEL, ORDER_TYPE_LABEL, money, time } from '../lib/format'
 import { useData } from '../lib/useData'
 import { Counter } from '../components/Counter'
-import { confirmDialog } from '../components/ui/Dialog'
+import { confirmDialog, promptDialog } from '../components/ui/Dialog'
 import { readIntInput } from '../lib/number-input'
 import { countPosTableStates, filterPosMenu, filterPosTables, getOverdueReadyDishes, getPosTableState, type PosTableFilter } from '../lib/pos-logic'
 import './pos.css'
@@ -27,25 +28,29 @@ import './pos.css'
 type Selection =
   | { kind: 'table'; tableId: number }
   | { kind: 'order'; orderId: number }
-  | { kind: 'new'; type: 'TAKEAWAY' | 'DELIVERY' }
+  | { kind: 'new'; type: 'TAKEAWAY' }
   | null
 
 interface DraftLine { menuItemId: number; quantity: number; notes: string; allergyNote?: string }
 /** Fields the kitchen adds to a dish line (allergies, a reported problem) */
 type KitchenLine = { allergyNote?: string; issueType?: 'OUT_OF_STOCK' | 'DELAYED' | 'CANNOT_PREPARE' | 'OTHER'; issueNote?: string }
 const ISSUE_TEXT: Record<string, string> = { OUT_OF_STOCK: 'Bếp báo thiếu nguyên liệu', DELAYED: 'Bếp báo sẽ chậm', CANNOT_PREPARE: 'Bếp báo không làm được', OTHER: 'Bếp báo có vấn đề' }
-const QUICK_CASH = [500000, 1000000]
+
+function isOpenCashSession(s: CashSessionResponse | null | undefined): s is CashSessionResponse {
+  return Boolean(s && typeof s === 'object' && !Array.isArray(s) && s.id != null && !s.closedAt)
+}
 
 export function Pos() {
   const auth = useAuth()
-  const { branchId, role, branches, logout } = auth
+  const navigate = useNavigate()
+  const { branchId, role, branches } = auth
   const checkPerm = (p: Permission) => (typeof auth.can === 'function' ? auth.can(p) : true)
   const canViewKitchen = checkPerm('KITCHEN_VIEW')
   const canViewPayment = checkPerm('PAYMENT_VIEW')
   const canTakePayment = typeof auth.can === 'function' ? auth.can('PAYMENT_TAKE') : can.cash(role)
   const canManageCustomer = checkPerm('CUSTOMER_MANAGE')
   const canApplyDiscount = checkPerm('DISCOUNT_APPLY')
-  const canRequestBill = checkPerm('BILL_REQUEST')
+  const canCashSession = checkPerm('CASH_SESSION')
   const toast = useToast()
   const [mode, setMode] = useState<'floor' | 'takeaway'>('floor')
   const [selection, setSelection] = useState<Selection>(null)
@@ -65,6 +70,19 @@ export function Pos() {
   const menu   = useData(() => get<BranchMenuItemResponse[]>(`/branches/${branchId}/menu`), [branchId], 30000)
   const categories = useData(() => get<MenuCategoryResponse[]>('/menu-categories/search?q='), [])
   const load   = useData(() => (canViewKitchen ? get<BranchLoadResponse>(`/kitchen/branches/${branchId}/load`) : Promise.resolve(null)), [branchId, canViewKitchen], 15000)
+  const ownCashSession = useData(
+    () => (canCashSession ? get<CashSessionResponse | null>('/payments/cash-session').catch(() => null) : Promise.resolve(null)),
+    [branchId, canCashSession],
+    15000,
+  )
+  const branchCashSessions = useData(
+    () => (branchId && canViewPayment ? get<CashSessionResponse[]>(`/payments/cash-sessions?branchId=${branchId}`).catch(() => [] as CashSessionResponse[]) : Promise.resolve([] as CashSessionResponse[])),
+    [branchId, canViewPayment],
+    15000,
+  )
+  const ownSession = isOpenCashSession(ownCashSession.data) ? ownCashSession.data : null
+  const branchOpenSession = ownSession ?? (Array.isArray(branchCashSessions.data) ? branchCashSessions.data.find((s) => isOpenCashSession(s)) ?? null : null)
+  const hasBranchSession = Boolean(branchOpenSession)
   const branchDataReady = viewBranchId === branchId && !tables.loading && !areas.loading && !orders.loading
 
   const openOrders = useMemo(() => (orders.data ?? []).filter((order) => order.status !== 'COMPLETED' && order.status !== 'CANCELLED'), [orders.data])
@@ -110,6 +128,8 @@ export function Pos() {
   useLiveBranch(branchId ?? undefined, () => {
     void orders.reload()
     void tables.reload()
+    void ownCashSession.reload()
+    void branchCashSessions.reload()
   })
 
   useEffect(() => {
@@ -186,7 +206,19 @@ export function Pos() {
   }
 
   async function refreshAll() {
-    await Promise.all([orders.reload(), tables.reload(), load.reload(), menu.reload(), areas.reload()])
+    await Promise.all([orders.reload(), tables.reload(), load.reload(), menu.reload(), areas.reload(), ownCashSession.reload(), branchCashSessions.reload()])
+  }
+
+  async function openCashSession() {
+    const cash = await promptDialog({ title: 'Mở ca thu ngân', label: 'Tiền đầu ca (VND)', confirmLabel: 'Mở ca', type: 'number' })
+    if (cash == null) return
+    try {
+      await post('/payments/cash-session', { openingCash: Number(cash) || 0 })
+      toast('Đã mở ca thu ngân')
+      await Promise.all([ownCashSession.reload(), branchCashSessions.reload()])
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'Không mở được ca thu ngân', true)
+    }
   }
 
   const takeawayPaused = load.data && !load.data.acceptingTakeaway
@@ -206,18 +238,54 @@ export function Pos() {
 
   return (
     <div className={`pos${isComposingSplit ? ' is-composing' : ''}`}>
+      <div className={`pos-session-bar${hasBranchSession ? ' is-open' : ' is-closed'}`} role="status">
+        {ownSession ? (
+          <>
+            <span>Ca thu ngân của máy đang mở lúc {time(ownSession.openedAt)} · {ownSession.invoiceCount ?? 0} hóa đơn</span>
+            <button type="button" className="btn btn-sm" onClick={() => navigate('/admin/billing')}>
+              Quản lý / Chốt ca
+            </button>
+          </>
+        ) : branchOpenSession ? (
+          <>
+            <span>Chi nhánh đang có ca thu ngân mở ({branchOpenSession.cashierName ?? 'Quầy chính'} · từ {time(branchOpenSession.openedAt)}) — sẵn sàng gọi món.</span>
+            <div className="row" style={{ gap: 8 }}>
+              {canCashSession && (
+                <button type="button" className="btn btn-sm" onClick={() => void openCashSession()}>
+                  Mở ca riêng cho máy này
+                </button>
+              )}
+              <button type="button" className="btn btn-sm" onClick={() => navigate('/admin/billing')}>
+                Trang Thanh toán
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <span>Chi nhánh chưa mở ca thu ngân. Vui lòng mở ca trước khi tạo đơn hàng mới.</span>
+            {canCashSession && (
+              <button type="button" className="btn btn-sm btn-accent" onClick={() => void openCashSession()}>
+                Mở ca thu ngân
+              </button>
+            )}
+          </>
+        )}
+      </div>
+
       <div className="pos-toolbar">
           <div className="seg" role="group" aria-label="Loại đơn">
             <button aria-pressed={mode === 'floor'} onClick={() => setMode('floor')}>Tại bàn</button>
             <button aria-pressed={mode === 'takeaway'} onClick={() => setMode('takeaway')}>
-              Mang đi · Giao hàng
+              Mang về
               {activeTakeawayCount > 0 && <span className="seg-badge" aria-label={`${activeTakeawayCount} đơn mang đi đang mở`}>{activeTakeawayCount}</span>}
             </button>
           </div>
-          <button className="btn btn-accent" disabled={!!takeawayPaused}
-            onClick={() => { setMode('takeaway'); select({ kind: 'new', type: 'TAKEAWAY' }) }}>
-            <ShoppingBag size={16} aria-hidden="true" /> Tạo đơn mang đi
-          </button>
+          {canTakePayment && (
+            <button className="btn btn-accent" disabled={!hasBranchSession || !!takeawayPaused}
+              onClick={() => { setMode('takeaway'); select({ kind: 'new', type: 'TAKEAWAY' }) }}>
+              <ShoppingBag size={16} aria-hidden="true" /> Tạo đơn mang đi
+            </button>
+          )}
           <button className="btn btn-sm" aria-expanded={stockPanel} onClick={() => setStockPanel(!stockPanel)}>
             <CupSoda size={15} aria-hidden="true" /> Hết hàng
             {readyMadeOut > 0 && <span className="seg-badge" style={{ background: 'var(--red)' }}>{readyMadeOut}</span>}
@@ -228,18 +296,6 @@ export function Pos() {
               <span className="num">{load.data.loadPercent}%</span>
               {load.data.estimatedWaitMinutes != null && load.data.estimatedWaitMinutes > 0 && (
                 <span>· chờ ~{load.data.estimatedWaitMinutes} phút</span>
-              )}
-            </div>
-          )}
-          {role === 'WAITER' && (
-            <div className="row" style={{ marginLeft: 'auto', gap: 8 }}>
-              <a className="btn btn-sm" href="/nha-hang/ca-cua-toi">
-                <Clock size={15} aria-hidden="true" /> Ca của tôi
-              </a>
-              {typeof logout === 'function' && (
-                <button className="btn btn-sm" onClick={() => void logout()}>
-                  <LogOut size={15} aria-hidden="true" /> Đăng xuất
-                </button>
               )}
             </div>
           )}
@@ -283,7 +339,6 @@ export function Pos() {
             paused={!!takeawayPaused}
             wait={load.data?.estimatedWaitMinutes ?? undefined}
             selected={selection}
-            onNew={(type) => select({ kind: 'new', type })}
             onSelect={(orderId) => select({ kind: 'order', orderId })}
           />
         )}
@@ -295,11 +350,14 @@ export function Pos() {
         key={selection ? JSON.stringify(selection) + (currentOrder?.id ?? '') : 'none'}
         role={role}
         branchId={branchId!}
+        hasBranchSession={hasBranchSession}
+        canCashSession={canCashSession}
+        onOpenCashSession={openCashSession}
+        onGoBilling={(orderId) => navigate(`/admin/billing?order=${orderId}`)}
         canViewPayment={canViewPayment}
         canTakePayment={canTakePayment}
         canManageCustomer={canManageCustomer}
         canApplyDiscount={canApplyDiscount}
-        canRequestBill={canRequestBill}
         selection={selection}
         order={currentOrder}
         siblingOrders={tableOrders}
@@ -338,7 +396,7 @@ export function Pos() {
             error={menu.error}
             onAdd={addDish}
             draftCounts={draftCounts}
-            disabled={currentOrder?.status === 'AWAITING_PAYMENT'}
+            disabled={currentOrder?.status === 'AWAITING_PAYMENT' || (!currentOrder && !hasBranchSession)}
             search={menuSearch}
             onSearch={setMenuSearch}
           />
@@ -513,9 +571,9 @@ function FloorPlan({ branchName, tables, areas, areasError, error, ordersByTable
 
 // ---------------------------------------------------------------- takeaway list
 
-function TakeawayList({ orders, paused, wait, selected, onNew, onSelect }: {
+function TakeawayList({ orders, paused, wait, selected, onSelect }: {
   orders: OrderResponse[]; paused: boolean; wait?: number; selected: Selection
-  onNew: (type: 'TAKEAWAY' | 'DELIVERY') => void; onSelect: (id: number) => void
+  onSelect: (id: number) => void
 }) {
   return (
     <div>
@@ -523,14 +581,11 @@ function TakeawayList({ orders, paused, wait, selected, onNew, onSelect }: {
         <div className="notice notice-bad" style={{ marginBottom: 14 }} role="alert">
           <Ban size={18} aria-hidden="true" />
           <div>
-            <strong>Bếp đang quá tải — tạm ngưng nhận đơn mang đi và giao hàng.</strong>{' '}
+            <strong>Bếp đang quá tải — tạm ngưng nhận đơn mang về.</strong>{' '}
             Khách tại bàn vẫn được phục vụ{wait ? `; ước tính chờ ~${wait} phút` : ''}. Hệ thống tự mở lại khi bếp bớt tải.
           </div>
         </div>
       )}
-      <div className="row" style={{ marginBottom: 14 }}>
-        <button className="btn" onClick={() => onNew('DELIVERY')} disabled={paused}>Đơn giao hàng mới</button>
-      </div>
       {orders.some((o) => o.status === 'AWAITING_PAYMENT') && (
         <>
           <h3 className="area-title"><Globe size={14} aria-hidden="true" /> Đơn web chờ xác nhận / thanh toán · bếp chưa nhận</h3>
@@ -691,18 +746,19 @@ function MenuBoard({ items, categories, error, onAdd, draftCounts, disabled, sea
 // ---------------------------------------------------------------- order column
 
 function OrderColumn(props: {
-  role?: string; branchId: number; canViewPayment: boolean; canTakePayment: boolean; canManageCustomer: boolean; canApplyDiscount: boolean; canRequestBill: boolean
+  role?: string; branchId: number; hasBranchSession: boolean; canCashSession: boolean
+  onOpenCashSession: () => Promise<void>; onGoBilling: (orderId: number) => void
+  canViewPayment: boolean; canTakePayment: boolean; canManageCustomer: boolean; canApplyDiscount: boolean
   selection: Selection; order?: OrderResponse; siblingOrders: OrderResponse[]
   onPickSibling: (id: number) => void; tableName?: string; tableCapacity?: number; tableArea?: string; tableFloor?: string
   onOpenMenu: () => void; onDismiss: () => void; menu: BranchMenuItemResponse[]
   draft: DraftLine[]; setDraft: (fn: (d: DraftLine[]) => DraftLine[]) => void
   onChanged: () => Promise<void> | void; onCreated: (o: OrderResponse) => void; onClosed: () => void
 }) {
-  const { selection, order, draft, setDraft, menu, branchId, canViewPayment, canTakePayment, canManageCustomer, canApplyDiscount, canRequestBill } = props
+  const { selection, order, draft, setDraft, menu, branchId, hasBranchSession, canCashSession, onOpenCashSession, onGoBilling, canViewPayment, canTakePayment, canManageCustomer, canApplyDiscount } = props
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [paying, setPaying] = useState(false)
   const [voidItemId, setVoidItemId] = useState<number | null>(null)
   const [voidReason, setVoidReason] = useState('')
 
@@ -783,11 +839,6 @@ function OrderColumn(props: {
     }, `Đã gửi yêu cầu hủy ${item.itemName} — chờ quản lý chi nhánh duyệt`)
   }
 
-  const requestBill = () => run(async () => {
-    await put(`/orders/${order!.id}/request-bill`)
-    await props.onChanged()
-  }, 'Đã báo thu ngân lập hóa đơn')
-
   const serveItem = (item: OrderItemResponse) => run(async () => {
     await put(`/kitchen/items/${item.id}/served`)
     await props.onChanged()
@@ -846,7 +897,7 @@ function OrderColumn(props: {
         </div>
         <div className="pos-order-head-actions">
           {paid && <Chip tone="ok"><Check size={14} aria-hidden="true" /> Đã thu tiền</Chip>}
-          <button className="btn btn-accent pos-add-dish" onClick={props.onOpenMenu} disabled={awaiting}>
+          <button className="btn btn-accent pos-add-dish" onClick={props.onOpenMenu} disabled={awaiting || (!order && !hasBranchSession)}>
             <Plus size={18} aria-hidden="true" /> Gọi thêm món
           </button>
           <button className="pos-drawer-close" aria-label="Đóng chi tiết bàn" onClick={props.onDismiss}><X size={20} /></button>
@@ -1003,7 +1054,7 @@ function OrderColumn(props: {
           )
         })}
         {draft.length > 0 && (
-          <button className="btn btn-accent btn-block" disabled={busy} onClick={sendDraft}>
+          <button className="btn btn-accent btn-block" disabled={busy || (!order && !hasBranchSession)} onClick={sendDraft}>
             <Send size={15} aria-hidden="true" /> {order ? 'Gửi món xuống bếp' : 'Tạo đơn & gửi bếp'}
           </button>
         )}
@@ -1052,108 +1103,81 @@ function OrderColumn(props: {
       <div className="pos-paybar">
       <MoneyProof order={order} draftSubtotal={draftSubtotal} draftDiscount={promoCheck?.discount ?? 0} draftPoints={points} />
 
-      {paying && order && !paid ? (
-        <PayPanel
-          total={order.totalAmount ?? 0}
-          orderId={order.id!}
-          orderCode={order.code ?? String(order.id)}
-          allowTransfer={order.orderType === 'DINE_IN' || order.orderType === 'TAKEAWAY'}
-          busy={busy}
-          onCancel={() => setPaying(false)}
-          onPay={(method, cash) => run(async () => {
-            const p = await post<PaymentResponse>('/payments', {
-              orderId: order.id,
-              paymentMethod: method,
-              ...(method === 'CASH' ? { cashReceived: cash } : {}),
-            })
-            setPaying(false)
-            await payment.reload()
-            await props.onChanged()
-            toast(p.status === 'PAID'
-              ? method === 'BANK_TRANSFER' ? `Đã xác nhận chuyển khoản ${money(p.amount)}` : `Đã thu ${money(p.cashReceived)} — thối ${money(p.changeAmount)}`
-              : 'Đang chờ backend xác nhận thanh toán')
-          })}
-        />
-      ) : (
-        <>
-        <div className="order-actions">
-          {/* Waiter requests bill so the cashier's queue highlights this table at the top */}
-          {draft.length === 0 && order && !paid && !awaiting && !canTakePayment && canRequestBill && order.orderType === 'DINE_IN' && (
-            order.billRequestedAt ? (
-              <div className="notice notice-ok">Đã gửi yêu cầu thanh toán lúc {time(order.billRequestedAt)} — chờ thu ngân lập hóa đơn.</div>
-            ) : (
-              <button className="btn btn-primary btn-lg btn-block" onClick={requestBill} disabled={busy}>
-                <ReceiptText size={18} aria-hidden="true" /> Yêu cầu thanh toán
+      <div className="order-actions">
+        {!order && !hasBranchSession && (
+          <div className="notice notice-warn" role="status">
+            <div>
+              <strong>Chi nhánh chưa mở ca thu ngân.</strong> Hãy mở ca thu ngân trước khi tạo đơn hàng mới.
+            </div>
+            {canCashSession && (
+              <button type="button" className="btn btn-sm btn-accent" onClick={() => void onOpenCashSession()}>
+                Mở ca thu ngân
               </button>
-            )
-          )}
-          {order && awaiting && order.orderType === 'TAKEAWAY' && order.payMethod !== 'BANK_TRANSFER' && (
-            <button
-              className="btn btn-accent btn-lg btn-block"
-              disabled={busy}
-              onClick={() => run(async () => {
-                await put(`/orders/${order.id}/takeaway/confirm`)
-                await props.onChanged()
-              }, `Đã xác nhận đơn ${order.code} và chuyển xuống bếp`)}
-            >
-              <Check size={16} aria-hidden="true" /> Xác nhận &amp; gửi bếp
-            </button>
-          )}
-          {draft.length === 0 && order && !paid && !canTakePayment && (!canRequestBill || awaiting || order.orderType !== 'DINE_IN') && (
-            <div className="notice notice-ok">{awaiting ? 'Đơn web mang về chưa thanh toán — có thể xác nhận gửi bếp trước và để thu ngân thu tiền khi khách nhận.' : 'Gọi món xong. Khách thanh toán tại quầy thu ngân.'}</div>
-          )}
-          {order && awaiting && order.orderType !== 'DINE_IN' && order.payMethod === 'BANK_TRANSFER' && (
-            <div className="notice notice-warn" role="status">
-              Đang chờ SePay xác nhận giao dịch. Đơn chưa PAID nên bếp chưa nhận món; không xác nhận chỉ dựa trên mã QR hoặc thông báo của khách.
-            </div>
-          )}
-          {order && awaiting && order.orderType !== 'DINE_IN' && order.payMethod !== 'BANK_TRANSFER' && canTakePayment && (
-            <button className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={() => setPaying(true)}>
-              <Wallet size={16} aria-hidden="true" /> Thu tiền mặt tại quầy
-            </button>
-          )}
-          {order && !paid && !awaiting && canTakePayment && draft.length === 0 && (
-            <button className="btn btn-primary btn-lg btn-block" onClick={() => setPaying(true)} disabled={busy || (order.totalAmount ?? 0) < 0}>
-              <Wallet size={18} aria-hidden="true" /> Thanh toán hóa đơn · <span className="num">{money(order.totalAmount)}</span>
-            </button>
-          )}
-          {order && !awaiting && order.orderType === 'TAKEAWAY' && items.filter((i) => i.status !== 'CANCELLED').length > 0 && items.filter((i) => i.status !== 'CANCELLED').every((i) => i.status === 'READY' || i.status === 'SERVED') && (
-            <>
-              {order.takeawayStage !== 'PACKING' && order.takeawayStage !== 'READY_FOR_PICKUP' && (
-                <button className="btn btn-block" disabled={busy} onClick={() => run(async () => { await put(`/orders/${order.id}/takeaway/pack`); await props.onChanged() }, `Đơn ${order.code} đang đóng gói`)}>
-                  Bắt đầu đóng gói
-                </button>
-              )}
-              {order.takeawayStage !== 'READY_FOR_PICKUP' && (
-                <button className="btn btn-accent btn-block" disabled={busy} onClick={() => run(async () => { await put(`/orders/${order.id}/takeaway/ready`); await props.onChanged() }, `Đơn ${order.code} đã sẵn sàng nhận món`)}>
-                  Sẵn sàng nhận món
-                </button>
-              )}
-              {paid && (
-                <button className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={() => run(async () => { await put(`/orders/${order.id}/takeaway/handover`); props.onClosed() }, `Đã bàn giao & hoàn tất đơn ${order.code}`)}>
-                  <Check size={18} aria-hidden="true" /> Bàn giao &amp; Hoàn tất đơn
-                </button>
-              )}
-            </>
-          )}
-          {order && paid && canTakePayment && order.orderType !== 'TAKEAWAY' && (
-            <button className="btn btn-primary btn-lg btn-block" onClick={complete} disabled={busy || unfinished.length > 0}>
-              <Check size={18} aria-hidden="true" /> {unfinished.length > 0 ? `Còn ${unfinished.length} món chưa bưng` : 'Hoàn tất đơn, trả bàn'}
-            </button>
-          )}
-          {order && !paid && canTakePayment && (
-            <button className="btn btn-danger btn-block" onClick={cancelOrder} disabled={busy}>Huỷ đơn</button>
-          )}
-          {payment.data && paid && (
-            <div className="muted num" style={{ fontSize: 'var(--fs-13)', textAlign: 'center' }}>
-              {payment.data.method === 'BANK_TRANSFER'
-                ? `Đã nhận chuyển khoản ${money(payment.data.amount)}`
-                : `Khách đưa ${money(payment.data.cashReceived)} · thối ${money(payment.data.changeAmount)}`}
-            </div>
-          )}
-        </div>
-        </>
-      )}
+            )}
+          </div>
+        )}
+        {order && awaiting && order.orderType === 'TAKEAWAY' && order.payMethod !== 'BANK_TRANSFER' && (
+          <button
+            className="btn btn-accent btn-lg btn-block"
+            disabled={busy}
+            onClick={() => run(async () => {
+              await put(`/orders/${order.id}/takeaway/confirm`)
+              await props.onChanged()
+            }, `Đã xác nhận đơn ${order.code} và chuyển xuống bếp`)}
+          >
+            <Check size={16} aria-hidden="true" /> Xác nhận &amp; gửi bếp
+          </button>
+        )}
+        {order && awaiting && order.orderType !== 'DINE_IN' && order.payMethod === 'BANK_TRANSFER' && (
+          <div className="notice notice-warn" role="status">
+            Đang chờ SePay xác nhận giao dịch. Đơn chưa PAID nên bếp chưa nhận món; không xác nhận chỉ dựa trên mã QR hoặc thông báo của khách.
+          </div>
+        )}
+        {order && awaiting && order.orderType !== 'DINE_IN' && order.payMethod !== 'BANK_TRANSFER' && canTakePayment && (
+          <button className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={() => onGoBilling(order.id!)}>
+            <Wallet size={16} aria-hidden="true" /> Thu tiền tại quầy
+          </button>
+        )}
+        {order && !paid && !awaiting && canTakePayment && draft.length === 0 && (
+          <button className="btn btn-primary btn-lg btn-block" onClick={() => onGoBilling(order.id!)} disabled={busy || (order.totalAmount ?? 0) < 0}>
+            <Wallet size={18} aria-hidden="true" /> Thanh toán / Giảm giá / Tách bill · <span className="num">{money(order.totalAmount)}</span>
+          </button>
+        )}
+        {order && !awaiting && order.orderType === 'TAKEAWAY' && items.filter((i) => i.status !== 'CANCELLED').length > 0 && items.filter((i) => i.status !== 'CANCELLED').every((i) => i.status === 'READY' || i.status === 'SERVED') && (
+          <>
+            {order.takeawayStage !== 'PACKING' && order.takeawayStage !== 'READY_FOR_PICKUP' && (
+              <button className="btn btn-block" disabled={busy} onClick={() => run(async () => { await put(`/orders/${order.id}/takeaway/pack`); await props.onChanged() }, `Đơn ${order.code} đang đóng gói`)}>
+                Bắt đầu đóng gói
+              </button>
+            )}
+            {order.takeawayStage !== 'READY_FOR_PICKUP' && (
+              <button className="btn btn-accent btn-block" disabled={busy} onClick={() => run(async () => { await put(`/orders/${order.id}/takeaway/ready`); await props.onChanged() }, `Đơn ${order.code} đã sẵn sàng nhận món`)}>
+                Sẵn sàng nhận món
+              </button>
+            )}
+            {paid && (
+              <button className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={() => run(async () => { await put(`/orders/${order.id}/takeaway/handover`); props.onClosed() }, `Đã bàn giao & hoàn tất đơn ${order.code}`)}>
+                <Check size={18} aria-hidden="true" /> Bàn giao &amp; Hoàn tất đơn
+              </button>
+            )}
+          </>
+        )}
+        {order && paid && canTakePayment && order.orderType !== 'TAKEAWAY' && (
+          <button className="btn btn-primary btn-lg btn-block" onClick={complete} disabled={busy || unfinished.length > 0}>
+            <Check size={18} aria-hidden="true" /> {unfinished.length > 0 ? `Còn ${unfinished.length} món chưa bưng` : 'Hoàn tất đơn, trả bàn'}
+          </button>
+        )}
+        {order && !paid && canTakePayment && (
+          <button className="btn btn-danger btn-block" onClick={cancelOrder} disabled={busy}>Huỷ đơn</button>
+        )}
+        {payment.data && paid && (
+          <div className="muted num" style={{ fontSize: 'var(--fs-13)', textAlign: 'center' }}>
+            {payment.data.method === 'BANK_TRANSFER'
+              ? `Đã nhận chuyển khoản ${money(payment.data.amount)}`
+              : `Khách đưa ${money(payment.data.cashReceived)} · thối ${money(payment.data.changeAmount)}`}
+          </div>
+        )}
+      </div>
       </div>
     </aside>
   )
@@ -1185,93 +1209,6 @@ function MoneyProof({ order, draftSubtotal, draftDiscount, draftPoints }: {
       {(order.pointsUsed ?? 0) > 0 && <div className="mrow minus"><span>Điểm ({order.pointsUsed})</span><span>−{money(order.pointsDiscount)}</span></div>}
       <div className="mrow"><span>VAT</span><span>+{money(order.vatAmount)}</span></div>
       <div className="total"><span>Tổng</span><strong className="num"><Counter value={money(order.totalAmount)} size="sm" /></strong></div>
-    </div>
-  )
-}
-
-function PayPanel({ total, orderId, orderCode, allowTransfer, busy, onPay, onCancel }: {
-  total: number
-  orderId: number
-  orderCode: string
-  allowTransfer: boolean
-  busy: boolean
-  onPay: (method: 'CASH' | 'BANK_TRANSFER', cash?: number) => void
-  onCancel: () => void
-}) {
-  const [method, setMethod] = useState<'CASH' | 'BANK_TRANSFER'>('CASH')
-  const [cashText, setCashText] = useState('')
-  const cash = Number(cashText) || 0
-  const [transferQrUrl, setTransferQrUrl] = useState('')
-  const [qrLoading, setQrLoading] = useState(false)
-  const change = cash - total
-  const suggestions = [total, ...QUICK_CASH.filter((v) => v > total)].slice(0, 6)
-
-  useEffect(() => {
-    if (method !== 'BANK_TRANSFER' || !orderId) return
-    let current = true
-    setQrLoading(true)
-    setTransferQrUrl('')
-    get<{ qrUrl?: string | null }>(`/payments/orders/${orderId}/vietqr`)
-      .then((result) => { if (current) setTransferQrUrl(result.qrUrl ? (mediaUrl(result.qrUrl) ?? result.qrUrl) : '') })
-      .catch(() => { if (current) setTransferQrUrl('') })
-      .finally(() => { if (current) setQrLoading(false) })
-    return () => { current = false }
-  }, [method, orderId, total])
-
-  return (
-    <div className="pay">
-      {allowTransfer && (
-        <div className="seg" role="group" aria-label="Phương thức thanh toán">
-          <button type="button" aria-pressed={method === 'CASH'} onClick={() => setMethod('CASH')}>
-            <Wallet size={15} aria-hidden="true" /> Tiền mặt
-          </button>
-          <button type="button" aria-pressed={method === 'BANK_TRANSFER'} onClick={() => setMethod('BANK_TRANSFER')}>
-            <Landmark size={15} aria-hidden="true" /> Chuyển khoản
-          </button>
-        </div>
-      )}
-      {method === 'CASH' ? (
-        <>
-          <label className="field">
-            Khách đưa (tiền mặt)
-            <input className="input num" type="number" min={0} step={1000} autoFocus placeholder="0" value={cashText} onChange={(e) => setCashText(readIntInput(e))} />
-          </label>
-          <div className="quick-cash">
-            {suggestions.map((v, i) => (
-              <button key={i} className="btn" aria-pressed={cash === v} onClick={() => setCashText(String(v))}>{i === 0 ? 'Vừa đủ' : money(v)}</button>
-            ))}
-          </div>
-          <div className={`change${change < 0 ? ' short' : ''}`} aria-live="polite">
-            <span>{change < 0 ? 'Còn thiếu' : 'Tiền thối'}</span>
-            <strong className="num">{money(Math.abs(change))}</strong>
-          </div>
-          <button className="btn btn-primary btn-lg btn-block" onClick={() => onPay('CASH', cash)} disabled={busy || cash < total}>
-            <Wallet size={18} aria-hidden="true" /> Xác nhận đã thu {money(cash)}
-          </button>
-        </>
-      ) : (
-        <>
-          <div className="pay-transfer-qr">
-            {qrLoading
-              ? <span className="muted">Đang tải mã QR…</span>
-              : transferQrUrl
-                ? <img className="transfer-qr" src={transferQrUrl} alt={`Mã QR chuyển ${money(total)} cho đơn ${orderCode}`} onError={() => setTransferQrUrl('')} />
-                : <span className="muted">Chi nhánh chưa cài mã QR chuyển khoản.</span>}
-            <span className="muted">Nội dung chuyển khoản: <strong className="num">{orderCode}</strong></span>
-          </div>
-          <div className="notice notice-warn" role="note">
-            Chỉ xác nhận sau khi kiểm tra giao dịch đã vào tài khoản nhà hàng.
-          </div>
-          <div className="change">
-            <span>Khách cần chuyển</span>
-            <strong className="num">{money(total)}</strong>
-          </div>
-          <button className="btn btn-primary btn-lg btn-block" onClick={() => onPay('BANK_TRANSFER')} disabled={busy || qrLoading || !transferQrUrl}>
-            <Landmark size={18} aria-hidden="true" /> Xác nhận đã nhận chuyển khoản
-          </button>
-        </>
-      )}
-      <button className="btn btn-ghost btn-block" onClick={onCancel}>Quay lại</button>
     </div>
   )
 }

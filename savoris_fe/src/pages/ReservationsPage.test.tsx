@@ -16,7 +16,7 @@ vi.mock('../auth', () => ({
     session: { staff: { id: 5, branchId: auth.chainWide ? undefined : 2 } },
     branches: [{ id: 2, code: 'CN02', name: 'Long Biên' }],
     chainWide: auth.chainWide,
-    can: (p: string) => ['RESERVATION_MANAGE', 'TABLE_ASSIGN', 'RESERVATION_VIEW'].includes(p),
+    can: (p: string) => ['RESERVATION_MANAGE', 'RESERVATION_VIEW'].includes(p),
   }),
 }))
 

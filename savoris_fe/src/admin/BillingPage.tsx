@@ -59,7 +59,7 @@ function Till({ branchId }: { branchId: number }) {
   const [refundsDue, setRefundsDue] = useState<OrderResponse[]>([])
   const [session, setSession] = useState<CashSessionResponse | null>(null)
   const [selected, setSelected] = useState<number | null>(initialOrderId)
-  const [typeFilter, setTypeFilter] = useState<'ALL' | 'DINE_IN' | 'TAKEAWAY' | 'DELIVERY'>('ALL')
+  const [typeFilter, setTypeFilter] = useState<'ALL' | 'DINE_IN' | 'TAKEAWAY'>('ALL')
   const [query, setQuery] = useState('')
   const [composing, setComposing] = useState(false)
   const [error, setError] = useState('')
@@ -102,6 +102,7 @@ function Till({ branchId }: { branchId: number }) {
     if (counted == null) return
     try {
       const closed = await put<CashSessionResponse>('/payments/cash-session/close', { countedCash: Number(counted) || 0 })
+      setComposing(false)
       toast(`Đã chốt ca: ${closed.invoiceCount} hóa đơn, chênh lệch ${vnd(closed.difference)}`)
       await load()
     } catch (e) { toast(e instanceof ApiError ? e.message : 'Không chốt được ca', true) }
@@ -127,10 +128,9 @@ function Till({ branchId }: { branchId: number }) {
             <button onClick={() => { setComposing(true); setSelected(null) }}><ShoppingBag size={15} /> Tạo đơn mang về tại quầy</button>
             <button className="ap-secondary" onClick={() => void closeSession()}>Chốt ca</button>
           </div></>
-        : <><span>Chưa mở ca thu ngân.</span>
+        : <><span>Chưa mở ca thu ngân. Vui lòng mở ca trước khi tạo đơn tại quầy và thu tiền.</span>
           <div className="ad-row">
-            <button onClick={() => { setComposing(true); setSelected(null) }}><ShoppingBag size={15} /> Tạo đơn mang về tại quầy</button>
-            <button className="ap-secondary" onClick={() => void openSession()}>Mở ca</button>
+            <button onClick={() => void openSession()}>Mở ca</button>
           </div></>}
     </div>
     {refundsDue.length > 0 && <section className="ad-panel" aria-label="Đơn chuyển khoản đã hủy cần hoàn tiền">
@@ -144,7 +144,7 @@ function Till({ branchId }: { branchId: number }) {
         </li>)}
       </ul>
     </section>}
-    {composing ? (
+    {composing && session ? (
       <CounterOrderComposer
         branchId={branchId}
         onCancel={() => setComposing(false)}
@@ -158,7 +158,7 @@ function Till({ branchId }: { branchId: number }) {
       <>
         <div className="ad-row" style={{ marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
           <div className="ad-seg" role="group" aria-label="Lọc loại hóa đơn">
-            {([['ALL', 'Tất cả'], ['DINE_IN', 'Tại bàn'], ['TAKEAWAY', 'Mang về'], ['DELIVERY', 'Giao hàng']] as const).map(([k, lbl]) => (
+            {([['ALL', 'Tất cả'], ['DINE_IN', 'Tại bàn'], ['TAKEAWAY', 'Mang về']] as const).map(([k, lbl]) => (
               <button key={k} type="button" className={typeFilter === k ? 'is-on' : ''} onClick={() => setTypeFilter(k)}>{lbl}</button>
             ))}
           </div>
@@ -172,12 +172,12 @@ function Till({ branchId }: { branchId: number }) {
         </div>
         <div className="ad-till">
           <ul className="ad-bill-list" aria-label="Hóa đơn chờ thanh toán">
-            {sorted.map((o) => <li key={o.id}><button className={`${selected === o.id ? 'is-on ' : ''}${o.billRequestedAt || o.takeawayStage === 'PENDING' ? 'is-asked' : ''}`} onClick={() => setSelected(o.id!)}>
+            {sorted.map((o) => <li key={o.id}><button className={`${selected === o.id ? 'is-on ' : ''}${o.status === 'AWAITING_PAYMENT' || o.takeawayStage === 'PENDING' ? 'is-asked' : ''}`} onClick={() => setSelected(o.id!)}>
               <strong>{o.orderType === 'DINE_IN' ? `Bàn ${o.tableId}` : ORDER_TYPE_LABEL[o.orderType ?? ''] ?? 'Mang về'} · {o.code}</strong>
               <span>
                 {o.guestName ? `${o.guestName} · ` : ''}
                 {o.takeawayStage ? `${TAKEAWAY_STAGE_LABEL[o.takeawayStage] ?? o.takeawayStage} · ` : ''}
-                {o.paid ? 'Đã thu tiền' : o.billRequestedAt ? `Yêu cầu thanh toán ${clock(o.billRequestedAt)}` : o.status === 'AWAITING_PAYMENT' ? 'Chờ trả tiền / xác nhận' : `Mở lúc ${clock(o.createdAt)}`}
+                {o.paid ? 'Đã thu tiền' : o.status === 'AWAITING_PAYMENT' ? 'Chờ trả tiền / xác nhận' : `Mở lúc ${clock(o.createdAt)}`}
               </span>
               <b>{vnd(o.totalAmount)}</b>
               {!o.paid && o.transferClaimedAt && <i className="ad-flag is-transfer">Khách báo đã CK</i>}
@@ -186,12 +186,21 @@ function Till({ branchId }: { branchId: number }) {
             {sorted.length === 0 && <li className="ad-muted">Không có hóa đơn đang mở.</li>}
           </ul>
           {order ? (
-            <BillDetail key={order.id} order={order} onChanged={load} />
+            <BillDetail key={order.id} order={order} hasOpenSession={Boolean(session)} onOpenSession={openSession} onChanged={load} />
           ) : (
             <div className="ap-empty">
               <Wallet size={28} />
-              <p>Chọn một hóa đơn bên trái để <strong>thu tiền mặt / thẻ / VietQR</strong>, hoặc tạo đơn bán mang về trực tiếp tại quầy.</p>
-              <button onClick={() => setComposing(true)}><ShoppingBag size={15} /> Tạo đơn mang về tại quầy</button>
+              {session ? (
+                <>
+                  <p>Chọn một hóa đơn bên trái để <strong>thu tiền mặt / thẻ / VietQR</strong>, hoặc tạo đơn bán mang về trực tiếp tại quầy.</p>
+                  <button onClick={() => setComposing(true)}><ShoppingBag size={15} /> Tạo đơn mang về tại quầy</button>
+                </>
+              ) : (
+                <>
+                  <p>Chưa mở ca thu ngân. Hãy <strong>mở ca</strong> trước khi tạo đơn bán mang về tại quầy hoặc thu tiền hóa đơn.</p>
+                  <button onClick={() => void openSession()}>Mở ca thu ngân</button>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -200,7 +209,7 @@ function Till({ branchId }: { branchId: number }) {
   </>
 }
 
-const rank = (o: OrderResponse) => o.billRequestedAt ? 0 : o.status === 'AWAITING_PAYMENT' ? 1 : 2
+const rank = (o: OrderResponse) => (o.status === 'AWAITING_PAYMENT' || o.takeawayStage === 'PENDING' ? 0 : 1)
 
 function newIdempotencyKey(orderId?: number) {
   const rand = typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -209,7 +218,7 @@ function newIdempotencyKey(orderId?: number) {
   return `pay-${orderId ?? '0'}-${rand}`
 }
 
-function BillDetail({ order, onChanged }: { order: OrderResponse; onChanged: () => Promise<void> }) {
+function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order: OrderResponse; hasOpenSession: boolean; onOpenSession: () => Promise<void>; onChanged: () => Promise<void> }) {
   const toast = useToast()
   const [percent, setPercent] = useState('')
   const [reason, setReason] = useState('')
@@ -606,8 +615,29 @@ function BillDetail({ order, onChanged }: { order: OrderResponse; onChanged: () 
           </div>
         </fieldset>
       )}
+      {!hasOpenSession && (
+        <div
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 10,
+            padding: '10px 12px',
+            marginBottom: 10,
+            borderRadius: 8,
+            background: '#fffbeb',
+            border: '1px solid #fcd34d',
+            fontSize: 13,
+          }}
+        >
+          <span><strong>Chưa mở ca thu ngân.</strong> Hãy mở ca trước khi thu tiền hóa đơn này.</span>
+          <button type="button" onClick={() => void onOpenSession()}>Mở ca</button>
+        </div>
+      )}
       <div className="ad-actions">
-        <button disabled={payBusy || discountPending || !splitValid || (cashTarget > 0 && (change == null || change < 0))} onClick={() => void pay()}>Thu {vnd(order.totalAmount)}</button>
+        <button disabled={!hasOpenSession || payBusy || discountPending || !splitValid || (cashTarget > 0 && (change == null || change < 0))} onClick={() => void pay()}>Thu {vnd(order.totalAmount)}</button>
         {canSplitBill && <button type="button" className="ap-secondary" onClick={() => setSplitBillOpen((v) => !v)}><Scissors size={15} /> Tách hóa đơn</button>}
         <button type="button" className="ap-secondary" onClick={() => window.print()}><Printer size={15} /> In hóa đơn</button>
         {canCancelUnpaid && <button type="button" className="ap-secondary" onClick={async () => {
@@ -756,7 +786,7 @@ function Invoices({ branchId, canRefund, canSettle }: { branchId?: number; canRe
   const toast = useToast()
   const [from, setFrom] = useState(todayIso)
   const [to, setTo] = useState(todayIso)
-  const [invoiceType, setInvoiceType] = useState<'ALL' | 'DINE_IN' | 'TAKEAWAY' | 'DELIVERY'>('ALL')
+  const [invoiceType, setInvoiceType] = useState<'ALL' | 'DINE_IN' | 'TAKEAWAY'>('ALL')
   const [rows, setRows] = useState<InvoiceResponse[]>([])
   const [error, setError] = useState('')
   const load = useCallback(async () => {
@@ -818,11 +848,10 @@ function Invoices({ branchId, canRefund, canSettle }: { branchId?: number; canRe
       <div className="ad-row" style={{ flexWrap: 'wrap' }}>
         <label className="ap-filter-label">Từ ngày<input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></label>
         <label className="ap-filter-label">Đến ngày<input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label>
-        <select aria-label="Lọc loại đơn hóa đơn" value={invoiceType} onChange={(e) => setInvoiceType(e.target.value as 'ALL' | 'DINE_IN' | 'TAKEAWAY' | 'DELIVERY')}>
+        <select aria-label="Lọc loại đơn hóa đơn" value={invoiceType} onChange={(e) => setInvoiceType(e.target.value as 'ALL' | 'DINE_IN' | 'TAKEAWAY')}>
           <option value="ALL">Tất cả loại đơn</option>
           <option value="DINE_IN">Tại nhà hàng</option>
           <option value="TAKEAWAY">Mang về</option>
-          <option value="DELIVERY">Giao hàng</option>
         </select>
       </div>
       <div className="ad-row">

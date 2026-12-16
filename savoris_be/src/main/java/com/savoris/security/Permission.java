@@ -18,20 +18,14 @@ public enum Permission {
 
     /** Every table of the branch */
     FLOOR_VIEW,
-    /** Only the tables assigned to oneself */
-    FLOOR_VIEW_OWN,
     /** Seat guests, change table state, move / merge tables */
     FLOOR_MANAGE,
     /** Areas and tables of the floor plan */
     FLOOR_LAYOUT,
-    TABLE_ASSIGN,
 
     /** Every order of the branch */
     ORDER_VIEW,
-    /** Only orders on one's own tables */
-    ORDER_VIEW_OWN,
     ORDER_TAKE,
-    BILL_REQUEST,
     VOID_REQUEST,
     SERVE,
 
@@ -60,7 +54,6 @@ public enum Permission {
     BRANCH_SETTINGS,
     STAFF_VIEW,
     STAFF_MANAGE,
-    SHIFT_MANAGE,
     AUDIT_VIEW,
 
     CUSTOMER_MANAGE,
@@ -70,5 +63,12 @@ public enum Permission {
     /** Views takeaway orders and status within assigned scope */
     TAKEAWAY_VIEW,
     /** Confirms, rejects, packs, and marks takeaway orders ready for pickup */
-    TAKEAWAY_MANAGE
+    TAKEAWAY_MANAGE,
+
+    /** Views HR employees, shifts, attendance, and monthly timesheets */
+    HR_VIEW,
+    /** Manages branch HR employees, work shifts, daily attendance, and monthly period lock */
+    HR_MANAGE,
+    /** Unlocks a locked monthly attendance period with an audited reason (chain owner only) */
+    HR_PERIOD_UNLOCK
 }

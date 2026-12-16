@@ -17,22 +17,16 @@ public class UpdateStaffRequest {
     @Size(max = 120, message = "Full name must be at most 120 characters")
     private String fullName;
 
-    @NotBlank(message = "Email is required")
     @Email
     @Size(max = 255)
     private String email;
 
-    @NotBlank(message = "Phone is required")
     @VietnamesePhone
     private String phone;
 
     @NotNull(message = "Role is required")
     private StaffRole role;
 
-    // Required for branch roles; empty for the owner and the accountant, who work on the whole chain
+    // Required for branch roles; empty for the owner, who works on the whole chain
     private Integer branchId;
-
-    @NotNull(message = "Hourly rate is required")
-    @DecimalMin("0")
-    private Double hourlyRate;
 }

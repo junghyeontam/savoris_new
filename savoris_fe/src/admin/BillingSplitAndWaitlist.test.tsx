@@ -160,7 +160,9 @@ describe('V32 UI: split tender, service charge & waitlist', () => {
     vi.mocked(get).mockImplementation(async (path: string) => {
       if (path.startsWith('/orders/branch/4/refunds-due')) return [] as never
       if (path.startsWith('/orders/branch/4')) return createdOrders as never
-      if (path === '/payments/cash-session') return null as never
+      if (path === '/payments/cash-session') {
+        return { openedAt: '2026-11-26T08:00:00', invoiceCount: 0, totalCash: 0, totalCard: 0, totalTransfer: 0 } as never
+      }
       if (path === '/branches/4/menu') {
         return [{ menuItemId: 12, name: 'Bún chả Hà Nội', price: 75000, available: true, takeawayAvailable: true }] as never
       }
@@ -202,7 +204,9 @@ describe('V32 UI: split tender, service charge & waitlist', () => {
   it('supports upgraded 2-column POS composer with categories, dish notes, delivery toggle, and promo', async () => {
     vi.mocked(get).mockImplementation(async (path: string) => {
       if (path.startsWith('/orders/branch/4')) return [] as never
-      if (path === '/payments/cash-session') return null as never
+      if (path === '/payments/cash-session') {
+        return { openedAt: '2026-11-26T08:00:00', invoiceCount: 0, totalCash: 0, totalCard: 0, totalTransfer: 0 } as never
+      }
       if (path === '/branches/4/menu') {
         return [
           { menuItemId: 12, categoryId: 1, name: 'Bún chả Hà Nội', unit: 'Suất', price: 75000, available: true, takeawayAvailable: true, imageUrl: '/images/menu/MC01.jpg' },
@@ -218,7 +222,7 @@ describe('V32 UI: split tender, service charge & waitlist', () => {
       return [] as never
     })
     vi.mocked(post).mockResolvedValue({
-      id: 91, code: 'HD91', orderType: 'DELIVERY', status: 'OPEN', paid: false, totalAmount: 162000, items: [],
+      id: 91, code: 'HD91', orderType: 'TAKEAWAY', status: 'OPEN', paid: false, totalAmount: 162000, items: [],
     } as never)
 
     render(<BillingPage />)
@@ -236,15 +240,49 @@ describe('V32 UI: split tender, service charge & waitlist', () => {
     fireEvent.click(screen.getByRole('button', { name: /Ghi chú món/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Ít đường' }))
 
-    // Switch order type to Giao hàng and submit
-    fireEvent.click(screen.getByRole('radio', { name: /Giao hàng/ }))
+    // DELIVERY is retired: only takeaway orders are created at counter
+    expect(screen.queryByRole('radio', { name: /Giao hàng/ })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Tạo đơn & Chuyển sang thu tiền/ }))
 
     await waitFor(() => expect(post).toHaveBeenCalledWith('/orders', expect.objectContaining({
       branchId: 4,
-      orderType: 'DELIVERY',
+      orderType: 'TAKEAWAY',
       items: [{ menuItemId: 13, quantity: 2, notes: 'Ít đường' }],
     })))
+  })
+
+  it('hides counter order creation and disables payment button until cashier opens a cash session', async () => {
+    vi.mocked(get).mockImplementation(async (path: string) => {
+      if (path.startsWith('/orders/branch/4/refunds-due')) return [] as never
+      if (path.startsWith('/orders/branch/4')) {
+        return [{
+          id: 95,
+          code: 'HD95',
+          orderType: 'TAKEAWAY',
+          status: 'OPEN',
+          paid: false,
+          createdAt: '2026-11-26T10:00:00',
+          subtotal: 75000,
+          vatAmount: 6000,
+          totalAmount: 81000,
+          items: [{ id: 105, itemName: 'Bún chả Hà Nội', quantity: 1, amount: 75000, status: 'PENDING', needsKitchen: true }],
+        }] as never
+      }
+      if (path === '/payments/cash-session') return null as never
+      return [] as never
+    })
+
+    render(<BillingPage />)
+    expect(await screen.findByText(/Chưa mở ca thu ngân\. Vui lòng mở ca/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Tạo đơn mang về tại quầy/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Mở ca' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Mở ca thu ngân' })).toBeInTheDocument()
+
+    // Selecting an unpaid order disables the Thu button and prompts to open a cash session
+    fireEvent.click(screen.getByRole('button', { name: /HD95/ }))
+    expect(await screen.findByText(/Hãy mở ca trước khi thu tiền hóa đơn này/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Vừa đủ' }))
+    expect(screen.getByRole('button', { name: /Thu 81\.000/ })).toBeDisabled()
   })
 
   it('displays dynamic VietQR on counter billing, updates split-tender amount, and opens customer QR modal', async () => {

@@ -26,10 +26,10 @@ class ChainDashboardTest extends IntegrationTestSupport {
 
         // Branch A: one finished order (revenue 100k) and one open order
         BranchEntity a = createBranch(null);
-        StaffEntity waiterA = createStaff(StaffRole.WAITER, a);
         StaffEntity chefA = createStaff(StaffRole.KITCHEN, a);
         StaffEntity cashierA = createStaff(StaffRole.CASHIER, a);
-        String done = mockMvc.perform(post("/orders").with(as(waiterA)).contentType(MediaType.APPLICATION_JSON)
+        ensureCashSessionOpen(cashierA);
+        String done = mockMvc.perform(post("/orders").with(as(cashierA)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(a, "TAKEAWAY", null, dish(pho, 2))))
             .andReturn().getResponse().getContentAsString();
         int itemId = JsonPath.read(done, "$.items[0].id");
@@ -37,16 +37,17 @@ class ChainDashboardTest extends IntegrationTestSupport {
         for (String step : List.of("start", "ready")) {
             mockMvc.perform(put("/kitchen/items/" + itemId + "/" + step).with(as(chefA))).andExpect(status().isOk());
         }
-        mockMvc.perform(put("/kitchen/items/" + itemId + "/served").with(as(waiterA))).andExpect(status().isOk());
+        mockMvc.perform(put("/kitchen/items/" + itemId + "/served").with(as(cashierA))).andExpect(status().isOk());
         pay(cashierA, orderId, 100000).andExpect(status().isCreated());
         mockMvc.perform(put("/orders/" + orderId + "/complete").with(as(cashierA))).andExpect(status().isOk());
-        mockMvc.perform(post("/orders").with(as(waiterA)).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post("/orders").with(as(cashierA)).contentType(MediaType.APPLICATION_JSON)
             .content(orderJson(a, "DINE_IN", table(a, 1), dish(pho, 1))));
 
         // Branch B: kitchen of 2 portions with 3 waiting -> overloaded
         BranchEntity b = createBranch(2);
-        StaffEntity waiterB = createStaff(StaffRole.WAITER, b);
-        mockMvc.perform(post("/orders").with(as(waiterB)).contentType(MediaType.APPLICATION_JSON)
+        StaffEntity cashierB = createStaff(StaffRole.CASHIER, b);
+        ensureCashSessionOpen(cashierB);
+        mockMvc.perform(post("/orders").with(as(cashierB)).contentType(MediaType.APPLICATION_JSON)
             .content(orderJson(b, "DINE_IN", table(b, 1), dish(pho, 3))));
 
         String json = mockMvc.perform(get("/dashboard/chain").with(as(owner)))

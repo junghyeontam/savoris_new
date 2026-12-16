@@ -32,21 +32,24 @@ const OWNER_PERMS: Permission[] = [
   'RESERVATION_VIEW', 'FLOOR_VIEW', 'ORDER_VIEW', 'TAKEAWAY_VIEW', 'APPROVAL_VIEW', 'KITCHEN_VIEW',
   'MENU_VIEW', 'MENU_MANAGE', 'PRICE_VIEW', 'PAYMENT_VIEW', 'PAYMENT_SETTINGS',
   'BRANCH_MANAGE', 'BRANCH_SETTINGS', 'STAFF_VIEW', 'STAFF_MANAGE', 'AUDIT_VIEW',
+  'HR_VIEW', 'HR_PERIOD_UNLOCK',
 ]
 
 const MANAGER_PERMS: Permission[] = [
   'DASHBOARD_VIEW', 'REPORT_VIEW', 'REPORT_EXPORT',
   'RESERVATION_VIEW', 'RESERVATION_MANAGE',
-  'FLOOR_VIEW', 'FLOOR_MANAGE', 'FLOOR_LAYOUT', 'TABLE_ASSIGN',
+  'FLOOR_VIEW', 'FLOOR_MANAGE', 'FLOOR_LAYOUT',
   'ORDER_VIEW', 'TAKEAWAY_VIEW', 'TAKEAWAY_MANAGE', 'APPROVAL_VIEW', 'APPROVAL_DECIDE', 'KITCHEN_VIEW',
   'MENU_VIEW', 'MENU_AVAILABILITY', 'PRICE_VIEW', 'PAYMENT_VIEW',
-  'STAFF_VIEW', 'STAFF_MANAGE', 'SHIFT_MANAGE', 'AUDIT_VIEW',
+  'STAFF_VIEW', 'STAFF_MANAGE', 'AUDIT_VIEW',
   'CUSTOMER_MANAGE', 'SUPPORT_HANDLE', 'STOCK_MANAGE', 'BRANCH_SETTINGS',
+  'HR_VIEW', 'HR_MANAGE',
 ]
 
 const CASHIER_PERMS: Permission[] = [
-  'RESERVATION_VIEW', 'RESERVATION_MANAGE', 'FLOOR_VIEW', 'FLOOR_MANAGE', 'TABLE_ASSIGN',
-  'ORDER_VIEW', 'TAKEAWAY_VIEW', 'TAKEAWAY_MANAGE', 'MENU_VIEW', 'PRICE_VIEW',
+  'RESERVATION_VIEW', 'RESERVATION_MANAGE', 'FLOOR_VIEW', 'FLOOR_MANAGE',
+  'ORDER_VIEW', 'TAKEAWAY_VIEW', 'TAKEAWAY_MANAGE', 'ORDER_TAKE', 'VOID_REQUEST', 'SERVE',
+  'MENU_VIEW', 'PRICE_VIEW',
   'PAYMENT_VIEW', 'PAYMENT_TAKE', 'DISCOUNT_APPLY', 'REFUND_REQUEST',
   'CASH_SESSION', 'CUSTOMER_MANAGE', 'SUPPORT_HANDLE',
 ]
@@ -68,23 +71,23 @@ describe('Admin role sidebar matrix & new management pages', () => {
 
   it('shows exact permission-matched menu entries for every consolidated role', () => {
     expect(routesFor(OWNER_PERMS)).toEqual([
-      '/admin/overview', '/admin/orders', '/admin/reservations', '/admin/billing', '/admin/reports', '/admin/menu',
+      '/admin/overview', '/admin/orders', '/admin/reservations', '/admin/billing', '/admin/hr', '/admin/reports', '/admin/menu',
       '/admin/promotions', '/admin/reviews', '/admin/branch-schedule',
       '/admin/branches', '/admin/staff', '/admin/audit', '/admin/settings',
     ])
 
     expect(routesFor(MANAGER_PERMS)).toEqual([
       '/admin/overview', '/admin/orders', '/admin/reservations', '/admin/floor', '/admin/kitchen',
-      '/admin/billing', '/admin/stock', '/admin/shifts', '/admin/my-shifts',
+      '/admin/billing', '/admin/stock', '/admin/hr',
       '/admin/support', '/admin/reports', '/admin/menu', '/admin/customers',
       '/admin/branch-schedule', '/admin/staff', '/admin/audit',
     ])
 
     expect(routesFor(CASHIER_PERMS)).toEqual([
-      '/admin/orders', '/admin/reservations', '/admin/floor', '/admin/billing', '/admin/my-shifts', '/admin/support', '/admin/customers',
+      '/admin/pos', '/admin/orders', '/admin/reservations', '/admin/floor', '/admin/billing', '/admin/support', '/admin/customers',
     ])
 
-    expect(routesFor(KITCHEN_PERMS)).toEqual(['/admin/kitchen', '/admin/my-shifts'])
+    expect(routesFor(KITCHEN_PERMS)).toEqual(['/admin/kitchen'])
   })
 
   it('SettingsAdminPage loads and saves Service Charge (V32) and VAT', async () => {

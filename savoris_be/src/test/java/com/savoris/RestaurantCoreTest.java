@@ -176,10 +176,11 @@ class RestaurantCoreTest extends IntegrationTestSupport {
         // Nobody else sits there while the party is seated
         mockMvc.perform(post("/tables/" + t3 + "/dining-session").with(as(host))).andExpect(status().isConflict());
 
-        // The first bill joins the party; asking for the bill moves the party to checkout
-        StaffEntity waiter = createStaff(StaffRole.WAITER, branch);
+        // The first bill joins the party (requires open cash session at branch)
+        StaffEntity pos = createStaff(StaffRole.CASHIER, branch);
+        ensureCashSessionOpen(pos);
         MenuItemEntity dish = createMenuItem("Phở bò " + unique(), 60000);
-        String order = mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        String order = mockMvc.perform(post("/orders").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branch, "DINE_IN", t3, dish(dish, 1))))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         int orderId = JsonPath.read(order, "$.id");
@@ -193,9 +194,8 @@ class RestaurantCoreTest extends IntegrationTestSupport {
         StaffEntity chef = createStaff(StaffRole.KITCHEN, branch);
         mockMvc.perform(put("/kitchen/items/" + itemId + "/start").with(as(chef))).andExpect(status().isOk());
         mockMvc.perform(put("/kitchen/items/" + itemId + "/ready").with(as(chef))).andExpect(status().isOk());
-        mockMvc.perform(put("/kitchen/items/" + itemId + "/served").with(as(waiter))).andExpect(status().isOk());
-        mockMvc.perform(put("/orders/" + orderId + "/request-bill").with(as(waiter))).andExpect(status().isOk());
-        assertThat(sessionStatus(sessionId)).isEqualTo("CHECKOUT_REQUESTED");
+        mockMvc.perform(put("/kitchen/items/" + itemId + "/served").with(as(pos))).andExpect(status().isOk());
+        assertThat(sessionStatus(sessionId)).isEqualTo("SERVING");
 
         StaffEntity cashier = cashierOf(branch.getId());
         pay(cashier, orderId, 1_000_000).andExpect(status().is2xxSuccessful());
@@ -229,9 +229,10 @@ class RestaurantCoreTest extends IntegrationTestSupport {
 
         mockMvc.perform(put("/tables/" + t4 + "/status").with(as(host)).contentType(MediaType.APPLICATION_JSON)
             .content("{\"status\":\"MAINTENANCE\"}")).andExpect(status().isOk());
-        StaffEntity waiter = createStaff(StaffRole.WAITER, branch);
+        StaffEntity pos = createStaff(StaffRole.CASHIER, branch);
+        ensureCashSessionOpen(pos);
         MenuItemEntity dish = createMenuItem("Trà đá " + unique(), 5000);
-        mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post("/orders").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
             .content(orderJson(branch, "DINE_IN", t4, dish(dish, 1)))).andExpect(status().isConflict());
         mockMvc.perform(post("/tables/" + t4 + "/dining-session").with(as(host))).andExpect(status().isConflict());
         String floor = mockMvc.perform(get("/branches/" + branch.getId() + "/tables").with(as(host)))
@@ -284,12 +285,13 @@ class RestaurantCoreTest extends IntegrationTestSupport {
 
     @Test
     void sessionsFollowTheirBillsWhenTablesAreMovedOrMerged() throws Exception {
-        StaffEntity waiter = createStaff(StaffRole.WAITER, branch);
+        StaffEntity pos = createStaff(StaffRole.CASHIER, branch);
+        ensureCashSessionOpen(pos);
         MenuItemEntity dish = createMenuItem("Bún chả " + unique(), 50000);
         int t1 = table(branch, 1);
         int t2 = table(branch, 2);
         int t5 = table(branch, 5);
-        int first = id(mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        int first = id(mockMvc.perform(post("/orders").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
             .content(orderJson(branch, "DINE_IN", t1, dish(dish, 1)))).andExpect(status().isCreated()));
         int session = orderRepository.findById(first).orElseThrow().getDiningSessionId();
 
@@ -300,7 +302,7 @@ class RestaurantCoreTest extends IntegrationTestSupport {
         assertThat(diningSessionRepository.findActiveByTable(t1)).isEmpty();
 
         // Another party at T5 is merged into T2: T5's party ends, the bill joins T2's
-        int second = id(mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        int second = id(mockMvc.perform(post("/orders").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
             .content(orderJson(branch, "DINE_IN", t5, dish(dish, 2)))).andExpect(status().isCreated()));
         int other = orderRepository.findById(second).orElseThrow().getDiningSessionId();
         assertThat(other).isNotEqualTo(session);

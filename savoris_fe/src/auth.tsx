@@ -143,23 +143,20 @@ export function useOptionalAuth() {
 export const STAFF = '/nha-hang'
 
 export const can = {
-  owner: (r?: string) => r === 'OWNER' || r === 'ADMIN',
-  branchAdmin: (r?: string) => r === 'OWNER' || r === 'ADMIN',
-  pos: (r?: string) => r === 'OWNER' || r === 'ADMIN' || r === 'BRANCH_MANAGER' || r === 'MANAGER' || r === 'WAITER' || r === 'CASHIER' || r === 'STAFF',
-  kitchen: (r?: string) => r === 'OWNER' || r === 'ADMIN' || r === 'BRANCH_MANAGER' || r === 'MANAGER' || r === 'CHEF' || r === 'KITCHEN',
-  stock: (r?: string) => r === 'OWNER' || r === 'ADMIN' || r === 'BRANCH_MANAGER' || r === 'MANAGER' || r === 'WAREHOUSE',
-  shifts: () => true,
-  manage: (r?: string) => r === 'OWNER' || r === 'ADMIN' || r === 'BRANCH_MANAGER' || r === 'MANAGER',
-  cash: (r?: string) => r === 'OWNER' || r === 'ADMIN' || r === 'BRANCH_MANAGER' || r === 'MANAGER' || r === 'CASHIER',
-  cancelCooking: (r?: string) => r === 'OWNER' || r === 'ADMIN' || r === 'BRANCH_MANAGER' || r === 'MANAGER',
+  owner: (r?: string) => r === 'OWNER',
+  branchAdmin: (r?: string) => r === 'OWNER',
+  pos: (r?: string) => r === 'OWNER' || r === 'BRANCH_MANAGER' || r === 'CASHIER',
+  kitchen: (r?: string) => r === 'OWNER' || r === 'BRANCH_MANAGER' || r === 'KITCHEN',
+  stock: (r?: string) => r === 'OWNER' || r === 'BRANCH_MANAGER',
+  manage: (r?: string) => r === 'OWNER' || r === 'BRANCH_MANAGER',
+  cash: (r?: string) => r === 'OWNER' || r === 'BRANCH_MANAGER' || r === 'CASHIER',
+  cancelCooking: (r?: string) => r === 'OWNER' || r === 'BRANCH_MANAGER',
 }
 
 export function homeFor(role?: string): string {
-  if (role === 'OWNER' || role === 'ADMIN') return '/admin/overview'
-  if (role === 'BRANCH_MANAGER' || role === 'MANAGER') return '/admin/reservations'
-  if (role === 'WAITER' || role === 'STAFF') return '/phuc-vu'
-  if (role === 'CASHIER') return '/admin/billing'
-  if (role === 'CHEF' || role === 'KITCHEN') return '/admin/kitchen'
-  return `${STAFF}/chi-nhanh`
+  if (role === 'OWNER' || role === 'BRANCH_MANAGER') return '/admin/overview'
+  if (role === 'CASHIER') return '/admin/pos'
+  if (role === 'KITCHEN') return '/admin/kitchen'
+  return '/admin/overview'
 }
 

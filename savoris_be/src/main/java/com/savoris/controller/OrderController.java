@@ -42,7 +42,7 @@ public class OrderController {
 
     @PostMapping
     @PreAuthorize(Can.ORDER_CREATE)
-    @Operation(summary = "Tạo đơn hàng", description = "Phục vụ tạo đơn tại bàn/mang đi; thu ngân được phép tạo đơn mang đi/giao hàng tại quầy. Khi bếp quá tải, đơn mang đi/giao hàng bị từ chối với mã 503 BRANCH_BUSY")
+    @Operation(summary = "Tạo đơn hàng", description = "Máy POS Quầy tạo đơn tại bàn hoặc mang về tại quầy sau khi chi nhánh đã mở ca thu ngân. Khi bếp quá tải, đơn mang về bị từ chối với mã 503 BRANCH_BUSY")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<OrderResponse> createOrder(@CurrentUser Integer staffId,
                                                      @Valid @RequestBody CreateOrderRequest request) {
@@ -199,14 +199,6 @@ public class OrderController {
         return ResponseEntity.ok(orderService.requestVoid(staffId, orderId, itemId, request.reason()));
     }
 
-    @PutMapping("/{orderId}/request-bill")
-    @PreAuthorize(Can.BILL_REQUEST)
-    @Operation(summary = "Yêu cầu thanh toán", description = "Phục vụ báo khách muốn thanh toán: bàn chuyển sang Chờ thanh toán")
-    @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<OrderResponse> requestBill(@CurrentUser Integer staffId, @PathVariable Integer orderId) {
-        return ResponseEntity.ok(orderService.requestBill(staffId, orderId));
-    }
-
     @PutMapping("/{orderId}/discount")
     @PreAuthorize(Can.DISCOUNT_APPLY)
     @Operation(summary = "Giảm giá thủ công (%)",
@@ -228,7 +220,7 @@ public class OrderController {
 
     @PutMapping("/{orderId}/move-table")
     @PreAuthorize(Can.ORDER_MOVE)
-    @Operation(summary = "Chuyển bàn", description = "Lễ tân/quản lý: bàn bất kỳ; phục vụ: giữa các bàn của mình")
+    @Operation(summary = "Chuyển bàn", description = "Chuyển hóa đơn sang bàn khác trong chi nhánh")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<OrderResponse> moveTable(@CurrentUser Integer staffId, @PathVariable Integer orderId,
                                                    @Valid @RequestBody MoveTableRequest request) {

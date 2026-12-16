@@ -24,13 +24,13 @@ class LiveEventsTest extends IntegrationTestSupport {
     @MockitoSpyBean LiveEvents liveEvents;
 
     private BranchEntity branch;
-    private StaffEntity waiter;
+    private StaffEntity pos;
     private MenuItemEntity pho;
 
     @BeforeEach
     void setUp() {
         branch = createBranch(null);
-        waiter = createStaff(StaffRole.WAITER, branch);
+        pos = createStaff(StaffRole.CASHIER, branch);
         pho = createMenuItem("Pho bo", 55000);
     }
 
@@ -48,7 +48,8 @@ class LiveEventsTest extends IntegrationTestSupport {
 
     @Test
     void aNewOrderIsPushedToThatBranchKitchen() throws Exception {
-        mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        ensureCashSessionOpen(pos);
+        mockMvc.perform(post("/orders").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branch, "DINE_IN", table(branch, 1), dish(pho, 1))))
             .andExpect(status().isCreated());
 
@@ -57,16 +58,16 @@ class LiveEventsTest extends IntegrationTestSupport {
 
     @Test
     void streamsOpenOnlyForStaffWhoMaySeeThem() throws Exception {
-        mockMvc.perform(get("/reservations/branch/" + branch.getId() + "/events").with(as(waiter)))
+        mockMvc.perform(get("/reservations/branch/" + branch.getId() + "/events").with(as(pos)))
             .andExpect(request().asyncStarted());
-        mockMvc.perform(get("/live/branches/" + branch.getId() + "/events").with(as(waiter)))
+        mockMvc.perform(get("/live/branches/" + branch.getId() + "/events").with(as(pos)))
             .andExpect(request().asyncStarted());
 
-        StaffEntity outsider = createStaff(StaffRole.WAITER, createBranch(null));
+        StaffEntity outsider = createStaff(StaffRole.CASHIER, createBranch(null));
         mockMvc.perform(get("/reservations/branch/" + branch.getId() + "/events").with(as(outsider)))
             .andExpect(status().isForbidden());
         // The whole chain is for the owner only
-        mockMvc.perform(get("/reservations/events").with(as(waiter)))
+        mockMvc.perform(get("/reservations/events").with(as(pos)))
             .andExpect(status().isForbidden());
         mockMvc.perform(get("/reservations/events").with(as(createStaff(StaffRole.OWNER, null))))
             .andExpect(request().asyncStarted());
@@ -79,12 +80,12 @@ class LiveEventsTest extends IntegrationTestSupport {
         StaffEntity kitchen = createStaff(StaffRole.KITCHEN, branch);
         StaffEntity owner = createStaff(StaffRole.OWNER, null);
 
-        // CASHIER and WAITER need approval decisions for their own branch
+        // CASHIER (Máy POS Quầy) needs approval decisions for their own branch
         mockMvc.perform(get("/approvals/events").param("branchId", String.valueOf(branch.getId()))
                 .accept(MediaType.TEXT_EVENT_STREAM).with(as(cashier)))
             .andExpect(request().asyncStarted());
         mockMvc.perform(get("/approvals/events").param("branchId", String.valueOf(branch.getId()))
-                .accept(MediaType.TEXT_EVENT_STREAM).with(as(waiter)))
+                .accept(MediaType.TEXT_EVENT_STREAM).with(as(pos)))
             .andExpect(request().asyncStarted());
 
         // OWNER viewing a branch billing screen can subscribe to branch live updates
@@ -104,7 +105,8 @@ class LiveEventsTest extends IntegrationTestSupport {
     @Test
     void aPaymentOnAnOpenOrderPushesBranchAndChainUpdates() throws Exception {
         StaffEntity cashier = createStaff(StaffRole.CASHIER, branch);
-        String created = mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        ensureCashSessionOpen(cashier);
+        String created = mockMvc.perform(post("/orders").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branch, "DINE_IN", table(branch, 2), dish(pho, 1))))
             .andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
@@ -115,6 +117,7 @@ class LiveEventsTest extends IntegrationTestSupport {
         verify(liveEvents, timeout(3000)).publish(LiveEvents.kitchen(branch.getId()), LiveEvents.QUEUE_UPDATED);
         verify(liveEvents, timeout(3000).atLeastOnce()).publish(LiveEvents.ORDERS_CHAIN, LiveEvents.BRANCH_UPDATED);
         org.mockito.Mockito.clearInvocations(liveEvents);
+        ensureCashSessionOpen(cashier);
         mockMvc.perform(post("/payments").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"CASH\",\"cashReceived\":" + total + "}"))
             .andExpect(status().isCreated());

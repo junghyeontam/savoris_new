@@ -288,7 +288,7 @@ class BranchCreationSyncTest extends IntegrationTestSupport {
         BranchEntity thirdBranch = createBranch(null);
         String createStaffBody = "{\"code\":\"NV" + unique() + "\",\"fullName\":\"Quản Lý Mới\",\"username\":\"qlnew" + unique() + "\","
             + "\"email\":\"qlnew" + unique() + "@savoris.local\",\"phone\":\"0987654321\",\"role\":\"BRANCH_MANAGER\","
-            + "\"branchId\":" + thirdBranch.getId() + ",\"hourlyRate\":50000,\"password\":\"Savoris@2026\"}";
+            + "\"branchId\":" + thirdBranch.getId() + ",\"password\":\"Savoris@2026\"}";
         String createdStaffJson = mockMvc.perform(post("/staff").with(as(owner))
                 .contentType(MediaType.APPLICATION_JSON).content(createStaffBody))
             .andExpect(status().isCreated())

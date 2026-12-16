@@ -12,7 +12,7 @@
   background: #1E293B;
 }
 .menu-page button:disabled { opacity: .55; cursor: wait; }
-.menu-message { padding: 12px 16px; border: 1px solid #A7F3D0; border-radius: 8px; background: #ECFDF5; color: #047857; font-size: 13px; }
+.menu-message { padding: 12px 16px; border: 1px solid #E2E8F0; border-radius: 8px; background: #F8FAFC; color: #334155; font-size: 13px; }
 .menu-message.is-error { border-color: #FECACA; background: #FEF2F2; color: #DC2626; }
 .menu-panel { min-width: 0; border: 1px solid #E2E8F0; border-radius: 11px; background: #FFFFFF; padding: 14px 16px; box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04); }
 .menu-section-head, .menu-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; }

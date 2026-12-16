@@ -96,6 +96,14 @@ public class PaymentServiceImpl implements PaymentService {
         OrderEntity order = orderRepository.findByIdForUpdate(request.getOrderId())
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Order not found: " + request.getOrderId()));
         branchAccessGuard.check(staffId, order.getBranchId(), Permission.PAYMENT_TAKE);
+        boolean hasOpenSession = cashSessionRepository
+            .findFirstByCashierIdAndClosedAtIsNullOrderByOpenedAtDesc(staffId)
+            .filter(s -> java.util.Objects.equals(s.getBranchId(), order.getBranchId()))
+            .isPresent();
+        if (!hasOpenSession) {
+            throw new AppException(ErrorCode.INVALID_STATE,
+                "Vui lòng mở ca thu ngân trước khi thu tiền");
+        }
 
         PaymentEntity existingPayment = paymentRepository.findByOrderId(order.getId()).orElse(null);
         if (existingPayment != null) {

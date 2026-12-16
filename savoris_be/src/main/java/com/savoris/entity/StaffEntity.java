@@ -52,12 +52,6 @@ public class StaffEntity {
     @Column(nullable = false)
     private StaffStatus status = StaffStatus.ACTIVE;
 
-    @Column(name = "hourly_rate", precision = 12, scale = 0)
-    private BigDecimal hourlyRate;
-
-    @Column(name = "hired_at")
-    private LocalDateTime hiredAt;
-
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

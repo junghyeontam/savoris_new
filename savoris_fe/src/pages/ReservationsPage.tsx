@@ -196,7 +196,7 @@ export function ReservationsPage() {
               {manage && act.reject && <button disabled={busy} className="ap-text-button" onClick={() => setDialog({ kind: 'reject', row: r })}>Từ chối</button>}
               {manage && act.checkIn && <button disabled={busy} className="ap-text-button" onClick={() => void run(() => put(`/reservations/${r.id}/check-in`, {}))}>Khách đã đến</button>}
               {manage && act.seat && branchId && <button disabled={busy} className="ap-text-button" onClick={() => setDialog({ kind: 'seat', row: r })}>Xếp bàn</button>}
-              {can('TABLE_ASSIGN') && act.table && branchId && <button disabled={busy} className="ap-text-button" onClick={() => setDialog({ kind: 'table', row: r })}>Gán bàn</button>}
+              {manage && act.table && branchId && <button disabled={busy} className="ap-text-button" onClick={() => setDialog({ kind: 'table', row: r })}>Gán bàn</button>}
               {manage && act.noShow && <button disabled={busy} className="ap-text-button" onClick={() => void run(() => put(`/reservations/${r.id}/no-show`, {}))}>Không đến</button>}
               {manage && act.cancel && <button disabled={busy} className="ap-text-button" onClick={() => setDialog({ kind: 'cancel', row: r })}><X size={14} /> Hủy</button>}
               <button className="ap-text-button" aria-label={`Lịch sử đặt bàn ${r.customerName ?? r.id}`} onClick={() => void openHistory(r)}><History size={14} /></button>

@@ -14,24 +14,21 @@ public final class Can {
     public static final String RESERVATION_MANAGE = "hasAuthority('RESERVATION_MANAGE')";
     public static final String RESERVATION_VIEW_CHAIN = "hasAuthority('RESERVATION_VIEW') and hasAuthority('CHAIN_SCOPE')";
 
-    public static final String FLOOR_VIEW = "hasAnyAuthority('FLOOR_VIEW','FLOOR_VIEW_OWN')";
+    public static final String FLOOR_VIEW = "hasAuthority('FLOOR_VIEW')";
     public static final String FLOOR_MANAGE = "hasAuthority('FLOOR_MANAGE')";
     public static final String FLOOR_LAYOUT = "hasAuthority('FLOOR_LAYOUT')";
-    public static final String TABLE_ASSIGN = "hasAuthority('TABLE_ASSIGN')";
-    /** Clearing a table after the guests left: the host, or the waiter of that table */
-    public static final String TABLE_STATE = "hasAnyAuthority('FLOOR_MANAGE','ORDER_TAKE')";
+    public static final String TABLE_STATE = "hasAuthority('FLOOR_MANAGE')";
 
-    public static final String ORDER_VIEW = "hasAnyAuthority('ORDER_VIEW','ORDER_VIEW_OWN')";
-    public static final String ORDER_OR_TAKEAWAY_VIEW = "hasAnyAuthority('ORDER_VIEW','ORDER_VIEW_OWN','TAKEAWAY_VIEW')";
+    public static final String ORDER_VIEW = "hasAuthority('ORDER_VIEW')";
+    public static final String ORDER_OR_TAKEAWAY_VIEW = "hasAnyAuthority('ORDER_VIEW','TAKEAWAY_VIEW')";
     public static final String TAKEAWAY_VIEW = "hasAuthority('TAKEAWAY_VIEW')";
     public static final String TAKEAWAY_MANAGE = "hasAuthority('TAKEAWAY_MANAGE')";
     public static final String TAKEAWAY_FULFILL = "hasAnyAuthority('TAKEAWAY_MANAGE','SERVE','PAYMENT_TAKE')";
     public static final String ORDER_TAKE = "hasAuthority('ORDER_TAKE')";
-    /** Waiter takes dine-in & takeaway orders; cashier may also open counter takeaway/delivery orders */
+    /** POS & cashier may open dine-in & takeaway orders */
     public static final String ORDER_CREATE = "hasAnyAuthority('ORDER_TAKE','PAYMENT_TAKE')";
-    /** Moving or merging a table's bill: the host, or the waiter on their own tables */
-    public static final String ORDER_MOVE = "hasAnyAuthority('FLOOR_MANAGE','ORDER_TAKE')";
-    public static final String BILL_REQUEST = "hasAuthority('BILL_REQUEST')";
+    /** Moving or merging a table's bill */
+    public static final String ORDER_MOVE = "hasAuthority('FLOOR_MANAGE')";
     public static final String VOID_REQUEST = "hasAuthority('VOID_REQUEST')";
     public static final String SERVE = "hasAuthority('SERVE')";
 
@@ -58,7 +55,6 @@ public final class Can {
     public static final String BRANCH_MANAGE = "hasAuthority('BRANCH_MANAGE')";
     public static final String STAFF_VIEW = "hasAuthority('STAFF_VIEW')";
     public static final String STAFF_MANAGE = "hasAuthority('STAFF_MANAGE')";
-    public static final String SHIFT_MANAGE = "hasAuthority('SHIFT_MANAGE')";
     public static final String AUDIT_VIEW = "hasAuthority('AUDIT_VIEW')";
 
     public static final String CUSTOMER_MANAGE = "hasAuthority('CUSTOMER_MANAGE')";
@@ -78,6 +74,11 @@ public final class Can {
     public static final String PAYMENT_SETTINGS_CHAIN =
         "hasAuthority('PAYMENT_SETTINGS') and @authz.global('PAYMENT_SETTINGS')";
     public static final String STAFF_MANAGE_CHAIN = "hasAuthority('STAFF_MANAGE') and @authz.global('STAFF_MANAGE')";
+
+    public static final String HR_VIEW = "hasAuthority('HR_VIEW')";
+    public static final String HR_MANAGE = "hasAuthority('HR_MANAGE')";
+    public static final String HR_PERIOD_UNLOCK =
+        "hasAuthority('HR_PERIOD_UNLOCK') and @authz.global('HR_PERIOD_UNLOCK')";
 
     private Can() {
     }

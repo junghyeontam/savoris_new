@@ -26,7 +26,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -60,15 +59,15 @@ public class StaffServiceImpl implements StaffService {
         checkCanManage(actorId, branchId, request.getRole());
         String code = request.getCode().trim().toUpperCase(java.util.Locale.ROOT);
         String username = request.getUsername().trim();
-        String email = request.getEmail().trim();
-        String phone = PhoneNumbers.normalizeRequired(request.getPhone());
+        String email = normalizeOptionalEmail(request.getEmail());
+        String phone = PhoneNumbers.normalizeOptional(request.getPhone());
         if (staffRepository.findByCode(code).isPresent()) {
-            throw new AppException(ErrorCode.DUPLICATE_CODE, "Mã nhân viên đã tồn tại: " + code);
+            throw new AppException(ErrorCode.DUPLICATE_CODE, "Mã tài khoản đã tồn tại: " + code);
         }
         if (staffRepository.findByUsername(username).isPresent()) {
             throw new AppException(ErrorCode.DUPLICATE_USERNAME, "Tên đăng nhập đã tồn tại: " + username);
         }
-        if (staffRepository.findByEmail(email).isPresent()) {
+        if (email != null && staffRepository.findByEmail(email).isPresent()) {
             throw new AppException(ErrorCode.DUPLICATE_EMAIL, "Email đã tồn tại: " + email);
         }
 
@@ -80,15 +79,11 @@ public class StaffServiceImpl implements StaffService {
         staff.setPhone(phone);
         staff.setRole(request.getRole());
         staff.setBranchId(branchId);
-        if (request.getHourlyRate() != null) {
-            staff.setHourlyRate(BigDecimal.valueOf(request.getHourlyRate()));
-        }
         passwordPolicy.check(request.getPassword(), username);
         staff.setPasswordHash(passwordEncoder.encode(request.getPassword()));
         // The manager knows this password: the employee replaces it at first sign-in
         staff.setMustChangePassword(true);
         staff.setStatus(StaffStatus.ACTIVE);
-        staff.setHiredAt(LocalDateTime.now());
 
         StaffEntity saved = staffRepository.save(staff);
         primaryAssignmentSynchronizer.sync(saved, actorId);
@@ -124,22 +119,21 @@ public class StaffServiceImpl implements StaffService {
         if (Objects.equals(actorId, staffId) && staff.getRole() != request.getRole()) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Không thể tự thay đổi vai trò của chính tài khoản đang đăng nhập");
         }
-        String cleanEmail = request.getEmail().trim();
-        staffRepository.findByEmail(cleanEmail)
-            .filter(other -> !other.getId().equals(staffId))
-            .ifPresent(other -> {
-                throw new AppException(ErrorCode.DUPLICATE_EMAIL, "Email đã được sử dụng bởi tài khoản khác: " + cleanEmail);
-            });
+        String cleanEmail = normalizeOptionalEmail(request.getEmail());
+        if (cleanEmail != null) {
+            staffRepository.findByEmail(cleanEmail)
+                .filter(other -> !other.getId().equals(staffId))
+                .ifPresent(other -> {
+                    throw new AppException(ErrorCode.DUPLICATE_EMAIL, "Email đã được sử dụng bởi tài khoản khác: " + cleanEmail);
+                });
+        }
         Map<String, Object> before = snapshot(staff);
 
         staff.setFullName(request.getFullName().trim());
         staff.setEmail(cleanEmail);
-        staff.setPhone(PhoneNumbers.normalizeRequired(request.getPhone()));
+        staff.setPhone(PhoneNumbers.normalizeOptional(request.getPhone()));
         staff.setRole(request.getRole());
         staff.setBranchId(branchId);
-        if (request.getHourlyRate() != null) {
-            staff.setHourlyRate(BigDecimal.valueOf(request.getHourlyRate()));
-        }
         staff.setUpdatedAt(LocalDateTime.now());
 
         StaffEntity updated = staffRepository.save(staff);
@@ -258,8 +252,15 @@ public class StaffServiceImpl implements StaffService {
 
     private static void notSelf(Integer actorId, Integer staffId) {
         if (Objects.equals(actorId, staffId)) {
-            throw new AppException(ErrorCode.INVALID_REQUEST, "Không thể tự khóa hoặc cho nghỉ việc chính tài khoản đang đăng nhập");
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Không thể tự khóa hoặc ngưng sử dụng chính tài khoản đang đăng nhập");
         }
+    }
+
+    private static String normalizeOptionalEmail(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return raw.trim().toLowerCase(java.util.Locale.ROOT);
     }
 
     // Owner is not tied to a branch; every other role is

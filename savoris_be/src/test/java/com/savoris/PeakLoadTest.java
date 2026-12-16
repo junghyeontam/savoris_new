@@ -145,8 +145,7 @@ class PeakLoadTest {
         for (int n = 0; n < ORDERS_PER_BRANCH; n++) {
             for (Branch branch : branches) {
                 String type = switch (random.nextInt(10)) {
-                    case 0, 1, 2 -> "TAKEAWAY";
-                    case 3 -> "DELIVERY";
+                    case 0, 1, 2, 3 -> "TAKEAWAY";
                     default -> "DINE_IN";
                 };
                 String body = orderBody(branch, type, menu, random);
@@ -311,7 +310,7 @@ class PeakLoadTest {
             tableIds.add(diningTableRepository.save(table).getId());
         }
         return new Branch(branch, tableIds,
-            token(staff(StaffRole.WAITER, branch, "cashier" + i)),
+            token(staff(StaffRole.CASHIER, branch, "cashier" + i)),
             token(staff(StaffRole.KITCHEN, branch, "chef" + i)));
     }
 

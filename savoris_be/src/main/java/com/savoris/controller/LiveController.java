@@ -30,8 +30,8 @@ public class LiveController {
     @SecurityRequirement(name = "bearerAuth")
     public SseEmitter branch(@CurrentUser Integer staffId, @PathVariable Integer branchId) {
         branchAccessGuard.checkAny(staffId, branchId,
-            Permission.RESERVATION_VIEW, Permission.FLOOR_VIEW, Permission.FLOOR_VIEW_OWN,
-            Permission.ORDER_VIEW, Permission.ORDER_VIEW_OWN, Permission.TAKEAWAY_VIEW,
+            Permission.RESERVATION_VIEW, Permission.FLOOR_VIEW,
+            Permission.ORDER_VIEW, Permission.TAKEAWAY_VIEW,
             Permission.PAYMENT_VIEW, Permission.KITCHEN_VIEW, Permission.APPROVAL_VIEW);
         return liveEvents.subscribe(LiveEvents.branch(branchId));
     }

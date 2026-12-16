@@ -1,6 +1,5 @@
 package com.savoris.service.impl;
 
-import com.savoris.constant.StaffStatus;
 import com.savoris.constant.TableStatus;
 import com.savoris.dto.request.AreaRequest;
 import com.savoris.dto.request.TableRequest;
@@ -8,14 +7,12 @@ import com.savoris.dto.response.AreaResponse;
 import com.savoris.dto.response.TableResponse;
 import com.savoris.entity.AreaEntity;
 import com.savoris.entity.DiningTableEntity;
-import com.savoris.entity.StaffEntity;
 import com.savoris.exception.AppException;
 import com.savoris.exception.ErrorCode;
 import com.savoris.repository.AreaRepository;
 import com.savoris.repository.BranchRepository;
 import com.savoris.repository.DiningTableRepository;
 import com.savoris.repository.OrderRepository;
-import com.savoris.repository.StaffRepository;
 import com.savoris.security.Permission;
 import com.savoris.service.AuditLogger;
 import com.savoris.security.BranchAccessGuard;
@@ -26,7 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -41,7 +37,6 @@ public class FloorServiceImpl implements FloorService {
     private final BranchRepository branchRepository;
     private final OrderRepository orderRepository;
     private final BranchAccessGuard branchAccessGuard;
-    private final StaffRepository staffRepository;
     private final AuditLogger auditLogger;
     private final com.savoris.service.DiningSessionService diningSessionService;
     private final com.savoris.repository.DiningSessionRepository diningSessionRepository;
@@ -50,7 +45,7 @@ public class FloorServiceImpl implements FloorService {
     @Override
     @Transactional(readOnly = true)
     public List<AreaResponse> getAreas(Integer staffId, Integer branchId) {
-        branchAccessGuard.checkAny(staffId, branchId, Permission.FLOOR_VIEW, Permission.FLOOR_VIEW_OWN);
+        branchAccessGuard.check(staffId, branchId, Permission.FLOOR_VIEW);
         return areaRepository.findByBranchIdOrderByName(branchId).stream().map(AreaResponse::from).toList();
     }
 
@@ -90,14 +85,8 @@ public class FloorServiceImpl implements FloorService {
     @Override
     @Transactional(readOnly = true)
     public List<TableResponse> getTables(Integer staffId, Integer branchId) {
-        StaffEntity staff = branchAccessGuard.checkAny(staffId, branchId, Permission.FLOOR_VIEW, Permission.FLOOR_VIEW_OWN);
-        boolean all = branchAccessGuard.hasAtBranch(staffId, branchId, Permission.FLOOR_VIEW);
-        List<DiningTableEntity> tables = diningTableRepository.findByBranchId(branchId).stream()
-            .filter(t -> all || Objects.equals(t.getAssignedWaiterId(), staffId))
-            .toList();
-        Map<Integer, String> waiters = staffRepository.findAllById(tables.stream().map(DiningTableEntity::getAssignedWaiterId)
-                .filter(Objects::nonNull).distinct().toList())
-            .stream().collect(Collectors.toMap(StaffEntity::getId, StaffEntity::getFullName, (a, b) -> a));
+        branchAccessGuard.check(staffId, branchId, Permission.FLOOR_VIEW);
+        List<DiningTableEntity> tables = diningTableRepository.findByBranchId(branchId);
         // "Reserved" comes from the bookings assigned to each table and their times, never from a status held all day
         java.time.LocalDateTime now = java.time.LocalDateTime.now();
         com.savoris.entity.BranchEntity branch = branchRepository.findById(branchId).orElseThrow();
@@ -112,7 +101,7 @@ public class FloorServiceImpl implements FloorService {
         Map<Integer, Integer> sessions = diningSessionRepository.findActiveByBranch(branchId).stream()
             .collect(Collectors.toMap(com.savoris.entity.DiningSessionEntity::getTableId, com.savoris.entity.DiningSessionEntity::getId, (a, b) -> a));
         return tables.stream().map(t -> {
-            TableResponse r = TableResponse.from(t, waiters.get(t.getAssignedWaiterId()));
+            TableResponse r = TableResponse.from(t);
             r.setActiveSessionId(sessions.get(t.getId()));
             com.savoris.entity.ReservationEntity booking = next.get(t.getId());
             if (booking != null) {
@@ -128,40 +117,9 @@ public class FloorServiceImpl implements FloorService {
 
     @Override
     @Transactional
-    public TableResponse assignWaiter(Integer staffId, Integer tableId, Integer waiterId) {
-        DiningTableEntity table = findTable(staffId, tableId, Permission.TABLE_ASSIGN);
-        Integer branchId = areaRepository.findById(table.getAreaId()).orElseThrow().getBranchId();
-        String waiterName = null;
-        if (waiterId != null) {
-            StaffEntity waiter = staffRepository.findById(waiterId)
-                .orElseThrow(() -> new AppException(ErrorCode.STAFF_NOT_FOUND, "Staff not found: " + waiterId));
-            if (!branchAccessGuard.hasAtBranch(waiterId, branchId, Permission.ORDER_TAKE)
-                || waiter.getStatus() != StaffStatus.ACTIVE) {
-                throw new AppException(ErrorCode.INVALID_REQUEST, waiter.getFullName() + " is not an active waiter of this branch");
-            }
-            waiterName = waiter.getFullName();
-        }
-        Integer before = table.getAssignedWaiterId();
-        table.setAssignedWaiterId(waiterId);
-        diningTableRepository.save(table);
-        auditLogger.log(staffId, branchId, "TABLE_ASSIGNED", "TABLE", tableId,
-            auditLogger.json(java.util.Collections.singletonMap("waiterId", before)),
-            auditLogger.json(java.util.Collections.singletonMap("waiterId", waiterId)), "Bàn " + table.getName());
-        return TableResponse.from(table, waiterName);
-    }
-
-    @Override
-    @Transactional
     public TableResponse setStatus(Integer staffId, Integer tableId, TableStatus status) {
-        DiningTableEntity table = findTableAny(staffId, tableId, Permission.FLOOR_MANAGE, Permission.ORDER_TAKE);
+        DiningTableEntity table = findTable(staffId, tableId, Permission.FLOOR_MANAGE);
         Integer tableBranchId = areaRepository.findById(table.getAreaId()).orElseThrow().getBranchId();
-        if (!branchAccessGuard.hasAtBranch(staffId, tableBranchId, Permission.FLOOR_MANAGE)) {
-            // A waiter only clears their own table once the guests left
-            boolean own = Objects.equals(table.getAssignedWaiterId(), staffId);
-            if (!own || table.getStatus() != TableStatus.CLEANING || status != TableStatus.AVAILABLE) {
-                throw new AppException(ErrorCode.FORBIDDEN, "Phục vụ chỉ báo bàn của mình đã dọn xong");
-            }
-        }
         if (status == TableStatus.AWAITING_PAYMENT) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "A table waits for payment when its bill is requested");
         }
@@ -184,7 +142,7 @@ public class FloorServiceImpl implements FloorService {
             if (!seated) {
                 // Walk-in guests sit down: their party starts here
                 diningSessionService.open(tableBranchId, tableId, staffId, null, null);
-                return TableResponse.from(diningTableRepository.findById(tableId).orElseThrow(), null);
+                return TableResponse.from(diningTableRepository.findById(tableId).orElseThrow());
             }
         } else if (seated) {
             // No open bill and the table is released: the party left
@@ -195,7 +153,7 @@ public class FloorServiceImpl implements FloorService {
         diningTableRepository.save(table);
         auditLogger.log(staffId, tableBranchId, "TABLE_STATUS_CHANGED", "TABLE", tableId, null,
             auditLogger.json(java.util.Map.of("status", status.name())), "Bàn " + table.getName());
-        return TableResponse.from(table, null);
+        return TableResponse.from(table);
     }
 
     @Override
@@ -266,15 +224,6 @@ public class FloorServiceImpl implements FloorService {
         DiningTableEntity table = diningTableRepository.findById(tableId)
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Table not found: " + tableId));
         findArea(staffId, table.getAreaId(), permission);
-        return table;
-    }
-
-    private DiningTableEntity findTableAny(Integer staffId, Integer tableId, Permission... permissions) {
-        DiningTableEntity table = diningTableRepository.findById(tableId)
-            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Table not found: " + tableId));
-        AreaEntity area = areaRepository.findById(table.getAreaId())
-            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Area not found: " + table.getAreaId()));
-        branchAccessGuard.checkAny(staffId, area.getBranchId(), permissions);
         return table;
     }
 }

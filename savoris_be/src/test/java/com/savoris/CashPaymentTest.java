@@ -26,7 +26,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CashPaymentTest extends IntegrationTestSupport {
 
     private BranchEntity branch;
-    private StaffEntity waiter;
     private StaffEntity cashier;
     private StaffEntity manager;
     private MenuItemEntity pho;
@@ -35,16 +34,21 @@ class CashPaymentTest extends IntegrationTestSupport {
     @BeforeEach
     void setUp() throws Exception {
         branch = createBranch(null);
-        waiter = createStaff(StaffRole.WAITER, branch);
         cashier = createStaff(StaffRole.CASHIER, branch);
         manager = createStaff(StaffRole.BRANCH_MANAGER, branch);
         pho = createMenuItem("Pho bo", 55000);
+        // Open and close a temporary till session on another POS so cashier starts with no open session in branch
+        StaffEntity setupPos = createStaff(StaffRole.CASHIER, branch);
+        ensureCashSessionOpen(setupPos);
         // 2 x 55.000 = 110.000
-        String created = mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        String created = mockMvc.perform(post("/orders").with(as(setupPos)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branch, "TAKEAWAY", null, dish(pho, 2))))
             .andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
         orderId = JsonPath.read(created, "$.id");
+        mockMvc.perform(put("/payments/cash-session/close").with(as(setupPos)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"countedCash\":0}"))
+            .andExpect(status().isOk());
     }
 
     @Test
@@ -63,14 +67,16 @@ class CashPaymentTest extends IntegrationTestSupport {
     }
 
     @Test
-    void waiterCannotTakeMoney() throws Exception {
-        mockMvc.perform(post("/payments").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+    void kitchenCannotTakeMoney() throws Exception {
+        StaffEntity kitchen = createStaff(StaffRole.KITCHEN, branch);
+        mockMvc.perform(post("/payments").with(as(kitchen)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"orderId\":" + orderId + ",\"cashReceived\":110000}"))
             .andExpect(status().isForbidden());
     }
 
     @Test
     void cardAndTransferArePaymentMethodsOfTheBill() throws Exception {
+        ensureCashSessionOpen(cashier);
         mockMvc.perform(post("/payments").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"E_WALLET\"}"))
             .andExpect(status().isBadRequest())
@@ -178,5 +184,49 @@ class CashPaymentTest extends IntegrationTestSupport {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[?(@.orderId == " + orderId + ")].amount").value(110000));
         mockMvc.perform(post("/payments/cash-session").with(as(owner))).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void cashierMustOpenCashSessionBeforeTakingPaymentOrCreatingCounterOrder() throws Exception {
+        // Without an open cash session, neither taking payment nor creating a counter order is allowed
+        mockMvc.perform(post("/payments").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"orderId\":" + orderId + ",\"cashReceived\":110000}"))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("INVALID_STATE"));
+
+        mockMvc.perform(post("/orders").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
+                .content(orderJson(branch, "TAKEAWAY", null, dish(pho, 1))))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("INVALID_STATE"));
+
+        // After opening a cash session, both counter order creation and payment succeed
+        mockMvc.perform(post("/payments/cash-session").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"openingCash\":200000}"))
+            .andExpect(status().isCreated());
+
+        String counterOrder = mockMvc.perform(post("/orders").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
+                .content(orderJson(branch, "TAKEAWAY", null, dish(pho, 1))))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        int counterOrderId = JsonPath.read(counterOrder, "$.id");
+
+        mockMvc.perform(post("/payments").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"orderId\":" + counterOrderId + ",\"cashReceived\":60000}"))
+            .andExpect(status().isCreated());
+
+        // Closing the cash session blocks counter order creation and payment again
+        mockMvc.perform(put("/payments/cash-session/close").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"countedCash\":255000}"))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(post("/orders").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
+                .content(orderJson(branch, "TAKEAWAY", null, dish(pho, 1))))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("INVALID_STATE"));
+
+        mockMvc.perform(post("/payments").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"orderId\":" + orderId + ",\"cashReceived\":110000}"))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("INVALID_STATE"));
     }
 }

@@ -105,8 +105,8 @@ class SupportTicketTest extends IntegrationTestSupport {
     @Test
     void onlySupportHandlersAndALimitPerPhone() throws Exception {
         BranchEntity a = createBranch(10);
-        StaffEntity waiter = createStaff(StaffRole.WAITER, a);
-        mockMvc.perform(get("/support-tickets").with(as(waiter))).andExpect(status().isForbidden());
+        StaffEntity kitchen = createStaff(StaffRole.KITCHEN, a);
+        mockMvc.perform(get("/support-tickets").with(as(kitchen))).andExpect(status().isForbidden());
 
         String phone = phone();
         for (int i = 0; i < 3; i++) {

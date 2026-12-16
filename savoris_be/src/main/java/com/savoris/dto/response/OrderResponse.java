@@ -47,8 +47,6 @@ public class OrderResponse {
     private LocalDateTime transferClaimedAt;
     // Set while the counter owes the guest a refund for a cancelled transfer order
     private LocalDateTime refundDueAt;
-    // The waiter asked for the bill
-    private LocalDateTime billRequestedAt;
     private BigDecimal manualDiscountPercent;
     private BigDecimal manualDiscountAmount;
     private String manualDiscountReason;
@@ -107,7 +105,6 @@ public class OrderResponse {
         response.setPayMethod(entity.getPayMethod());
         response.setTransferClaimedAt(entity.getTransferClaimedAt());
         response.setRefundDueAt(entity.getRefundSettledAt() == null ? entity.getRefundDueAt() : null);
-        response.setBillRequestedAt(entity.getBillRequestedAt());
         response.setManualDiscountPercent(entity.getManualDiscountPercent());
         response.setManualDiscountAmount(entity.getManualDiscountAmount());
         response.setManualDiscountReason(entity.getManualDiscountReason());

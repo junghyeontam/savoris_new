@@ -30,12 +30,6 @@ export interface AreaResponse {
   floorSortOrder?: number;
 }
 
-export interface AssignShiftRequest {
-  staffId: number;
-  workDate: string;
-  note?: string;
-}
-
 export interface AuthResponse {
   accessToken?: string;
   refreshToken?: string;
@@ -257,12 +251,6 @@ export interface CreateReservationRequest {
   notes?: string;
 }
 
-export interface CreateShiftRequest {
-  name: string;
-  startTime: string;
-  endTime: string;
-}
-
 export interface CreateStaffRequest {
   code: string;
   fullName: string;
@@ -270,9 +258,8 @@ export interface CreateStaffRequest {
   email: string;
   phone: string;
   password: string;
-  role: 'OWNER' | 'BRANCH_MANAGER' | 'CASHIER' | 'WAITER' | 'KITCHEN';
+  role: 'OWNER' | 'BRANCH_MANAGER' | 'CASHIER' | 'KITCHEN';
   branchId: number | null;
-  hourlyRate: number;
 }
 
 export interface CreateSupplierRequest {
@@ -488,7 +475,6 @@ export interface OrderResponse {
   payMethod?: 'CASH' | 'CARD' | 'BANK_TRANSFER' | 'E_WALLET';
   transferClaimedAt?: string;
   refundDueAt?: string;
-  billRequestedAt?: string;
   manualDiscountPercent?: number;
   manualDiscountAmount?: number;
   manualDiscountReason?: string;
@@ -717,14 +703,6 @@ export interface SepayTransaction {
   referenceCode?: string;
 }
 
-export interface ShiftResponse {
-  id?: number;
-  branchId?: number;
-  name?: string;
-  startTime?: string;
-  endTime?: string;
-}
-
 export interface StaffDetailResponse {
   id?: number;
   branchId?: number;
@@ -733,10 +711,8 @@ export interface StaffDetailResponse {
   username?: string;
   email?: string;
   phone?: string;
-  role?: 'OWNER' | 'BRANCH_MANAGER' | 'CASHIER' | 'WAITER' | 'KITCHEN';
+  role?: 'OWNER' | 'BRANCH_MANAGER' | 'CASHIER' | 'KITCHEN';
   status?: 'ACTIVE' | 'LOCKED' | 'ON_LEAVE' | 'RESIGNED';
-  hourlyRate?: number;
-  hiredAt?: string;
   createdAt?: string;
   updatedAt?: string;
   lastLoginAt?: string;
@@ -751,30 +727,13 @@ export interface StaffResponse {
   phone?: string;
   email?: string;
   username?: string;
-  role?: 'OWNER' | 'BRANCH_MANAGER' | 'CASHIER' | 'WAITER' | 'KITCHEN';
+  role?: 'OWNER' | 'BRANCH_MANAGER' | 'CASHIER' | 'KITCHEN';
   status?: 'ACTIVE' | 'LOCKED' | 'ON_LEAVE' | 'RESIGNED';
-  hourlyRate?: number;
-  hiredAt?: string;
   lastLoginAt?: string;
   /** What this account may do (server-side permissions) */
   permissions?: string[];
   createdAt?: string;
   updatedAt?: string;
-}
-
-export interface StaffShiftResponse {
-  id?: number;
-  staffId?: number;
-  staffName?: string;
-  shiftId?: number;
-  shiftName?: string;
-  workDate?: string;
-  startTime?: string;
-  endTime?: string;
-  checkInAt?: string;
-  checkOutAt?: string;
-  workedMinutes?: number;
-  note?: string;
 }
 
 export interface StockImportRequest {
@@ -813,20 +772,6 @@ export interface TableResponse {
   positionY?: number;
   sortOrder?: number;
   status?: 'AVAILABLE' | 'OCCUPIED' | 'RESERVED' | 'AWAITING_PAYMENT' | 'CLEANING';
-  assignedWaiterId?: number;
-  assignedWaiterName?: string;
-}
-
-export interface TimesheetResponse {
-  staffId?: number;
-  staffName?: string;
-  role?: 'OWNER' | 'BRANCH_MANAGER' | 'CASHIER' | 'WAITER' | 'KITCHEN';
-  shiftsWorked?: number;
-  shiftsMissed?: number;
-  minutesWorked?: number;
-  hoursWorked?: number;
-  hourlyRate?: number;
-  wage?: number;
 }
 
 export interface TransferQrSetting {
@@ -875,9 +820,8 @@ export interface UpdateStaffRequest {
   fullName: string;
   email: string;
   phone: string;
-  role: 'OWNER' | 'BRANCH_MANAGER' | 'CASHIER' | 'WAITER' | 'KITCHEN';
+  role: 'OWNER' | 'BRANCH_MANAGER' | 'CASHIER' | 'KITCHEN';
   branchId?: number | null;
-  hourlyRate: number;
 }
 
 export interface VatSetting {

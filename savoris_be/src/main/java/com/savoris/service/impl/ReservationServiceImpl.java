@@ -31,7 +31,6 @@ import com.savoris.security.Permission;
 import com.savoris.service.AuditLogger;
 import com.savoris.service.BranchScheduleService;
 import com.savoris.service.DiningSessionService;
-import com.savoris.service.FloorService;
 import com.savoris.service.ReservationService;
 import com.savoris.service.ReservationTransitions;
 import lombok.RequiredArgsConstructor;
@@ -80,7 +79,6 @@ public class ReservationServiceImpl implements ReservationService {
     private final BranchScheduleService schedule;
     private final ReservationTransitions transitions;
     private final DiningSessionService diningSessionService;
-    private final FloorService floorService;
     private final AuditLogger auditLogger;
 
     // ------------------------------------------------------------------ create / update
@@ -273,7 +271,7 @@ public class ReservationServiceImpl implements ReservationService {
     @Override
     @Transactional
     public ReservationResponse assignTable(Integer staffId, Integer reservationId, Integer tableId) {
-        ReservationEntity reservation = findForUpdate(staffId, reservationId, Permission.TABLE_ASSIGN);
+        ReservationEntity reservation = findForUpdate(staffId, reservationId, Permission.RESERVATION_MANAGE);
         if (!EnumSet.of(ReservationStatus.PENDING, ReservationStatus.CONFIRMED, ReservationStatus.CHECKED_IN)
             .contains(reservation.getStatus())) {
             throw new AppException(ErrorCode.INVALID_STATE, "Reservation is already " + reservation.getStatus());
@@ -295,7 +293,7 @@ public class ReservationServiceImpl implements ReservationService {
     /** The guests arrived: their party sits at the table, its dining session opens and is tied to the booking */
     @Override
     @Transactional(noRollbackFor = ExpiredHoldException.class)
-    public ReservationResponse seat(Integer staffId, Integer reservationId, Integer tableId, Integer waiterId) {
+    public ReservationResponse seat(Integer staffId, Integer reservationId, Integer tableId) {
         ReservationEntity reservation = findForUpdate(staffId, reservationId, Permission.RESERVATION_MANAGE);
         if (!ReservationTransitions.allowed(reservation.getStatus(), ReservationStatus.SEATED)) {
             throw new AppException(ErrorCode.INVALID_STATE, "Reservation is already " + reservation.getStatus());
@@ -308,9 +306,6 @@ public class ReservationServiceImpl implements ReservationService {
         DiningTableEntity table = checkTable(reservation, tableId);
         DiningSessionEntity session = diningSessionService.open(reservation.getBranchId(), tableId, staffId,
             reservation.getGuestCount(), reservation.getId());
-        if (waiterId != null) {
-            floorService.assignWaiter(staffId, tableId, waiterId);
-        }
         reservation.setTableId(table.getId());
         reservation.setDiningSessionId(session.getId());
         reservation.setHoldExpiresAt(null);

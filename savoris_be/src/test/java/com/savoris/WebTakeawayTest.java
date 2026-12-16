@@ -86,6 +86,7 @@ class WebTakeawayTest extends IntegrationTestSupport {
         int orderId = JsonPath.read(mockMvc.perform(get("/orders/branch/" + branch.getId()).with(as(cashier)))
             .andReturn().getResponse().getContentAsString(), "$[0].id");
 
+        ensureCashSessionOpen(cashier);
         mockMvc.perform(post("/payments").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"BANK_TRANSFER\"}"))
             .andExpect(status().isCreated())
@@ -101,8 +102,8 @@ class WebTakeawayTest extends IntegrationTestSupport {
     @Test
     void webTransferNeedsTheOwnersQr_whileTheCounterTakesVietQrOnTheBill() throws Exception {
         // At the counter, a transfer (VietQR printed on the bill) is just one way to pay
-        StaffEntity waiter = createStaff(StaffRole.WAITER, branch);
-        String counter = mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        ensureCashSessionOpen(cashier);
+        String counter = mockMvc.perform(post("/orders").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branch, "TAKEAWAY", null, dish(pho, 1))))
             .andReturn().getResponse().getContentAsString();
         mockMvc.perform(post("/payments").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)

@@ -7,12 +7,14 @@ import com.savoris.entity.AreaEntity;
 import com.savoris.entity.BranchEntity;
 import com.savoris.entity.DiningTableEntity;
 import com.savoris.entity.BranchMenuItemEntity;
+import com.savoris.entity.CashSessionEntity;
 import com.savoris.entity.MenuCategoryEntity;
 import com.savoris.entity.MenuItemEntity;
 import com.savoris.entity.StaffEntity;
 import com.savoris.repository.AreaRepository;
 import com.savoris.repository.BranchMenuItemRepository;
 import com.savoris.repository.BranchRepository;
+import com.savoris.repository.CashSessionRepository;
 import com.savoris.repository.DiningTableRepository;
 import com.savoris.repository.MenuCategoryRepository;
 import com.savoris.repository.MenuItemRepository;
@@ -54,6 +56,7 @@ public abstract class IntegrationTestSupport {
     @Autowired protected MenuItemRepository menuItemRepository;
     @Autowired protected BranchMenuItemRepository branchMenuItemRepository;
     @Autowired protected StaffRepository staffRepository;
+    @Autowired protected CashSessionRepository cashSessionRepository;
     @Autowired protected AreaRepository areaRepository;
     @Autowired protected DiningTableRepository diningTableRepository;
 
@@ -95,9 +98,25 @@ public abstract class IntegrationTestSupport {
         return diningTableRepository.findByBranchId(branch.getId()).get(n - 1).getId();
     }
 
+    // Opens a cash session for the cashier if they do not already have one open
+    protected void ensureCashSessionOpen(StaffEntity cashier) {
+        if (cashier == null || cashier.getBranchId() == null) {
+            return;
+        }
+        if (cashSessionRepository.findFirstByCashierIdAndClosedAtIsNullOrderByOpenedAtDesc(cashier.getId()).isEmpty()) {
+            cashSessionRepository.save(CashSessionEntity.builder()
+                .branchId(cashier.getBranchId())
+                .cashierId(cashier.getId())
+                .openedAt(java.time.LocalDateTime.now().minusSeconds(1))
+                .openingCash(BigDecimal.ZERO)
+                .build());
+        }
+    }
+
     // Money is taken by a cashier: whoever the test names, the till of that branch takes it
     protected ResultActions pay(StaffEntity anyone, int orderId, long cash) throws Exception {
         StaffEntity cashier = anyone.getRole() == StaffRole.CASHIER ? anyone : cashierOf(anyone.getBranchId());
+        ensureCashSessionOpen(cashier);
         return mockMvc.perform(post("/payments").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
             .content("{\"orderId\":" + orderId + ",\"cashReceived\":" + cash + "}"));
     }
@@ -134,17 +153,7 @@ public abstract class IntegrationTestSupport {
         staff.setPasswordHash("not-used");
         staff.setRole(role);
         staff.setStatus(StaffStatus.ACTIVE);
-        staff = staffRepository.save(staff);
-        // The first waiter of a test branch serves every table nobody serves yet
-        if (role == StaffRole.WAITER && branch != null) {
-            for (DiningTableEntity table : diningTableRepository.findByBranchId(branch.getId())) {
-                if (table.getAssignedWaiterId() == null) {
-                    table.setAssignedWaiterId(staff.getId());
-                    diningTableRepository.save(table);
-                }
-            }
-        }
-        return staff;
+        return staffRepository.save(staff);
     }
 
     // The cashier of a branch, created on first use

@@ -37,7 +37,7 @@ class ServiceChargeSplitTenderModifierWaitlistTest extends IntegrationTestSuppor
     private StaffEntity manager;
     private StaffEntity host;
     private StaffEntity otherHost;
-    private StaffEntity waiter;
+    private StaffEntity pos;
     private StaffEntity cashier;
     private int tableId;
     private MenuItemEntity pho;
@@ -50,7 +50,7 @@ class ServiceChargeSplitTenderModifierWaitlistTest extends IntegrationTestSuppor
         manager = createStaff(StaffRole.BRANCH_MANAGER, branch);
         host = createStaff(StaffRole.CASHIER, branch);
         otherHost = createStaff(StaffRole.CASHIER, otherBranch);
-        waiter = createStaff(StaffRole.WAITER, branch);
+        pos = createStaff(StaffRole.CASHIER, branch);
         cashier = createStaff(StaffRole.CASHIER, branch);
         tableId = table(branch, 1);
         pho = createMenuItem("Phở " + unique(), 100000);
@@ -77,8 +77,11 @@ class ServiceChargeSplitTenderModifierWaitlistTest extends IntegrationTestSuppor
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.percent").value(5));
 
+        // Open branch cash session so handheld POS can create dine-in / takeaway orders
+        ensureCashSessionOpen(pos);
+
         // DINE_IN: 2 x 100k = 200k; SC 5% = 10k; taxable 210k; VAT 10% = 21k; total = 231k
-        mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post("/orders").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId() + ",\"orderType\":\"DINE_IN\",\"tableId\":" + tableId
                     + ",\"items\":[{\"menuItemId\":" + pho.getId() + ",\"quantity\":2}]}"))
             .andExpect(status().isCreated())
@@ -89,7 +92,7 @@ class ServiceChargeSplitTenderModifierWaitlistTest extends IntegrationTestSuppor
             .andExpect(jsonPath("$.totalAmount").value(231000));
 
         // TAKEAWAY: no service charge (200k + 10% VAT = 220k)
-        mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post("/orders").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId() + ",\"orderType\":\"TAKEAWAY\""
                     + ",\"items\":[{\"menuItemId\":" + pho.getId() + ",\"quantity\":2}]}"))
             .andExpect(status().isCreated())
@@ -105,7 +108,7 @@ class ServiceChargeSplitTenderModifierWaitlistTest extends IntegrationTestSuppor
             .andExpect(status().isCreated());
 
         MenuItemEntity tea = createMenuItem("Trà " + unique(), 60000);
-        String ord = mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        String ord = mockMvc.perform(post("/orders").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId() + ",\"orderType\":\"TAKEAWAY\",\"items\":["
                     + "{\"menuItemId\":" + pho.getId() + ",\"quantity\":1},"
                     + "{\"menuItemId\":" + tea.getId() + ",\"quantity\":1}]}"))

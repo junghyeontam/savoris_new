@@ -5,6 +5,7 @@ import com.savoris.dto.response.BranchPublicMenuResponse;
 import com.savoris.dto.response.PromotionCheckResponse;
 import com.savoris.dto.response.PublicBranchResponse;
 import com.savoris.dto.response.WebTakeawayResponse;
+import com.savoris.repository.StoredImageRepository;
 import com.savoris.security.CustomerPrincipal;
 import com.savoris.service.GuestTakeawayService;
 import com.savoris.service.PromotionService;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.*;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
+import java.util.regex.Pattern;
 
 // Under /public: guests and signed-in customers order takeaway from the website
 @RestController
@@ -35,9 +37,26 @@ import java.util.List;
 @Tag(name = "Guest takeaway", description = "Khách đặt món mang về trên web, theo dõi chế biến và nhận món tại chi nhánh")
 public class GuestTakeawayController {
 
+    private static final Pattern MENU_IMAGE_KEY = Pattern.compile("^menu-[0-9a-f]{32}$");
+
     private final GuestTakeawayService guestTakeawayService;
     private final SettingService settingService;
     private final PromotionService promotionService;
+    private final StoredImageRepository storedImageRepository;
+
+    @GetMapping("/images/menu/{key}")
+    @Operation(summary = "Ảnh món ăn đã tải lên", description = "Phục vụ ảnh món ăn lưu trong cơ sở dữ liệu khi chưa cấu hình Cloudinary; 404 khi không tìm thấy")
+    public ResponseEntity<byte[]> getMenuImage(@PathVariable String key) {
+        if (!MENU_IMAGE_KEY.matcher(key).matches()) {
+            return ResponseEntity.notFound().build();
+        }
+        return storedImageRepository.findById(key)
+            .map(image -> ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(image.getContentType()))
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(30)).cachePublic())
+                .body(image.getData()))
+            .orElseGet(() -> ResponseEntity.notFound().build());
+    }
 
     @GetMapping("/images/transfer-qr/{branchId}")
     @Operation(summary = "Ảnh mã QR chuyển khoản", description = "Ảnh chủ chuỗi đã tải lên; 404 khi chưa có")

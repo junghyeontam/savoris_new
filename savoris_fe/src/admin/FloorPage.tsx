@@ -11,15 +11,13 @@ import { TABLE_STATUS_LABEL, isOwner } from '../lib/access'
 import { readIntInput } from '../lib/number-input'
 import { PageHeading, clock, useLiveBranch, vnd } from './shared'
 
-interface Waiter { id: number; fullName: string }
-
 // Physical states; "reserved" is shown from the bookings assigned to a table and their times
 const STATUS_ORDER = ['AVAILABLE', 'OCCUPIED', 'AWAITING_PAYMENT', 'CLEANING', 'MAINTENANCE'] as const
 
 /**
- * The floor of one branch: tables by area, coloured by state, with who serves them.
- * Host and manager seat guests, hold, clear, move and merge tables and hand tables to waiters;
- * the cashier and the owner only look (the owner through the branch page, in view mode).
+ * The floor of one branch: tables by area and coloured by state.
+ * Host and manager seat guests, hold, clear, move and merge tables;
+ * the owner only looks (through the branch page, in view mode).
  */
 export function FloorPage({ branchId: forBranch, viewOnly: forcedView }: { branchId?: number; viewOnly?: boolean }) {
   const auth = useAuth()
@@ -28,14 +26,12 @@ export function FloorPage({ branchId: forBranch, viewOnly: forcedView }: { branc
   const can = auth.can
   const viewOnly = forcedView || isOwner(can)
   const manage = !viewOnly && can('FLOOR_MANAGE')
-  const assign = !viewOnly && can('TABLE_ASSIGN')
   const layout = !viewOnly && can('FLOOR_LAYOUT')
   const seeOrders = can('ORDER_VIEW')
   const [areas, setAreas] = useState<AreaResponse[]>([])
   const [tables, setTables] = useState<TableView[]>([])
   const [walkInGuests, setWalkInGuests] = useState('')
   const [orders, setOrders] = useState<OrderResponse[]>([])
-  const [waiters, setWaiters] = useState<Waiter[]>([])
   const [error, setError] = useState('')
   const [selected, setSelected] = useState<number | null>(null)
   const [editLayout, setEditLayout] = useState(false)
@@ -65,10 +61,6 @@ export function FloorPage({ branchId: forBranch, viewOnly: forcedView }: { branc
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Không tải được sơ đồ bàn') }
   }, [branchId, seeOrders])
   useEffect(() => { void load() }, [load])
-  useEffect(() => {
-    if (!branchId || !assign) return
-    get<Waiter[]>(`/branches/${branchId}/waiters`).then(setWaiters).catch(() => setWaiters([]))
-  }, [branchId, assign])
   useLiveBranch(branchId, () => { void load() })
 
   const orderOf = useMemo(() => {
@@ -124,7 +116,7 @@ export function FloorPage({ branchId: forBranch, viewOnly: forcedView }: { branc
 
   return <div className="ap-page ad-floor">
     {!forBranch && <PageHeading kicker="SAVORIS · VẬN HÀNH" title="Sơ đồ bàn" viewOnly={viewOnly}
-      subtitle={manage ? 'Bấm một bàn để nhận khách, giữ bàn, chuyển/gộp bàn và phân công phục vụ.' : 'Trạng thái bàn trực tiếp.'}
+      subtitle={manage ? 'Bấm một bàn để nhận khách, giữ bàn và chuyển/gộp bàn.' : 'Trạng thái bàn trực tiếp.'}
       actions={layout ? <button type="button" className="ap-secondary" onClick={() => setEditLayout((v) => !v)}><LayoutGrid size={15} /> {editLayout ? 'Xong bố cục' : 'Sửa bố cục'}</button> : undefined} />}
     {error && <ErrorNotice message={error} onRetry={() => void load()} />}
     <div className="ad-legend" aria-label="Chú thích trạng thái">{counts.map(([s, n]) => <span key={s} className={`ad-dot is-${s.toLowerCase()}`}>{TABLE_STATUS_LABEL[s]} <b>{n}</b></span>)}<span className="ad-dot is-reserved">Đang giữ cho lịch đặt <b>{heldNow}</b></span></div>
@@ -156,7 +148,7 @@ export function FloorPage({ branchId: forBranch, viewOnly: forcedView }: { branc
               <strong>{t.name}</strong>
               <span>{held ? 'Đang giữ cho lịch đặt' : TABLE_STATUS_LABEL[t.status ?? 'AVAILABLE']}</span>
               {t.upcomingReservationAt && <small className="ad-table-bill">Đặt {t.upcomingReservationAt.slice(11, 16)} · {t.upcomingReservationName} ({t.upcomingReservationGuests})</small>}
-              <small>{t.assignedWaiterName ?? 'Chưa phân công'} · {t.capacity} chỗ</small>
+              <small>{t.capacity} chỗ</small>
               {bills.length > 0 && <small className="ad-table-bill">{bills.length} hóa đơn{can('PRICE_VIEW') ? ` · ${vnd(total)}` : ''}</small>}
               {pending && <i className="ad-flag">Chờ duyệt</i>}
             </button>
@@ -172,17 +164,10 @@ export function FloorPage({ branchId: forBranch, viewOnly: forcedView }: { branc
     {table && <aside className="ad-drawer" aria-label={`Bàn ${table.name}`}>
       <header><h2>Bàn {table.name}</h2><button type="button" aria-label="Đóng" onClick={() => setSelected(null)}><X size={18} /></button></header>
       <p><span className={`ad-dot is-${(table.status ?? 'AVAILABLE').toLowerCase()}`}>{TABLE_STATUS_LABEL[table.status ?? 'AVAILABLE']}</span> · {table.capacity} chỗ</p>
-      <p>Phục vụ: <b>{table.assignedWaiterName ?? 'Chưa phân công'}</b></p>
       {table.upcomingReservationAt && <p className="ad-hint">Giữ cho lịch đặt {table.upcomingReservationAt.slice(11, 16)} · {table.upcomingReservationName} · {table.upcomingReservationGuests} khách. Xếp khách của lịch đặt ở trang Đặt bàn.</p>}
-      {assign && <label className="ad-field">Phân công phục vụ
-        <select value={table.assignedWaiterId ?? ''} onChange={(e) => void act('Đã phân công bàn', () => put(`/tables/${table.id}/assignee`, { staffId: e.target.value ? Number(e.target.value) : null }))}>
-          <option value="">— Không ai —</option>
-          {waiters.map((w) => <option key={w.id} value={w.id}>{w.fullName}</option>)}
-        </select>
-      </label>}
 
       {(orderOf.get(table.id!) ?? []).map((o) => <div key={o.id} className="ad-bill">
-        <div><strong>{o.code}</strong><span>mở {clock(o.createdAt)}{o.billRequestedAt ? ' · đã yêu cầu thanh toán' : ''}</span></div>
+        <div><strong>{o.code}</strong><span>mở {clock(o.createdAt)}</span></div>
         <ul>{(o.items ?? []).filter((i) => i.status !== 'CANCELLED').map((i) => <li key={i.id}>{i.quantity} × {i.itemName}</li>)}</ul>
         {can('PRICE_VIEW') && <b>{vnd(o.totalAmount)}</b>}
         {manage && <BillMoves order={o} tables={tables} orders={orders} onMove={(label, call) => act(label, call)} />}

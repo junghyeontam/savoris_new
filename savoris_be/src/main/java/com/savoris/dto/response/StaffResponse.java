@@ -26,8 +26,7 @@ public class StaffResponse {
     private String username;
     private StaffRole role;
     private StaffStatus status;
-    private Integer hourlyRate;
-    private LocalDateTime hiredAt;
+    private LocalDateTime createdAt;
     private LocalDateTime lastLoginAt;
     // What this account may do; the admin screens build their menu from it
     private java.util.List<String> permissions;
@@ -51,8 +50,7 @@ public class StaffResponse {
         response.setUsername(entity.getUsername());
         response.setRole(entity.getRole());
         response.setStatus(entity.getStatus());
-        response.setHourlyRate(entity.getHourlyRate() != null ? entity.getHourlyRate().intValue() : null);
-        response.setHiredAt(entity.getHiredAt());
+        response.setCreatedAt(entity.getCreatedAt());
         response.setLastLoginAt(entity.getLastLoginAt());
         response.setPermissions(permissions.stream().map(Enum::name).sorted().toList());
         response.setMustChangePassword(entity.isMustChangePassword());

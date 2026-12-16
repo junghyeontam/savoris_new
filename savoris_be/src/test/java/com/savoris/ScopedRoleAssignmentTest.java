@@ -34,13 +34,13 @@ class ScopedRoleAssignmentTest extends IntegrationTestSupport {
     void permissionsRemainBoundToTheBranchOfTheGrantingRole() {
         BranchEntity branchA = createBranch(10);
         BranchEntity branchB = createBranch(10);
-        StaffEntity staff = createStaff(StaffRole.WAITER, branchA);
+        StaffEntity staff = createStaff(StaffRole.KITCHEN, branchA);
 
-        assign(staff, StaffRole.WAITER, branchA, AssignmentStatus.ACTIVE, null);
+        assign(staff, StaffRole.KITCHEN, branchA, AssignmentStatus.ACTIVE, null);
         assign(staff, StaffRole.CASHIER, branchB, AssignmentStatus.ACTIVE, null);
 
-        assertTrue(permissionResolver.hasAtBranch(staff.getId(), branchA.getId(), Permission.ORDER_TAKE));
-        assertFalse(permissionResolver.hasAtBranch(staff.getId(), branchB.getId(), Permission.ORDER_TAKE));
+        assertTrue(permissionResolver.hasAtBranch(staff.getId(), branchA.getId(), Permission.KITCHEN_WORK));
+        assertFalse(permissionResolver.hasAtBranch(staff.getId(), branchB.getId(), Permission.KITCHEN_WORK));
         assertFalse(permissionResolver.hasAtBranch(staff.getId(), branchA.getId(), Permission.PAYMENT_TAKE));
         assertTrue(permissionResolver.hasAtBranch(staff.getId(), branchB.getId(), Permission.PAYMENT_TAKE));
 
@@ -57,8 +57,8 @@ class ScopedRoleAssignmentTest extends IntegrationTestSupport {
     void listScopeNarrowsToTheOnlyGrantingBranchAndRefusesAmbiguity() {
         BranchEntity branchA = createBranch(10);
         BranchEntity branchB = createBranch(10);
-        StaffEntity staff = createStaff(StaffRole.WAITER, branchA);
-        assign(staff, StaffRole.WAITER, branchA, AssignmentStatus.ACTIVE, null);
+        StaffEntity staff = createStaff(StaffRole.KITCHEN, branchA);
+        assign(staff, StaffRole.KITCHEN, branchA, AssignmentStatus.ACTIVE, null);
         assign(staff, StaffRole.CASHIER, branchB, AssignmentStatus.ACTIVE, null);
 
         // PAYMENT_VIEW only comes from the cashier role at B: naming A or nothing still yields B, never A
@@ -75,7 +75,7 @@ class ScopedRoleAssignmentTest extends IntegrationTestSupport {
     @Test
     void inactiveAndExpiredAssignmentsGrantNothing() {
         BranchEntity branch = createBranch(10);
-        StaffEntity staff = createStaff(StaffRole.WAITER, branch);
+        StaffEntity staff = createStaff(StaffRole.KITCHEN, branch);
 
         assign(staff, StaffRole.CASHIER, branch, AssignmentStatus.INACTIVE, null);
         assign(staff, StaffRole.CASHIER, branch, AssignmentStatus.ACTIVE, LocalDateTime.now().minusDays(1));

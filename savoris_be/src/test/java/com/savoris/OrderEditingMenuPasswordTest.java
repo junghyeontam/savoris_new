@@ -35,7 +35,7 @@ class OrderEditingMenuPasswordTest extends IntegrationTestSupport {
     @Autowired PasswordEncoder passwordEncoder;
 
     private BranchEntity branch;
-    private StaffEntity waiter;
+    private StaffEntity pos;
     private StaffEntity cashier;
     private StaffEntity chef;
     private StaffEntity manager;
@@ -45,8 +45,9 @@ class OrderEditingMenuPasswordTest extends IntegrationTestSupport {
     @BeforeEach
     void setUp() {
         branch = createBranch(null);
-        waiter = createStaff(StaffRole.WAITER, branch);
+        pos = createStaff(StaffRole.CASHIER, branch);
         cashier = createStaff(StaffRole.CASHIER, branch);
+        ensureCashSessionOpen(pos);
         chef = createStaff(StaffRole.KITCHEN, branch);
         manager = createStaff(StaffRole.BRANCH_MANAGER, branch);
         pho = createMenuItem("Pho bo", 50000);
@@ -54,7 +55,7 @@ class OrderEditingMenuPasswordTest extends IntegrationTestSupport {
     }
 
     private String createOrder(String json) throws Exception {
-        return mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON).content(json))
+        return mockMvc.perform(post("/orders").with(as(pos)).contentType(MediaType.APPLICATION_JSON).content(json))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
     }
 
@@ -69,7 +70,7 @@ class OrderEditingMenuPasswordTest extends IntegrationTestSupport {
         String created = createOrder(orderJson(branch, "DINE_IN", table(branch, 1), dish(pho, 1)));
         int orderId = JsonPath.read(created, "$.id");
 
-        mockMvc.perform(post("/orders/" + orderId + "/items").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post("/orders/" + orderId + "/items").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
                 .content(addJson(tea, 3)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.items", hasSize(2)))
@@ -82,7 +83,7 @@ class OrderEditingMenuPasswordTest extends IntegrationTestSupport {
 
         // Paid bill: no more additions
         pay(cashier, orderId, 65000).andExpect(status().isCreated());
-        mockMvc.perform(post("/orders/" + orderId + "/items").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post("/orders/" + orderId + "/items").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
                 .content(addJson(tea, 1)))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("ALREADY_PAID"));
@@ -91,7 +92,8 @@ class OrderEditingMenuPasswordTest extends IntegrationTestSupport {
     @Test
     void addingToATakeawayOrderRespectsTheFullKitchen() throws Exception {
         BranchEntity small = createBranch(2);
-        StaffEntity smallCashier = createStaff(StaffRole.WAITER, small);
+        StaffEntity smallCashier = createStaff(StaffRole.CASHIER, small);
+        ensureCashSessionOpen(smallCashier);
         String takeaway = mockMvc.perform(post("/orders").with(as(smallCashier)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(small, "TAKEAWAY", null, dish(pho, 2))))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
@@ -110,16 +112,16 @@ class OrderEditingMenuPasswordTest extends IntegrationTestSupport {
         int phoItem = JsonPath.read(created, "$.items[0].id");
         int teaItem = JsonPath.read(created, "$.items[1].id");
 
-        // Both dishes are in the kitchen already: the waiter cannot drop them alone
-        mockMvc.perform(put("/orders/" + orderId + "/items/" + teaItem + "/cancel").with(as(waiter))
+        // Both dishes are in the kitchen already: POS cannot drop them alone
+        mockMvc.perform(put("/orders/" + orderId + "/items/" + teaItem + "/cancel").with(as(pos))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"khach doi y\"}"))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("APPROVAL_REQUIRED"));
         // A void request needs a reason
-        mockMvc.perform(put("/orders/" + orderId + "/items/" + teaItem + "/void-request").with(as(waiter))
+        mockMvc.perform(put("/orders/" + orderId + "/items/" + teaItem + "/void-request").with(as(pos))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\" \"}"))
             .andExpect(status().isBadRequest());
-        mockMvc.perform(put("/orders/" + orderId + "/items/" + teaItem + "/void-request").with(as(waiter))
+        mockMvc.perform(put("/orders/" + orderId + "/items/" + teaItem + "/void-request").with(as(pos))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"khach doi y\"}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.items[1].status").value("VOID_REQUESTED"))
@@ -129,15 +131,15 @@ class OrderEditingMenuPasswordTest extends IntegrationTestSupport {
         String queue = mockMvc.perform(get("/approvals").with(as(manager)))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         int teaRequest = JsonPath.<List<Integer>>read(queue, "$[?(@.orderItemId == " + teaItem + ")].id").get(0);
-        // Nobody but the branch manager decides
-        mockMvc.perform(put("/approvals/" + teaRequest + "/approve").with(as(waiter))).andExpect(status().isForbidden());
+        // Nobody but the branch manager decides (requester pos and cashier are forbidden)
+        mockMvc.perform(put("/approvals/" + teaRequest + "/approve").with(as(pos))).andExpect(status().isForbidden());
         mockMvc.perform(put("/approvals/" + teaRequest + "/approve").with(as(cashier))).andExpect(status().isForbidden());
         mockMvc.perform(put("/approvals/" + teaRequest + "/approve").with(as(manager)))
             .andExpect(status().isOk())
             // Approved and carried out: the dish is voided, the request ends EXECUTED
             .andExpect(jsonPath("$.status").value("EXECUTED"))
             .andExpect(jsonPath("$.decidedBy").value(manager.getId()));
-        mockMvc.perform(get("/orders/" + orderId).with(as(waiter)))
+        mockMvc.perform(get("/orders/" + orderId).with(as(pos)))
             .andExpect(jsonPath("$.items[1].status").value("CANCELLED"))
             .andExpect(jsonPath("$.totalAmount").value(50000));
         // Decided once
@@ -145,7 +147,7 @@ class OrderEditingMenuPasswordTest extends IntegrationTestSupport {
 
         // Rejected: the dish goes back to where it was in the kitchen
         mockMvc.perform(put("/kitchen/items/" + phoItem + "/start").with(as(chef))).andExpect(status().isOk());
-        mockMvc.perform(put("/orders/" + orderId + "/items/" + phoItem + "/void-request").with(as(waiter))
+        mockMvc.perform(put("/orders/" + orderId + "/items/" + phoItem + "/void-request").with(as(pos))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"nau nham\"}"))
             .andExpect(status().isOk());
         String again = mockMvc.perform(get("/approvals").with(as(manager))).andReturn().getResponse().getContentAsString();
@@ -157,11 +159,11 @@ class OrderEditingMenuPasswordTest extends IntegrationTestSupport {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"note\":\"Mon da nau gan xong\"}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("REJECTED"));
-        mockMvc.perform(get("/orders/" + orderId).with(as(waiter)))
+        mockMvc.perform(get("/orders/" + orderId).with(as(pos)))
             .andExpect(jsonPath("$.items[0].status").value("COOKING"))
             .andExpect(jsonPath("$.totalAmount").value(50000));
-        // The waiter sees what became of their requests
-        mockMvc.perform(get("/approvals/mine").with(as(waiter)))
+        // POS sees what became of its requests
+        mockMvc.perform(get("/approvals/mine").with(as(pos)))
             .andExpect(jsonPath("$[?(@.id == " + teaRequest + ")].status").value("EXECUTED"))
             .andExpect(jsonPath("$[?(@.id == " + phoRequest + ")].status").value("REJECTED"));
 
@@ -171,13 +173,13 @@ class OrderEditingMenuPasswordTest extends IntegrationTestSupport {
         int servedItem = JsonPath.read(second, "$.items[0].id");
         mockMvc.perform(put("/kitchen/items/" + servedItem + "/start").with(as(chef))).andExpect(status().isOk());
         mockMvc.perform(put("/kitchen/items/" + servedItem + "/ready").with(as(chef))).andExpect(status().isOk());
-        mockMvc.perform(put("/kitchen/items/" + servedItem + "/served").with(as(waiter))).andExpect(status().isOk());
-        mockMvc.perform(put("/orders/" + secondId + "/items/" + servedItem + "/void-request").with(as(waiter))
+        mockMvc.perform(put("/kitchen/items/" + servedItem + "/served").with(as(pos))).andExpect(status().isOk());
+        mockMvc.perform(put("/orders/" + secondId + "/items/" + servedItem + "/void-request").with(as(pos))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"x\"}"))
             .andExpect(status().isConflict());
 
         // A dish of another order
-        mockMvc.perform(put("/orders/" + orderId + "/items/" + servedItem + "/void-request").with(as(waiter))
+        mockMvc.perform(put("/orders/" + orderId + "/items/" + servedItem + "/void-request").with(as(pos))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"x\"}"))
             .andExpect(status().isNotFound());
     }
@@ -208,13 +210,13 @@ class OrderEditingMenuPasswordTest extends IntegrationTestSupport {
 
         // Customer changes their mind: one bowl instead of two -> 50.000, promo no longer applies, at most 50 points fit
         int phoItem = JsonPath.read(created, "$.items[0].id");
-        mockMvc.perform(put("/orders/" + orderId + "/items/" + phoItem + "/void-request").with(as(waiter))
+        mockMvc.perform(put("/orders/" + orderId + "/items/" + phoItem + "/void-request").with(as(pos))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"doi y\"}"))
             .andExpect(status().isOk());
         String queue = mockMvc.perform(get("/approvals").with(as(manager))).andReturn().getResponse().getContentAsString();
         int request = JsonPath.<List<Integer>>read(queue, "$[?(@.orderItemId == " + phoItem + ")].id").get(0);
         mockMvc.perform(put("/approvals/" + request + "/approve").with(as(manager))).andExpect(status().isOk());
-        mockMvc.perform(post("/orders/" + orderId + "/items").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post("/orders/" + orderId + "/items").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
                 .content(addJson(pho, 1)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.subtotal").value(50000))
@@ -236,7 +238,7 @@ class OrderEditingMenuPasswordTest extends IntegrationTestSupport {
                 .content("{\"available\":false}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.available").value(false));
-        mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post("/orders").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branch, "TAKEAWAY", null, dish(pho, 1))))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("MENU_ITEM_UNAVAILABLE"));
@@ -254,14 +256,14 @@ class OrderEditingMenuPasswordTest extends IntegrationTestSupport {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.price").value(70000))
             .andExpect(jsonPath("$.basePrice").value(50000));
-        mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post("/orders").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branch, "TAKEAWAY", null, dish(pho, 1))))
             .andExpect(jsonPath("$.totalAmount").value(70000));
 
         mockMvc.perform(put(menuUrl + "/price").with(as(owner)).contentType(MediaType.APPLICATION_JSON).content("{\"price\":null}"))
             .andExpect(jsonPath("$.price").value(50000));
 
-        String menu = mockMvc.perform(get("/branches/" + branch.getId() + "/menu").with(as(waiter)))
+        String menu = mockMvc.perform(get("/branches/" + branch.getId() + "/menu").with(as(pos)))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         List<Boolean> available = JsonPath.read(menu, "$[?(@.menuItemId == " + pho.getId() + ")].available");
         assertThat(available).containsExactly(true);
@@ -291,7 +293,7 @@ class OrderEditingMenuPasswordTest extends IntegrationTestSupport {
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String refreshToken = JsonPath.read(session, "$.refreshToken");
 
-        mockMvc.perform(put("/staff/" + cashier.getId() + "/password").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(put("/staff/" + cashier.getId() + "/password").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"newPassword\":\"New@12345\"}"))
             .andExpect(status().isForbidden());
         mockMvc.perform(put("/staff/" + cashier.getId() + "/password").with(as(manager)).contentType(MediaType.APPLICATION_JSON)

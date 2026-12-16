@@ -17,9 +17,6 @@ public class TableResponse {
     private String name;
     private Integer capacity;
     private TableStatus status;
-    // The waiter serving this table
-    private Integer assignedWaiterId;
-    private String assignedWaiterName;
     /** The party seated now, if any */
     private Integer activeSessionId;
     /** Next booking assigned to this table that holds it now or soon (computed from booking times, not a lock) */
@@ -31,18 +28,12 @@ public class TableResponse {
     private boolean reservedNow;
 
     public static TableResponse from(DiningTableEntity entity) {
-        return from(entity, null);
-    }
-
-    public static TableResponse from(DiningTableEntity entity, String waiterName) {
         TableResponse r = new TableResponse();
         r.setId(entity.getId());
         r.setAreaId(entity.getAreaId());
         r.setName(entity.getName());
         r.setCapacity(entity.getCapacity());
         r.setStatus(entity.getStatus());
-        r.setAssignedWaiterId(entity.getAssignedWaiterId());
-        r.setAssignedWaiterName(waiterName);
         return r;
     }
 }

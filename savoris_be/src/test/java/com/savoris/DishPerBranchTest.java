@@ -29,7 +29,8 @@ class DishPerBranchTest extends IntegrationTestSupport {
         sells = createBranch(null);
         doesNot = createBranch(null);
         admin = createStaff(StaffRole.OWNER, null);
-        cashierThere = createStaff(StaffRole.WAITER, doesNot);
+        cashierThere = createStaff(StaffRole.CASHIER, doesNot);
+        ensureCashSessionOpen(cashierThere);
         crab = createMenuItem("Banh canh cua", 60000);
     }
 

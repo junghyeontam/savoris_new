@@ -25,8 +25,6 @@ import java.util.List;
 public class TableController {
 
     private final FloorService floorService;
-    private final com.savoris.security.BranchAccessGuard branchAccessGuard;
-    private final com.savoris.repository.StaffRepository staffRepository;
 
     @GetMapping("/branches/{branchId}/tables")
     @PreAuthorize(Can.FLOOR_VIEW)
@@ -98,34 +96,12 @@ public class TableController {
         return ResponseEntity.noContent().build();
     }
 
-    @PutMapping("/tables/{tableId}/assignee")
-    @PreAuthorize(Can.TABLE_ASSIGN)
-    @Operation(summary = "Phân công bàn cho phục vụ", description = "staffId rỗng = bỏ phân công. Phục vụ chỉ thấy và làm trên bàn của mình")
-    @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<TableResponse> assign(@CurrentUser Integer staffId, @PathVariable Integer tableId,
-                                                @RequestBody com.savoris.dto.request.AssignWaiterRequest request) {
-        return ResponseEntity.ok(floorService.assignWaiter(staffId, tableId, request.staffId()));
-    }
-
     @PutMapping("/tables/{tableId}/status")
     @PreAuthorize(Can.TABLE_STATE)
-    @Operation(summary = "Đổi trạng thái bàn", description = "Lễ tân/quản lý: nhận khách vãng lai, giữ bàn, dọn bàn. Phục vụ: báo bàn của mình đã dọn")
+    @Operation(summary = "Đổi trạng thái bàn", description = "Lễ tân/quản lý: nhận khách vãng lai, giữ bàn, dọn bàn. Phục vụ: báo bàn đã dọn")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<TableResponse> status(@CurrentUser Integer staffId, @PathVariable Integer tableId,
                                                 @jakarta.validation.Valid @RequestBody com.savoris.dto.request.TableStatusRequest request) {
         return ResponseEntity.ok(floorService.setStatus(staffId, tableId, request.status()));
-    }
-
-    // Who a table can be handed to: the active waiters of the branch (names only, for the host and the manager)
-    @GetMapping("/branches/{branchId}/waiters")
-    @PreAuthorize(Can.TABLE_ASSIGN)
-    @Operation(summary = "Phục vụ của chi nhánh", description = "Danh sách để phân công bàn")
-    @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<List<java.util.Map<String, Object>>> waiters(@CurrentUser Integer staffId, @PathVariable Integer branchId) {
-        branchAccessGuard.check(staffId, branchId, com.savoris.security.Permission.TABLE_ASSIGN);
-        return ResponseEntity.ok(staffRepository.findByBranchIdAndStatus(branchId, com.savoris.constant.StaffStatus.ACTIVE).stream()
-            .filter(s -> branchAccessGuard.hasAtBranch(s.getId(), branchId, com.savoris.security.Permission.ORDER_TAKE))
-            .map(s -> java.util.Map.<String, Object>of("id", s.getId(), "fullName", s.getFullName()))
-            .toList());
     }
 }

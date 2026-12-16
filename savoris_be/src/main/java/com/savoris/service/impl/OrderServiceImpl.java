@@ -33,6 +33,7 @@ import com.savoris.exception.ErrorCode;
 import com.savoris.repository.ApprovalRequestRepository;
 import com.savoris.repository.BranchMenuItemRepository;
 import com.savoris.repository.BranchRepository;
+import com.savoris.repository.CashSessionRepository;
 import com.savoris.repository.CustomerRepository;
 import com.savoris.repository.DiningTableRepository;
 import com.savoris.repository.MenuItemRepository;
@@ -90,6 +91,7 @@ public class OrderServiceImpl implements OrderService {
     private final OrderCodeGenerator orderCodeGenerator;
     private final KitchenService kitchenService;
     private final PaymentRepository paymentRepository;
+    private final CashSessionRepository cashSessionRepository;
     private final DiningTableRepository diningTableRepository;
     private final CustomerRepository customerRepository;
     private final PromotionService promotionService;
@@ -107,12 +109,21 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional
     public OrderResponse createOrder(Integer staffId, CreateOrderRequest request) {
+        if (request.getOrderType() == OrderType.DELIVERY) {
+            throw new AppException(ErrorCode.INVALID_REQUEST,
+                "Hệ thống chỉ hỗ trợ đơn tại bàn (DINE_IN) và mang về (TAKEAWAY)");
+        }
         Integer branchId = request.getBranchId();
         boolean dineIn = request.getOrderType() == OrderType.DINE_IN;
-        // Dine-in orders stay strictly waiter-only (ORDER_TAKE); counter takeaway/delivery may also be opened by the cashier (PAYMENT_TAKE)
+        // POS & cashier (ORDER_TAKE for dine-in; ORDER_TAKE / PAYMENT_TAKE for counter takeaway)
         StaffEntity staff = dineIn
             ? branchAccessGuard.check(staffId, branchId, Permission.ORDER_TAKE)
             : branchAccessGuard.checkAny(staffId, branchId, Permission.ORDER_TAKE, Permission.PAYMENT_TAKE);
+        // Require an open cash session at this branch before opening any dine-in or counter order
+        if (!cashSessionRepository.existsByBranchIdAndClosedAtIsNull(branchId)) {
+            throw new AppException(ErrorCode.INVALID_STATE,
+                "Vui lòng mở ca thu ngân tại chi nhánh trước khi tạo đơn hàng");
+        }
         // Takeaway & delivery lock the branch row so concurrent orders cannot all pass the "kitchen full?" check at once
         BranchEntity branch = (dineIn ? branchRepository.findById(branchId) : branchRepository.findByIdForUpdate(branchId))
             .orElseThrow(() -> new AppException(ErrorCode.BRANCH_NOT_FOUND));
@@ -126,7 +137,6 @@ public class OrderServiceImpl implements OrderService {
             DiningTableEntity table = diningTableRepository.findInBranch(request.getTableId(), branchId)
                 .orElseThrow(() -> new AppException(ErrorCode.INVALID_REQUEST,
                     "Table " + request.getTableId() + " does not belong to this branch"));
-            requireOwnTable(staffId, table, branchId);
             if (table.getStatus() == TableStatus.MAINTENANCE) {
                 throw new AppException(ErrorCode.INVALID_STATE, "Bàn " + table.getName() + " đang bảo trì");
             }
@@ -269,7 +279,6 @@ public class OrderServiceImpl implements OrderService {
     @Transactional
     public OrderResponse addItems(Integer staffId, Integer orderId, AddOrderItemsRequest request) {
         OrderEntity order = findOpenOrder(staffId, orderId, Permission.ORDER_TAKE);
-        requireOwnOrder(staffId, order);
         if (paymentRepository.existsByOrderIdAndStatus(orderId, PaymentStatus.PAID)) {
             throw new AppException(ErrorCode.ALREADY_PAID, "Order " + order.getCode() + " is already paid: open a new order for more dishes");
         }
@@ -281,15 +290,6 @@ public class OrderServiceImpl implements OrderService {
         items.forEach(item -> item.setOrderId(orderId));
         List<OrderItemEntity> savedItems = orderItemRepository.saveAll(items);
         handOutReadyMade(order.getBranchId(), savedItems, staffId);
-        // More dishes after asking for the bill: the bill is not final any more
-        if (order.getBillRequestedAt() != null) {
-            order.setBillRequestedAt(null);
-            order.setBillRequestedBy(null);
-            if (order.getTableId() != null) {
-                diningTableRepository.updateStatus(order.getTableId(), TableStatus.OCCUPIED);
-            }
-            diningSessionService.refreshForOrder(order);
-        }
         recalculate(order);
 
         log.info("Added {} dishes to order {}", items.size(), order.getCode());
@@ -644,7 +644,7 @@ public class OrderServiceImpl implements OrderService {
     public OrderManagementResponse getManagedOrders(Integer staffId, Integer branchId, OrderType orderType, OrderStatus status,
                                                     TakeawayStage takeawayStage, Boolean paid, String search, LocalDate from, LocalDate to) {
         Integer scope = branchAccessGuard.scopeAny(staffId, branchId,
-            Permission.ORDER_VIEW, Permission.TAKEAWAY_VIEW, Permission.ORDER_VIEW_OWN);
+            Permission.ORDER_VIEW, Permission.TAKEAWAY_VIEW);
         boolean canSeeAllOrders = scope != null
             ? branchAccessGuard.hasAtBranch(staffId, scope, Permission.ORDER_VIEW)
             : branchAccessGuard.hasGlobal(staffId, Permission.ORDER_VIEW);
@@ -657,7 +657,7 @@ public class OrderServiceImpl implements OrderService {
                 || branchAccessGuard.hasAtBranch(staffId, scope, Permission.TAKEAWAY_MANAGE)
             : branchAccessGuard.hasGlobal(staffId, Permission.ORDER_VIEW);
 
-        // Roles without full ORDER_VIEW (such as WAITER) are limited to TAKEAWAY in unified order management
+        // Roles without full ORDER_VIEW are limited to TAKEAWAY in unified order management
         OrderType effectiveType = canSeeAllOrders ? orderType : OrderType.TAKEAWAY;
         LocalDate startDate = from != null ? from : LocalDate.now().minusDays(6);
         LocalDate endDate = to != null ? to : LocalDate.now();
@@ -666,13 +666,6 @@ public class OrderServiceImpl implements OrderService {
         }
         List<OrderEntity> raw = orderRepository.findManagedOrders(
             scope, canSeeAllOrders ? null : OrderType.TAKEAWAY, null, startDate.atStartOfDay(), endDate.plusDays(1).atStartOfDay());
-
-        // Waiter (ORDER_VIEW_OWN without TAKEAWAY_MANAGE or ORDER_VIEW) sees branch takeaways (including pending for confirm/pack/handover)
-        if (!canSeeAllOrders && scope != null && !branchAccessGuard.hasAtBranch(staffId, scope, Permission.TAKEAWAY_MANAGE)) {
-            raw = raw.stream()
-                .filter(o -> o.getType() == OrderType.TAKEAWAY || Objects.equals(o.getOpenedBy(), staffId))
-                .toList();
-        }
 
         List<OrderResponse> enriched = toResponses(raw);
         if (!canSeeCustomerPii) {
@@ -723,7 +716,6 @@ public class OrderServiceImpl implements OrderService {
     @Transactional
     public OrderResponse cancelItem(Integer staffId, Integer orderId, Integer itemId, String reason) {
         OrderEntity order = findOpenOrder(staffId, orderId, Permission.ORDER_TAKE);
-        requireOwnOrder(staffId, order);
         if (paymentRepository.existsByOrderIdAndStatus(orderId, PaymentStatus.PAID)) {
             throw new AppException(ErrorCode.INVALID_STATE, "Order " + order.getCode() + " has been paid: refund it before changing it");
         }
@@ -762,7 +754,6 @@ public class OrderServiceImpl implements OrderService {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Hãy ghi lý do hủy món");
         }
         OrderEntity order = findOpenOrder(staffId, orderId, Permission.VOID_REQUEST);
-        requireOwnOrder(staffId, order);
         if (paymentRepository.existsByOrderIdAndStatus(orderId, PaymentStatus.PAID)) {
             throw new AppException(ErrorCode.INVALID_STATE, "Đơn hàng đã thanh toán, vui lòng sử dụng chức năng hoàn tiền");
         }
@@ -841,25 +832,6 @@ public class OrderServiceImpl implements OrderService {
         }
         log.info("Void of item {} on order {} {} by staff {}", item.getId(), order.getCode(),
             approved ? "approved" : "rejected", deciderId);
-    }
-
-    @Override
-    @Transactional
-    public OrderResponse requestBill(Integer staffId, Integer orderId) {
-        OrderEntity order = findOpenOrder(staffId, orderId, Permission.BILL_REQUEST);
-        requireOwnOrder(staffId, order);
-        if (paymentRepository.existsByOrderIdAndStatus(orderId, PaymentStatus.PAID)) {
-            throw new AppException(ErrorCode.ALREADY_PAID, "Order " + order.getCode() + " is already paid");
-        }
-        order.setBillRequestedAt(LocalDateTime.now());
-        order.setBillRequestedBy(staffId);
-        orderRepository.save(order);
-        if (order.getTableId() != null) {
-            diningTableRepository.updateStatus(order.getTableId(), TableStatus.AWAITING_PAYMENT);
-        }
-        diningSessionService.refreshForOrder(order);
-        log.info("Bill requested for order {} by staff {}", order.getCode(), staffId);
-        return toResponse(order, orderItemRepository.findByOrderId(orderId));
     }
 
     @Override
@@ -960,13 +932,11 @@ public class OrderServiceImpl implements OrderService {
     @Transactional
     public OrderResponse moveTable(Integer staffId, Integer orderId, Integer tableId) {
         OrderEntity order = findOpenOrderAny(staffId, orderId, Permission.FLOOR_MANAGE, Permission.ORDER_TAKE);
-        requireOwnOrder(staffId, order);
         if (order.getType() != OrderType.DINE_IN) {
             throw new AppException(ErrorCode.INVALID_STATE, "Only a dine-in order sits at a table");
         }
         DiningTableEntity target = diningTableRepository.findInBranch(tableId, order.getBranchId())
             .orElseThrow(() -> new AppException(ErrorCode.INVALID_REQUEST, "Table " + tableId + " does not belong to this branch"));
-        requireOwnTable(staffId, target, order.getBranchId());
         if (target.getStatus() == TableStatus.MAINTENANCE) {
             throw new AppException(ErrorCode.INVALID_STATE, "Bàn " + target.getName() + " đang bảo trì");
         }
@@ -976,7 +946,7 @@ public class OrderServiceImpl implements OrderService {
         }
         order.setTableId(tableId);
         orderRepository.save(order);
-        diningTableRepository.updateStatus(tableId, order.getBillRequestedAt() != null ? TableStatus.AWAITING_PAYMENT : TableStatus.OCCUPIED);
+        diningTableRepository.updateStatus(tableId, TableStatus.OCCUPIED);
         diningSessionService.moveOrder(order, from, staffId);
         if (from != null && !orderRepository.existsByTableIdAndStatus(from, OrderStatus.OPEN)) {
             diningTableRepository.updateStatus(from, TableStatus.AVAILABLE);
@@ -1001,8 +971,6 @@ public class OrderServiceImpl implements OrderService {
         OrderEntity second = findOpenOrderAny(staffId, Math.max(orderId, targetOrderId), Permission.FLOOR_MANAGE, Permission.ORDER_TAKE);
         OrderEntity source = orderId < targetOrderId ? first : second;
         OrderEntity target = orderId < targetOrderId ? second : first;
-        requireOwnOrder(staffId, source);
-        requireOwnOrder(staffId, target);
         if (!Objects.equals(source.getBranchId(), target.getBranchId())) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Orders belong to different branches");
         }
@@ -1055,7 +1023,6 @@ public class OrderServiceImpl implements OrderService {
     @Transactional
     public OrderResponse splitOrder(Integer staffId, Integer orderId, List<Integer> itemIds) {
         OrderEntity source = findOpenOrderAny(staffId, orderId, Permission.FLOOR_MANAGE, Permission.ORDER_TAKE, Permission.PAYMENT_TAKE);
-        requireOwnOrder(staffId, source);
         if (itemIds == null || itemIds.isEmpty()) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Chọn món cần tách sang hóa đơn mới");
         }
@@ -1100,9 +1067,6 @@ public class OrderServiceImpl implements OrderService {
         moving.forEach(item -> item.setOrderId(saved.getId()));
         orderItemRepository.saveAll(moving);
 
-        // The bill is not final any more once dishes left it
-        source.setBillRequestedAt(null);
-        source.setBillRequestedBy(null);
         recalculate(source);
         recalculate(saved);
         if (source.getTableId() != null) {
@@ -1259,10 +1223,9 @@ public class OrderServiceImpl implements OrderService {
     public OrderResponse getOrder(Integer staffId, Integer orderId) {
         OrderEntity order = findOrder(orderId);
         if (order.getType() == OrderType.TAKEAWAY) {
-            branchAccessGuard.checkAny(staffId, order.getBranchId(), Permission.ORDER_VIEW, Permission.TAKEAWAY_VIEW, Permission.ORDER_VIEW_OWN);
+            branchAccessGuard.checkAny(staffId, order.getBranchId(), Permission.ORDER_VIEW, Permission.TAKEAWAY_VIEW);
         } else {
-            branchAccessGuard.checkAny(staffId, order.getBranchId(), Permission.ORDER_VIEW, Permission.ORDER_VIEW_OWN);
-            requireOwnOrder(staffId, order);
+            branchAccessGuard.check(staffId, order.getBranchId(), Permission.ORDER_VIEW);
         }
         OrderResponse resp = enrichResponse(order, orderItemRepository.findByOrderId(orderId));
         boolean canSeePii = branchAccessGuard.hasAtBranch(staffId, order.getBranchId(), Permission.CUSTOMER_MANAGE)
@@ -1312,7 +1275,6 @@ public class OrderServiceImpl implements OrderService {
         boolean cashier = branchAccessGuard.hasAtBranch(staffId, order.getBranchId(), Permission.PAYMENT_TAKE);
         List<OrderItemEntity> orderItems = orderItemRepository.findByOrderId(orderId);
         if (!cashier || order.getType() == OrderType.DINE_IN) {
-            requireOwnOrder(staffId, order);
             boolean kitchenHasSomething = orderItems.stream()
                 .anyMatch(i -> !Boolean.FALSE.equals(i.getNeedsKitchen()) && i.getStatus() != OrderItemStatus.CANCELLED);
             if (kitchenHasSomething) {
@@ -1364,19 +1326,9 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional(readOnly = true)
     public List<OrderResponse> getOrdersByBranch(Integer staffId, Integer branchId) {
-        StaffEntity staff = branchAccessGuard.checkAny(staffId, branchId, Permission.ORDER_VIEW, Permission.ORDER_VIEW_OWN);
+        branchAccessGuard.check(staffId, branchId, Permission.ORDER_VIEW);
         List<OrderEntity> orders = orderRepository.findByBranchIdAndStatusInOrderByIdAsc(branchId,
             List.of(OrderStatus.AWAITING_PAYMENT, OrderStatus.OPEN));
-        if (!branchAccessGuard.hasAtBranch(staffId, branchId, Permission.ORDER_VIEW)) {
-            // A waiter sees the bills of their own tables + branch takeaway orders (pending confirm, cooking, packing, handover)
-            Set<Integer> mine = ownTables(staff, branchId);
-            orders = orders.stream()
-                .filter(o -> o.getTableId() != null
-                    ? mine.contains(o.getTableId())
-                    : (Objects.equals(o.getOpenedBy(), staffId)
-                        || o.getType() == OrderType.TAKEAWAY))
-                .toList();
-        }
         return toResponses(orders);
     }
 
@@ -1417,49 +1369,10 @@ public class OrderServiceImpl implements OrderService {
             }
             // This endpoint has no branch selector. Multi-branch accounts fail closed instead of mixing scopes.
             branchAccessGuard.check(staffId, staff.getBranchId());
-            branchAccessGuard.checkAny(staffId, staff.getBranchId(), Permission.ORDER_VIEW, Permission.ORDER_VIEW_OWN);
+            branchAccessGuard.check(staffId, staff.getBranchId(), Permission.ORDER_VIEW);
             orders = orderRepository.findByCustomerIdAndBranchId(customerId, staff.getBranchId());
         }
-        if (!branchAccessGuard.hasAtBranch(staffId, staff.getBranchId(), Permission.ORDER_VIEW)) {
-            Set<Integer> mine = ownTables(staff, staff.getBranchId());
-            orders = orders.stream()
-                .filter(o -> o.getTableId() != null ? mine.contains(o.getTableId()) : Objects.equals(o.getOpenedBy(), staffId))
-                .toList();
-        }
         return toResponses(orders);
-    }
-
-    // ── Waiters work on their own tables only ──────────────────────────────────────────────────────────────
-
-    private Set<Integer> ownTables(StaffEntity staff, Integer branchId) {
-        return diningTableRepository.findByBranchId(branchId).stream()
-            .filter(t -> Objects.equals(t.getAssignedWaiterId(), staff.getId()))
-            .map(DiningTableEntity::getId)
-            .collect(Collectors.toSet());
-    }
-
-    // Who sees every table of the branch may work on any of them; a waiter only on the tables assigned to them
-    private void requireOwnTable(Integer staffId, DiningTableEntity table, Integer branchId) {
-        if (branchAccessGuard.hasAtBranch(staffId, branchId, Permission.FLOOR_VIEW)) {
-            return;
-        }
-        if (!Objects.equals(table.getAssignedWaiterId(), staffId)) {
-            throw new AppException(ErrorCode.FORBIDDEN, "Bàn " + table.getName() + " không được phân công cho bạn");
-        }
-    }
-
-    private void requireOwnOrder(Integer staffId, OrderEntity order) {
-        if (branchAccessGuard.hasAtBranch(staffId, order.getBranchId(), Permission.ORDER_VIEW)) {
-            return;
-        }
-        if (order.getTableId() == null) {
-            // A takeaway the waiter took at the counter is theirs to work on
-            if (Objects.equals(order.getOpenedBy(), staffId)) {
-                return;
-            }
-            throw new AppException(ErrorCode.FORBIDDEN, "Order " + order.getCode() + " is not on one of your tables");
-        }
-        requireOwnTable(staffId, diningTableRepository.findById(order.getTableId()).orElseThrow(), order.getBranchId());
     }
 
     private OrderEntity findOrder(Integer orderId) {

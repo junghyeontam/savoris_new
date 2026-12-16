@@ -10,12 +10,14 @@ import com.savoris.dto.request.CreateBranchRequest;
 import com.savoris.dto.request.UpdateBranchRequest;
 import com.savoris.dto.response.BranchResponse;
 import com.savoris.entity.BranchEntity;
+import com.savoris.entity.HrWorkShiftEntity;
 import com.savoris.entity.StaffEntity;
 import com.savoris.exception.AppException;
 import com.savoris.exception.ErrorCode;
 import com.savoris.repository.BranchRepository;
 import com.savoris.repository.CashSessionRepository;
 import com.savoris.repository.DiningTableRepository;
+import com.savoris.repository.HrWorkShiftRepository;
 import com.savoris.repository.OrderRepository;
 import com.savoris.repository.RefreshTokenRepository;
 import com.savoris.repository.ReservationRepository;
@@ -55,6 +57,7 @@ public class BranchServiceImpl implements BranchService {
     private final OrderRepository orderRepository;
     private final CashSessionRepository cashSessionRepository;
     private final ReservationRepository reservationRepository;
+    private final HrWorkShiftRepository hrWorkShiftRepository;
     private final AuditLogger auditLogger;
     private final com.savoris.security.PrimaryAssignmentSynchronizer primaryAssignmentSynchronizer;
 
@@ -81,6 +84,7 @@ public class BranchServiceImpl implements BranchService {
             .status(BranchStatus.ACTIVE)
             .build();
         BranchEntity saved = branchRepository.save(branch);
+        seedDefaultWorkShifts(saved.getId());
         auditLogger.log(staffId, saved.getId(), "BRANCH_CREATED", "BRANCH", saved.getId(), null, auditLogger.json(snapshot(saved)));
         log.info("Created branch: {} ({})", saved.getName(), saved.getCode());
         if (request.getManagerId() != null) {
@@ -332,5 +336,25 @@ public class BranchServiceImpl implements BranchService {
         m.put("managerId", b.getManagerId());
         m.put("status", b.getStatus().name());
         return m;
+    }
+
+    private void seedDefaultWorkShifts(Integer branchId) {
+        saveDefaultShift(branchId, "Ca Sáng", LocalTime.of(7, 0), LocalTime.of(14, 0), new java.math.BigDecimal("7.00"));
+        saveDefaultShift(branchId, "Ca Chiều", LocalTime.of(14, 0), LocalTime.of(22, 0), new java.math.BigDecimal("8.00"));
+    }
+
+    private void saveDefaultShift(Integer branchId, String name, LocalTime start, LocalTime end, java.math.BigDecimal hours) {
+        if (hrWorkShiftRepository.existsByBranchIdAndNameIgnoreCase(branchId, name)) {
+            return;
+        }
+        hrWorkShiftRepository.save(HrWorkShiftEntity.builder()
+            .branchId(branchId)
+            .name(name)
+            .startTime(start)
+            .endTime(end)
+            .standardHours(hours)
+            .workUnits(new java.math.BigDecimal("1.00"))
+            .active(true)
+            .build());
     }
 }

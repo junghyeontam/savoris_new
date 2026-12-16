@@ -51,7 +51,8 @@ class TableStockReservationTest extends IntegrationTestSupport {
     @BeforeEach
     void setUp() {
         branch = createBranch(null);
-        cashier = createStaff(StaffRole.WAITER, branch);
+        cashier = createStaff(StaffRole.CASHIER, branch);
+        ensureCashSessionOpen(cashier);
         chef = createStaff(StaffRole.KITCHEN, branch);
         manager = createStaff(StaffRole.BRANCH_MANAGER, branch);
         pho = createMenuItem("Pho bo", 50000);
@@ -157,9 +158,9 @@ class TableStockReservationTest extends IntegrationTestSupport {
             .andExpect(jsonPath("$", hasSize(1)))
             .andExpect(jsonPath("$[0].ingredientId").value(beef.getId()));
 
-        // Waiters have no business in the store room
-        StaffEntity waiter = createStaff(StaffRole.WAITER, branch);
-        mockMvc.perform(get("/inventory/branch/" + branch.getId() + "/low-stock").with(as(waiter)))
+        // Cashiers have no business in the store room
+        StaffEntity cashierStaff = createStaff(StaffRole.CASHIER, branch);
+        mockMvc.perform(get("/inventory/branch/" + branch.getId() + "/low-stock").with(as(cashierStaff)))
             .andExpect(status().isForbidden());
     }
 
@@ -206,7 +207,7 @@ class TableStockReservationTest extends IntegrationTestSupport {
         mockMvc.perform(put("/reservations/" + id + "/cancel").with(as(manager)))
             .andExpect(jsonPath("$.status").value("CANCELLED"));
 
-        StaffEntity outsider = createStaff(StaffRole.WAITER, createBranch(null));
+        StaffEntity outsider = createStaff(StaffRole.CASHIER, createBranch(null));
         mockMvc.perform(get("/reservations/" + id).with(as(outsider))).andExpect(status().isForbidden());
     }
 

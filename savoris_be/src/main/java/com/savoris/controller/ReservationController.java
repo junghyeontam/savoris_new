@@ -99,7 +99,7 @@ public class ReservationController {
     }
 
     @PutMapping("/{reservationId}/table")
-    @PreAuthorize(Can.TABLE_ASSIGN)
+    @PreAuthorize(Can.RESERVATION_MANAGE)
     @Operation(summary = "Gán bàn cho lịch đặt", description = "Kiểm tra số chỗ và lịch đặt trùng giờ trên bàn; tableId null để bỏ gán")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<ReservationResponse> assignTable(@CurrentUser Integer staffId, @PathVariable Integer reservationId,
@@ -192,10 +192,10 @@ public class ReservationController {
 
     @PutMapping("/{reservationId}/seat")
     @PreAuthorize(Can.RESERVATION_MANAGE)
-    @Operation(summary = "Xếp bàn cho khách đặt trước", description = "Bàn chuyển sang Có khách; có thể phân công luôn phục vụ")
+    @Operation(summary = "Xếp bàn cho khách đặt trước", description = "Bàn chuyển sang Có khách")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<ReservationResponse> seat(@CurrentUser Integer staffId, @PathVariable Integer reservationId,
                                                     @Valid @RequestBody com.savoris.dto.request.SeatReservationRequest request) {
-        return ResponseEntity.ok(reservationService.seat(staffId, reservationId, request.tableId(), request.waiterId()));
+        return ResponseEntity.ok(reservationService.seat(staffId, reservationId, request.tableId()));
     }
 }

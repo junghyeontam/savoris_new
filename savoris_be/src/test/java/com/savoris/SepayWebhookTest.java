@@ -163,11 +163,12 @@ class SepayWebhookTest extends IntegrationTestSupport {
 
     @Test
     void cashierGetsDynamicVietQrForDineInAndSplitTenderAndBranchScopeIsEnforced() throws Exception {
-        StaffEntity waiter = createStaff(StaffRole.WAITER, branch);
+        StaffEntity kitchen = createStaff(StaffRole.KITCHEN, branch);
         BranchEntity otherBranch = createBranch(null);
         StaffEntity otherCashier = createStaff(StaffRole.CASHIER, otherBranch);
 
-        String created = mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        ensureCashSessionOpen(cashier);
+        String created = mockMvc.perform(post("/orders").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branch, "DINE_IN", table(branch, 1), dish(pho, 1))))
             .andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
@@ -204,7 +205,7 @@ class SepayWebhookTest extends IntegrationTestSupport {
             .andExpect(status().isBadRequest());
 
         // Permission & branch-scope enforcement
-        mockMvc.perform(get("/payments/orders/" + orderId + "/vietqr").with(as(waiter)))
+        mockMvc.perform(get("/payments/orders/" + orderId + "/vietqr").with(as(kitchen)))
             .andExpect(status().isForbidden());
         mockMvc.perform(get("/payments/orders/" + orderId + "/vietqr").with(as(otherCashier)))
             .andExpect(status().isForbidden());
@@ -213,8 +214,8 @@ class SepayWebhookTest extends IntegrationTestSupport {
     @Test
     void sepayWebhookAutoConfirmsOpenDineInAndConfirmedTakeawayWithoutRequeueing() throws Exception {
         // 1. Dine-in OPEN order whose dish is already COOKING
-        StaffEntity waiter = createStaff(StaffRole.WAITER, branch);
-        String dineIn = mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        ensureCashSessionOpen(cashier);
+        String dineIn = mockMvc.perform(post("/orders").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branch, "DINE_IN", table(branch, 2), dish(pho, 1))))
             .andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
@@ -266,8 +267,8 @@ class SepayWebhookTest extends IntegrationTestSupport {
 
     @Test
     void sepayWebhookSkipsOrderWithPendingDiscountApproval() throws Exception {
-        StaffEntity waiter = createStaff(StaffRole.WAITER, branch);
-        String dineIn = mockMvc.perform(post("/orders").with(as(waiter)).contentType(MediaType.APPLICATION_JSON)
+        ensureCashSessionOpen(cashier);
+        String dineIn = mockMvc.perform(post("/orders").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branch, "DINE_IN", table(branch, 3), dish(pho, 2))))
             .andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();

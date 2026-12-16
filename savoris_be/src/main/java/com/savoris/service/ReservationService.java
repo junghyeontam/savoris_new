@@ -42,7 +42,7 @@ public interface ReservationService {
     ReservationResponse updateReservation(Integer staffId, Integer reservationId, UpdateReservationRequest request);
 
     /** Seats the party: opens the dining session of the table and links it to the booking */
-    ReservationResponse seat(Integer staffId, Integer reservationId, Integer tableId, Integer waiterId);
+    ReservationResponse seat(Integer staffId, Integer reservationId, Integer tableId);
 
     /** System sweep: unconfirmed bookings past their hold → EXPIRED; confirmed ones past the grace → NO_SHOW */
     int expireStale();

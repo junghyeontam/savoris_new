@@ -32,7 +32,7 @@ class ForcedPasswordChangeTest extends IntegrationTestSupport {
         String created = mockMvc.perform(post("/staff").with(as(manager)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"code\":\"M" + n + "\",\"fullName\":\"Nhân viên mới\",\"username\":\"" + username + "\","
                     + "\"email\":\"moi" + n + "@savoris.vn\",\"phone\":\"0911" + String.format("%06d", n) + "\",\"role\":\"CASHIER\","
-                    + "\"branchId\":" + a.getId() + ",\"hourlyRate\":30000,\"password\":\"Welcome@123\"}"))
+                    + "\"branchId\":" + a.getId() + ",\"password\":\"Welcome@123\"}"))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         int staffId = JsonPath.read(created, "$.id");
 
@@ -71,14 +71,14 @@ class ForcedPasswordChangeTest extends IntegrationTestSupport {
     @Test
     void signingInWithTheOldSharedDefaultForcesAChange() throws Exception {
         BranchEntity a = createBranch(10);
-        StaffEntity waiter = createStaff(StaffRole.WAITER, a);
-        waiter.setPasswordHash(passwordEncoder.encode("savoris123"));
-        staffRepository.save(waiter);
+        StaffEntity pos = createStaff(StaffRole.CASHIER, a);
+        pos.setPasswordHash(passwordEncoder.encode("savoris123"));
+        staffRepository.save(pos);
 
-        String session = login(waiter.getUsername(), "savoris123");
+        String session = login(pos.getUsername(), "savoris123");
         assertThat((Boolean) JsonPath.read(session, "$.staff.mustChangePassword")).isTrue();
         assertThat(auditLogRepository.findAll().stream()
-            .filter(l -> "STAFF_PASSWORD_CHANGE_REQUIRED".equals(l.getAction()) && waiter.getId().equals(l.getEntityId())))
+            .filter(l -> "STAFF_PASSWORD_CHANGE_REQUIRED".equals(l.getAction()) && pos.getId().equals(l.getEntityId())))
             .hasSize(1);
     }
 

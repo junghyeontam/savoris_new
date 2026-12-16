@@ -25,12 +25,10 @@ public class CreateStaffRequest {
     @Size(min = 3, max = 100)
     private String username;
 
-    @NotBlank(message = "Email is required")
     @Email
     @Size(max = 255)
     private String email;
 
-    @NotBlank(message = "Phone is required")
     @VietnamesePhone
     private String phone;
 
@@ -42,10 +40,6 @@ public class CreateStaffRequest {
     @NotNull(message = "Role is required")
     private StaffRole role;
 
-    // Required for branch roles; empty for the owner and the accountant, who work on the whole chain
+    // Required for branch roles; empty for the owner, who works on the whole chain
     private Integer branchId;
-
-    @NotNull(message = "Hourly rate is required")
-    @DecimalMin("0")
-    private Double hourlyRate;
 }

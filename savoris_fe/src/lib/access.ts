@@ -3,31 +3,31 @@
 export type Permission =
   | 'CHAIN_SCOPE' | 'DASHBOARD_VIEW' | 'REPORT_VIEW' | 'REPORT_EXPORT'
   | 'RESERVATION_VIEW' | 'RESERVATION_MANAGE'
-  | 'FLOOR_VIEW' | 'FLOOR_VIEW_OWN' | 'FLOOR_MANAGE' | 'FLOOR_LAYOUT' | 'TABLE_ASSIGN'
-  | 'ORDER_VIEW' | 'ORDER_VIEW_OWN' | 'ORDER_TAKE' | 'BILL_REQUEST' | 'VOID_REQUEST' | 'SERVE'
+  | 'FLOOR_VIEW' | 'FLOOR_MANAGE' | 'FLOOR_LAYOUT'
+  | 'ORDER_VIEW' | 'ORDER_TAKE' | 'VOID_REQUEST' | 'SERVE'
   | 'APPROVAL_VIEW' | 'APPROVAL_DECIDE'
   | 'KITCHEN_VIEW' | 'KITCHEN_WORK'
   | 'MENU_VIEW' | 'MENU_MANAGE' | 'MENU_AVAILABILITY' | 'PRICE_VIEW'
   | 'PAYMENT_VIEW' | 'PAYMENT_TAKE' | 'DISCOUNT_APPLY' | 'REFUND_REQUEST' | 'CASH_SESSION' | 'PAYMENT_SETTINGS'
-  | 'BRANCH_MANAGE' | 'BRANCH_SETTINGS' | 'STAFF_VIEW' | 'STAFF_MANAGE' | 'SHIFT_MANAGE' | 'AUDIT_VIEW'
+  | 'BRANCH_MANAGE' | 'BRANCH_SETTINGS' | 'STAFF_VIEW' | 'STAFF_MANAGE' | 'AUDIT_VIEW'
   | 'CUSTOMER_MANAGE' | 'SUPPORT_HANDLE' | 'STOCK_MANAGE'
   | 'TAKEAWAY_VIEW' | 'TAKEAWAY_MANAGE'
+  | 'HR_VIEW' | 'HR_MANAGE' | 'HR_PERIOD_UNLOCK'
 
 export type Can = (permission: Permission) => boolean
 
-export const ROLES = ['OWNER', 'BRANCH_MANAGER', 'CASHIER', 'WAITER', 'KITCHEN'] as const
+export const ROLES = ['OWNER', 'BRANCH_MANAGER', 'CASHIER', 'KITCHEN'] as const
 export type Role = typeof ROLES[number]
 
 export const ROLE_NAME: Record<string, string> = {
-  OWNER: 'Chủ chuỗi',
-  BRANCH_MANAGER: 'Quản lý chi nhánh',
-  CASHIER: 'Thu ngân & Lễ tân',
-  WAITER: 'Phục vụ',
-  KITCHEN: 'Bếp & Quầy bar',
+  OWNER: 'Quản trị chuỗi',
+  BRANCH_MANAGER: 'Quản lý cơ sở',
+  CASHIER: 'Máy POS Quầy',
+  KITCHEN: 'Màn hình Bếp & Bar',
 }
 
 // Roles a branch manager may create in their own branch; the owner creates any role
-export const BRANCH_TEAM: Role[] = ['CASHIER', 'WAITER', 'KITCHEN']
+export const BRANCH_TEAM: Role[] = ['CASHIER', 'KITCHEN']
 // Roles that work on the whole chain and belong to no branch
 export const CHAIN_ROLES: Role[] = ['OWNER']
 
@@ -40,8 +40,6 @@ export function canFrom(permissions?: string[]): Can {
 export const isOwner = (can: Can) => can('BRANCH_MANAGE')
 /** Owner reads every branch */
 export const isChainWide = (can: Can) => can('CHAIN_SCOPE')
-/** The waiter works from the phone screen */
-export const isWaiter = (can: Can) => can('ORDER_TAKE')
 
 export interface MenuEntry { to: string; label: string; group: 'Vận hành' | 'Kinh doanh' | 'Hệ thống'; icon: string; show: (can: Can) => boolean }
 
@@ -49,14 +47,14 @@ export interface MenuEntry { to: string; label: string; group: 'Vận hành' | '
 export const MENU: MenuEntry[] = [
   // Vận hành hằng ngày
   { to: '/admin/overview', label: 'Tổng quan', group: 'Vận hành', icon: 'overview', show: (can) => can('DASHBOARD_VIEW') },
-  { to: '/admin/orders', label: 'Đơn hàng & Mang về', group: 'Vận hành', icon: 'orders', show: (can) => (can('ORDER_VIEW') || can('TAKEAWAY_VIEW')) && !isWaiter(can) },
-  { to: '/admin/reservations', label: 'Đặt bàn & Hàng chờ', group: 'Vận hành', icon: 'reservations', show: (can) => can('RESERVATION_VIEW') && !isWaiter(can) },
+  { to: '/admin/pos', label: 'Bán hàng (POS)', group: 'Vận hành', icon: 'pos', show: (can) => can('ORDER_TAKE') },
+  { to: '/admin/orders', label: 'Đơn hàng & Mang về', group: 'Vận hành', icon: 'orders', show: (can) => can('ORDER_VIEW') || can('TAKEAWAY_VIEW') },
+  { to: '/admin/reservations', label: 'Đặt bàn & Hàng chờ', group: 'Vận hành', icon: 'reservations', show: (can) => can('RESERVATION_VIEW') },
   { to: '/admin/floor', label: 'Sơ đồ bàn', group: 'Vận hành', icon: 'floor', show: (can) => can('FLOOR_VIEW') && !isOwner(can) },
   { to: '/admin/kitchen', label: 'Màn hình bếp', group: 'Vận hành', icon: 'kitchen', show: (can) => can('KITCHEN_VIEW') && !isOwner(can) },
   { to: '/admin/billing', label: 'Thanh toán', group: 'Vận hành', icon: 'billing', show: (can) => can('PAYMENT_VIEW') },
   { to: '/admin/stock', label: 'Kho & Cung ứng', group: 'Vận hành', icon: 'stock', show: (can) => can('STOCK_MANAGE') },
-  { to: '/admin/shifts', label: 'Ca làm & Bảng công', group: 'Vận hành', icon: 'shifts', show: (can) => can('SHIFT_MANAGE') },
-  { to: '/admin/my-shifts', label: 'Ca của tôi', group: 'Vận hành', icon: 'myShifts', show: (can) => !isChainWide(can) && !isWaiter(can) },
+  { to: '/admin/hr', label: 'Nhân sự & Chấm công', group: 'Vận hành', icon: 'hr', show: (can) => can('HR_VIEW') },
   { to: '/admin/support', label: 'Hỗ trợ khách hàng', group: 'Vận hành', icon: 'support', show: (can) => can('SUPPORT_HANDLE') },
 
   // Kinh doanh, Thực đơn & Khách hàng
@@ -76,8 +74,8 @@ export const MENU: MenuEntry[] = [
 
 /** Where an account lands right after signing in */
 export function homePath(can: Can): string {
-  if (isWaiter(can)) return '/phuc-vu'
   if (can('DASHBOARD_VIEW')) return '/admin/overview'
+  if (can('ORDER_TAKE')) return '/admin/pos'
   if (can('PAYMENT_TAKE')) return '/admin/billing'
   if (can('RESERVATION_MANAGE')) return '/admin/reservations'
   if (can('KITCHEN_WORK')) return '/admin/kitchen'
@@ -98,7 +96,7 @@ export const APPROVAL_STATUS_LABEL: Record<string, string> = { PENDING: 'Chờ d
 export const REFUND_STATUS_LABEL: Record<string, string> = { REQUESTED: 'Chờ duyệt', APPROVED: 'Đã duyệt', PROCESSING: 'Chờ ngân hàng chuyển hoàn', REFUNDED: 'Đã hoàn', REJECTED: 'Từ chối', FAILED: 'Không thành công' }
 /** An approval that went through (carried out, or legacy approved) */
 export const approvalDone = (status?: string) => status === 'APPROVED' || status === 'EXECUTED'
-export const PAYMENT_METHOD_LABEL: Record<string, string> = { CASH: 'Tiền mặt', CARD: 'Thẻ', BANK_TRANSFER: 'Chuyển khoản / VietQR', E_WALLET: 'Ví điện tử' }
+export const PAYMENT_METHOD_LABEL: Record<string, string> = { CASH: 'Tiền mặt', CARD: 'Thẻ', BANK_TRANSFER: 'Chuyển khoản / VietQR' }
 export const TAKEAWAY_STAGE_LABEL: Record<string, string> = {
   PENDING: 'Chờ xác nhận',
   CONFIRMED: 'Đã xác nhận',
@@ -119,46 +117,38 @@ export interface RoleMatrixRow {
   restrictions: string
 }
 
-/** Authoritative summary of all 5 consolidated roles (mirrors RolePermissions.java & MENU) */
+/** Authoritative summary of all 4 consolidated roles (mirrors RolePermissions.java & MENU) */
 export const ROLE_MATRIX: RoleMatrixRow[] = [
   {
     role: 'OWNER',
-    label: 'Chủ chuỗi',
+    label: 'Quản trị chuỗi',
     scope: 'Toàn chuỗi (CHAIN_SCOPE)',
     home: '/admin/overview',
-    capabilities: 'Tổng quan, Đơn hàng & Mang về (chỉ xem toàn chuỗi), Báo cáo doanh thu & lợi nhuận / Xuất CSV-Excel, Đối soát Hóa đơn & Ca thu ngân (chỉ đọc), Quản lý Chi nhánh, Thực đơn gốc & Giá, Mã khuyến mãi, Kiểm duyệt đánh giá, Tài khoản & Phân quyền toàn chuỗi, Giờ mở cửa, Nhật ký, Cài đặt hệ thống (VAT, Phí dịch vụ, Ngân hàng/VietQR).',
-    restrictions: 'Chỉ xem ở cấp vận hành bàn/đơn mang về/bếp/thu ngân; không trực tiếp gọi món, xác nhận/từ chối mang về, thu tiền, mở ca thu ngân hay duyệt yêu cầu chi nhánh.',
+    capabilities: 'Tổng quan, Đơn hàng & Mang về (chỉ xem toàn chuỗi), Báo cáo doanh thu & lợi nhuận / Xuất CSV-Excel, Đối soát Hóa đơn & Ca thu ngân (chỉ đọc), Nhân sự & Chấm công (xem toàn chuỗi, xuất Excel, mở khóa kỳ công), Quản lý Chi nhánh, Thực đơn gốc & Giá, Mã khuyến mãi, Kiểm duyệt đánh giá, Tài khoản & Phân quyền toàn chuỗi, Giờ mở cửa, Nhật ký, Cài đặt hệ thống (VAT, Phí dịch vụ, Ngân hàng/VietQR).',
+    restrictions: 'Chỉ xem ở cấp vận hành bàn/đơn mang về/bếp/thu ngân/điểm danh; không trực tiếp gọi món, xác nhận/từ chối mang về, thu tiền, mở ca thu ngân, chấm công hay duyệt yêu cầu chi nhánh.',
   },
   {
     role: 'BRANCH_MANAGER',
-    label: 'Quản lý chi nhánh',
+    label: 'Quản lý cơ sở',
     scope: 'Chi nhánh được giao',
     home: '/admin/overview',
-    capabilities: 'Tổng quan & Báo cáo CN, Quản lý & tiếp nhận Đơn hàng & Mang về, Đặt bàn & Hàng chờ, Sơ đồ bàn & Bố cục & Phân công phục vụ, Xem Bếp/Bar, Phê duyệt 2 cấp (hủy món, giảm giá vượt ngưỡng, hoàn tiền), Kho & Lô FEFO & Chuyển kho & Nhập hàng, Ca làm & Bảng công, Hỗ trợ KH, Bật/tắt món CN, Khách hàng, Giờ mở cửa CN, Quản lý nhân sự đội CN, Nhật ký CN.',
-    restrictions: 'Không xem/sửa chi nhánh khác; không tạo/sửa thực đơn gốc, khuyến mãi, VAT, ngân hàng; không tự duyệt yêu cầu của chính mình.',
+    capabilities: 'Tổng quan & Báo cáo CN, Quản lý & tiếp nhận Đơn hàng & Mang về, Đặt bàn & Hàng chờ, Sơ đồ bàn & Bố cục, Xem Bếp/Bar, Phê duyệt 2 cấp (hủy món, giảm giá vượt ngưỡng, hoàn tiền), Kho & Lô FEFO & Chuyển kho & Nhập hàng, Nhân sự & Chấm công CN (hồ sơ NV, ca mẫu, điểm danh, chốt công tháng), Hỗ trợ KH, Bật/tắt món CN, Khách hàng, Giờ mở cửa CN, Tài khoản máy trạm CN (POS/KDS), Nhật ký CN.',
+    restrictions: 'Không xem/sửa chi nhánh khác; không tạo/sửa thực đơn gốc, khuyến mãi, VAT, ngân hàng; không mở khóa kỳ công đã chốt; không tự duyệt yêu cầu của chính mình.',
   },
   {
     role: 'CASHIER',
-    label: 'Thu ngân & Lễ tân',
+    label: 'Máy POS Quầy',
     scope: 'Chi nhánh được giao',
-    home: '/admin/billing',
-    capabilities: 'Thu tiền tại quầy (Tiền mặt + tự tính tiền thối, Thẻ, Chuyển khoản/VietQR, Split Tender), Tạo đơn mang về tại quầy, Áp mã khuyến mãi & Giảm giá thủ công (≤ ngưỡng hoặc gửi duyệt), Tách hóa đơn, Hoàn tiền 2 cấp & Tất toán hoàn chuyển khoản, Mở/Chốt ca thu ngân, Đặt bàn & Danh sách chờ (Waitlist), Check-in & Xếp bàn, Sơ đồ bàn (nhận khách vãng lai, chuyển/gộp bàn, phân công phục vụ), Tiếp nhận/xác nhận/từ chối/đóng gói/bàn giao đơn mang về, Khách hàng & Hội viên, Hỗ trợ KH, Ca của tôi.',
-    restrictions: 'Không tự tạo đơn tại bàn (DINE_IN), không tự duyệt giảm giá vượt ngưỡng/hoàn tiền, không sửa kho hay thực đơn.',
-  },
-  {
-    role: 'WAITER',
-    label: 'Phục vụ',
-    scope: 'Chỉ các bàn được phân công & đơn mang về tại CN',
-    home: '/phuc-vu',
-    capabilities: 'Mở đơn tại bàn & mang đi, Gọi thêm món & ghi chú dị ứng, Tiếp nhận/đóng gói/báo sẵn sàng/bàn giao đơn mang về (khi đã thanh toán), Xác nhận bưng món (SERVE), Gửi yêu cầu hủy món đã vào bếp (VOID_REQUEST), Gửi yêu cầu thanh toán (BILL_REQUEST), Xem lịch đặt bàn, Chấm công Ca của tôi.',
-    restrictions: 'Chỉ thấy & thao tác các bàn được phân công; không giảm giá, không thu tiền, không hoàn tiền, không mở ca thu ngân, không vào trang quản trị.',
+    home: '/admin/pos',
+    capabilities: 'Bán hàng & Gọi món tại bàn (mở bàn, gọi thêm món, ghi chú dị ứng, bưng món SERVE, gửi yêu cầu hủy món VOID_REQUEST), Thu tiền tại quầy (Tiền mặt/Thẻ/VietQR/Split Tender), Tạo đơn mang về tại quầy, Áp mã khuyến mãi & Giảm giá (≤ ngưỡng hoặc gửi duyệt), Tách hóa đơn, Hoàn tiền 2 cấp & Tất toán hoàn chuyển khoản, Mở/Chốt ca thu ngân, Đặt bàn & Waitlist & Xếp bàn, Sơ đồ bàn (nhận khách, chuyển/gộp bàn), Xử lý đơn mang về, Khách hàng & Hội viên, Hỗ trợ KH.',
+    restrictions: 'Phải có ca thu ngân mở tại chi nhánh trước khi tạo đơn hàng và phải mở ca riêng trước khi thu tiền; không tự duyệt hủy món đã vào bếp, giảm giá vượt ngưỡng hay hoàn tiền; không sửa kho, thực đơn gốc, nhân sự hay bố cục bàn.',
   },
   {
     role: 'KITCHEN',
-    label: 'Bếp & Quầy bar',
+    label: 'Màn hình Bếp & Bar',
     scope: 'Trạm Bếp & Quầy bar tại chi nhánh được giao',
     home: '/admin/kitchen',
-    capabilities: 'Màn hình KDS chung lọc linh hoạt Tất cả / Bếp / Quầy bar (nhận chế biến, báo xong), Báo sự cố món (hết nguyên liệu/chậm/không làm được), Bật/tắt trạng thái còn món tại chi nhánh, Ca của tôi (chấm công).',
+    capabilities: 'Màn hình KDS chung lọc linh hoạt Tất cả / Bếp / Quầy bar (nhận chế biến, báo xong), Báo sự cố món (hết nguyên liệu/chậm/không làm được), Bật/tắt trạng thái còn món tại chi nhánh.',
     restrictions: 'Không xem giá bán, hóa đơn, doanh thu hay thông tin khách hàng.',
   },
 ]
