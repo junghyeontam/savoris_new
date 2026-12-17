@@ -118,7 +118,7 @@ describe('V32 UI: split tender, service charge & waitlist', () => {
     await waitFor(() => expect(patch).toHaveBeenCalledWith('/waitlist/10/status', { status: 'NOTIFIED' }))
   })
 
-  it('recognizes server-paid takeaway order and lets cashier hand over READY items', async () => {
+  it('recognizes server-paid takeaway order and uses single primary handover action when all dishes are ready', async () => {
     vi.mocked(get).mockImplementation(async (path: string) => {
       if (path.startsWith('/orders/branch/4')) {
         return [{
@@ -150,9 +150,47 @@ describe('V32 UI: split tender, service charge & waitlist', () => {
     render(<BillingPage />)
     fireEvent.click(await screen.findByRole('button', { name: /HD77/ }))
     expect(screen.queryByRole('button', { name: /Thu 97\.200/ })).not.toBeInTheDocument()
-    const handoverBtn = await screen.findByRole('button', { name: /Đã giao món cho khách \(1\)/ })
+    expect(screen.queryByRole('button', { name: /Đã giao món cho khách/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Hoàn tất đơn' })).not.toBeInTheDocument()
+
+    const handoverBtn = await screen.findByRole('button', { name: /Bàn giao & Hoàn tất đơn/ })
+    expect(handoverBtn).not.toHaveClass('ap-secondary')
     fireEvent.click(handoverBtn)
-    await waitFor(() => expect(put).toHaveBeenCalledWith('/kitchen/items/90/served'))
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/orders/77/takeaway/handover'))
+  })
+
+  it('shows partial item handover button when only some dishes in a paid takeaway order are ready', async () => {
+    vi.mocked(get).mockImplementation(async (path: string) => {
+      if (path.startsWith('/orders/branch/4')) {
+        return [{
+          id: 78,
+          code: 'HD78',
+          orderType: 'TAKEAWAY',
+          status: 'OPEN',
+          paid: true,
+          createdAt: '2026-11-25T11:35:00',
+          subtotal: 120000,
+          vatAmount: 9600,
+          totalAmount: 129600,
+          items: [
+            { id: 91, itemName: 'Trà đào', quantity: 1, amount: 45000, status: 'READY', needsKitchen: false },
+            { id: 92, itemName: 'Lẩu gà', quantity: 1, amount: 75000, status: 'COOKING', needsKitchen: true },
+          ],
+        }] as never
+      }
+      if (path === '/payments/cash-session') {
+        return { openedAt: '2026-11-25T08:00:00', invoiceCount: 1, totalCash: 129600, totalCard: 0, totalTransfer: 0 } as never
+      }
+      return [] as never
+    })
+
+    render(<BillingPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /HD78/ }))
+    expect(screen.queryByRole('button', { name: /Bàn giao & Hoàn tất đơn/ })).not.toBeInTheDocument()
+
+    const partialBtn = await screen.findByRole('button', { name: /Đã giao món cho khách \(1\)/ })
+    fireEvent.click(partialBtn)
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/kitchen/items/91/served'))
   })
 
   it('lets cashier open a counter takeaway order and pay CASH with quick cash buttons', async () => {
