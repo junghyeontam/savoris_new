@@ -108,8 +108,6 @@ savoris:
     revenue-drop-percent: 30
     # ...only when last week had at least this much by now (VND)
     revenue-drop-min: 500000
-    # A branch manager not signed in for this many days
-    manager-inactive-days: 3
 
 logging:
   level:

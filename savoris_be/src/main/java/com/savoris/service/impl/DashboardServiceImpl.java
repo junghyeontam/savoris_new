@@ -6,8 +6,6 @@ import com.savoris.constant.BranchStatus;
 import com.savoris.constant.KitchenLoadStatus;
 import com.savoris.constant.OrderStatus;
 import com.savoris.constant.ReservationStatus;
-import com.savoris.constant.StaffRole;
-import com.savoris.constant.StaffStatus;
 import com.savoris.constant.TableStatus;
 import com.savoris.dto.response.AlertResponse;
 import com.savoris.dto.response.BranchLoadResponse;
@@ -79,7 +77,6 @@ public class DashboardServiceImpl implements DashboardService {
     @Value("${savoris.alerts.staff-requests:6}") private long staffRequests;
     @Value("${savoris.alerts.revenue-drop-percent:30}") private double revenueDropPercent;
     @Value("${savoris.alerts.revenue-drop-min:500000}") private BigDecimal revenueDropMin;
-    @Value("${savoris.alerts.manager-inactive-days:3}") private int managerInactiveDays;
 
     // Fixed number of queries no matter how many branches the chain has
     @Override
@@ -300,22 +297,6 @@ public class DashboardServiceImpl implements DashboardService {
                     alerts.add(new AlertResponse("REVENUE_DROP", "warning", b.getId(), b.getName(), null,
                         "Doanh thu đến giờ giảm " + drop + "% so với cùng giờ tuần trước"));
                 }
-            }
-        }
-
-        // A manager who has not signed in for days
-        LocalDateTime inactiveBefore = now.minusDays(managerInactiveDays);
-        for (StaffEntity manager : staffRepository.findAll()) {
-            if (manager.getRole() != StaffRole.BRANCH_MANAGER || manager.getStatus() != StaffStatus.ACTIVE
-                || manager.getBranchId() == null || !byId.containsKey(manager.getBranchId())) {
-                continue;
-            }
-            if (manager.getLastLoginAt() == null || manager.getLastLoginAt().isBefore(inactiveBefore)) {
-                alerts.add(new AlertResponse("MANAGER_INACTIVE", "warning", manager.getBranchId(),
-                    byId.get(manager.getBranchId()).getName(), manager.getId(),
-                    "Quản lý " + manager.getFullName() + (manager.getLastLoginAt() == null
-                        ? " chưa đăng nhập lần nào"
-                        : " chưa đăng nhập " + Duration.between(manager.getLastLoginAt(), now).toDays() + " ngày")));
             }
         }
 

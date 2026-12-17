@@ -423,6 +423,19 @@ class BranchManagerAuditBusinessLogicTest extends IntegrationTestSupport {
             .findFirst().orElseThrow().getBranchId()).isEqualTo(branchA.getId());
     }
 
+    @Test
+    void overviewAlerts_doesNotEmitManagerInactiveLoginWarnings() throws Exception {
+        managerA.setLastLoginAt(null);
+        staffRepository.save(managerA);
+        managerB.setLastLoginAt(LocalDateTime.now().minusDays(10));
+        staffRepository.save(managerB);
+
+        String overview = mockMvc.perform(get("/dashboard/overview").with(as(owner)))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<List<String>>read(overview, "$.alerts[*].type")).doesNotContain("MANAGER_INACTIVE");
+    }
+
     private int table(BranchEntity b, int number, int cap) {
         DiningTableEntity dt = new DiningTableEntity();
         dt.setAreaId(areaRepository.findByBranchIdOrderByName(b.getId()).get(0).getId());
