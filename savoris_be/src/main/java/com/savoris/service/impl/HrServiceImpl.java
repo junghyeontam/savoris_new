@@ -196,7 +196,9 @@ public class HrServiceImpl implements HrService {
             emp.setMustChangePassword(true);
         }
 
-        boolean portalEnabled = command.portalEnabled() != null ? command.portalEnabled() : emp.isPortalEnabled();
+        boolean portalEnabled = command.portalEnabled() != null
+            ? command.portalEnabled()
+            : (status == EmployeeStatus.TERMINATED ? false : emp.isPortalEnabled());
         if (portalEnabled && emp.getPasswordHash() == null) {
             throw new AppException(ErrorCode.INVALID_REQUEST,
                 "Cần đặt mật khẩu trước khi bật cổng tra cứu bảng công cho nhân viên");

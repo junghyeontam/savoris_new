@@ -122,7 +122,11 @@ async function request<T>(method: string, path: string, body?: unknown, auth = f
   const text = await res.text()
   const json = text ? (JSON.parse(text) as T & ErrorResponse) : undefined
   if (!res.ok) {
-    if (res.status === 401 && auth && json?.code !== 'INVALID_CREDENTIALS') {
+    if (
+      auth
+      && ((res.status === 401 && json?.code !== 'INVALID_CREDENTIALS')
+        || (res.status === 403 && json?.code === 'ACCOUNT_LOCKED'))
+    ) {
       saveEmployeeSession(null)
     }
     throw new ApiError(res.status, json)

@@ -317,4 +317,56 @@ describe('HrPage', () => {
       ),
     )
   })
+
+  it('supports one-click portal lock/unlock (with or without password) and auto-disables portal when status switches to TERMINATED', async () => {
+    const lockedWithPw = {
+      id: 7, branchId: 1, branchCode: 'CN01', code: 'NV-CN01-003', fullName: 'Hoàng Văn Cường',
+      phone: '0911223344', position: 'Thu ngân', payType: 'PER_SHIFT', baseRate: 220000,
+      overtimeMultiplier: 1.5, hireDate: '2026-12-01', status: 'ACTIVE', portalEnabled: false,
+      hasPassword: true, mustChangePassword: false,
+    }
+    vi.mocked(get).mockImplementation(async (path: string) => {
+      if (path.startsWith('/hr/attendance')) return sampleBoard as never
+      if (path.startsWith('/hr/employees')) return [...sampleEmployees, lockedWithPw] as never
+      if (path.startsWith('/hr/shifts')) return sampleShifts as never
+      return [] as never
+    })
+
+    render(<HrPage />)
+    fireEvent.click(screen.getByRole('tab', { name: /Nhân viên/ }))
+    expect(await screen.findByText('Trần Văn An')).toBeInTheDocument()
+
+    // 1. One-click Lock on active portal employee -> PUT /hr/employees/5 with portalEnabled: false
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng quyền truy cập Trần Văn An' }))
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith(
+        '/hr/employees/5',
+        expect.objectContaining({ portalEnabled: false, status: 'ACTIVE' }),
+      ),
+    )
+
+    // 2. One-click Unlock on employee WITHOUT password opens Đặt mật khẩu tra cứu modal directly
+    fireEvent.click(screen.getByRole('button', { name: 'Mở quyền truy cập Lê Thị Bình' }))
+    expect(await screen.findByRole('heading', { name: 'Đặt mật khẩu tra cứu' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng' }))
+
+    // 3. One-click Unlock on employee WITH password -> PUT /hr/employees/7 with portalEnabled: true
+    fireEvent.click(screen.getByRole('button', { name: 'Mở quyền truy cập Hoàng Văn Cường' }))
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith(
+        '/hr/employees/7',
+        expect.objectContaining({ portalEnabled: true, status: 'ACTIVE' }),
+      ),
+    )
+
+    // 4. In Edit modal, switching status to TERMINATED automatically unchecks portalEnabled
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa Trần Văn An' }))
+    const editHeading = await screen.findByRole('heading', { name: /Sửa hồ sơ nhân viên/ })
+    const form = editHeading.closest('form')!
+    const portalCheckbox = within(form).getByLabelText(/Cho phép đăng nhập cổng tra cứu bảng công/) as HTMLInputElement
+    expect(portalCheckbox.checked).toBe(true)
+
+    fireEvent.change(within(form).getByLabelText('Trạng thái'), { target: { value: 'TERMINATED' } })
+    expect(portalCheckbox.checked).toBe(false)
+  })
 })

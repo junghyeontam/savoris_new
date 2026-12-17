@@ -597,4 +597,161 @@ class HrAndEmployeePortalTest extends IntegrationTestSupport {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.records.length()").value(1));
     }
+
+    @Test
+    void employeeCrudAndPortalAccessRevocation_fullBusinessFlow() throws Exception {
+        String phone = "09" + String.format("%08d", unique());
+
+        // 1. OWNER creating employee without branchId -> 400; with branchId = branchA -> 201
+        mockMvc.perform(post("/hr/employees").with(as(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"fullName\":\"Phạm Gia Huy\",\"phone\":\"" + phone + "\",\"position\":\"Phục vụ\","
+                    + "\"payType\":\"PER_SHIFT\",\"baseRate\":220000,\"portalEnabled\":true,\"initialPassword\":\"InitPass99!\"}"))
+            .andExpect(status().isBadRequest());
+
+        String createdJson = mockMvc.perform(post("/hr/employees").with(as(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"branchId\":" + branchA.getId() + ",\"fullName\":\"Phạm Gia Huy\",\"phone\":\"" + phone + "\","
+                    + "\"position\":\"Phục vụ\",\"payType\":\"PER_SHIFT\",\"baseRate\":220000,"
+                    + "\"portalEnabled\":true,\"initialPassword\":\"InitPass99!\"}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.portalEnabled").value(true))
+            .andExpect(jsonPath("$.hasPassword").value(true))
+            .andExpect(jsonPath("$.mustChangePassword").value(true))
+            .andReturn().getResponse().getContentAsString();
+        int empId = JsonPath.read(createdJson, "$.id");
+        String empCode = JsonPath.read(createdJson, "$.code");
+
+        // 2. RBAC & branch isolation: CASHIER / KITCHEN -> 403; BRANCH_MANAGER of branchB -> 403
+        String updatePayload = "{\"fullName\":\"Phạm Gia Huy Updated\",\"phone\":\"" + phone + "\","
+            + "\"position\":\"Phục vụ\",\"payType\":\"PER_SHIFT\",\"baseRate\":240000,\"status\":\"ACTIVE\",\"portalEnabled\":true}";
+        for (StaffEntity denied : List.of(cashier, kitchen, managerB)) {
+            mockMvc.perform(put("/hr/employees/" + empId).with(as(denied)).contentType(MediaType.APPLICATION_JSON)
+                    .content(updatePayload))
+                .andExpect(status().isForbidden());
+            mockMvc.perform(put("/hr/employees/" + empId + "/portal-password").with(as(denied)).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"newPassword\":\"HackedPass99!\",\"portalEnabled\":true}"))
+                .andExpect(status().isForbidden());
+            mockMvc.perform(delete("/hr/employees/" + empId).with(as(denied)))
+                .andExpect(status().isForbidden());
+        }
+
+        // 3. Employee logs in -> forced password change blocks timesheet (403) until changed -> then timesheet works (200)
+        String login1 = mockMvc.perform(post("/employee/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"identifier\":\"" + empCode + "\",\"password\":\"InitPass99!\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.employee.mustChangePassword").value(true))
+            .andReturn().getResponse().getContentAsString();
+        String token1 = JsonPath.read(login1, "$.accessToken");
+        String ym = YearMonth.now().toString();
+
+        mockMvc.perform(get("/employee/me/timesheet?yearMonth=" + ym).header("Authorization", "Bearer " + token1))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("PASSWORD_CHANGE_REQUIRED"));
+
+        mockMvc.perform(put("/employee/me/password").header("Authorization", "Bearer " + token1)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentPassword\":\"InitPass99!\",\"newPassword\":\"EmpChanged99!\"}"))
+            .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/employee/me").header("Authorization", "Bearer " + token1))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.mustChangePassword").value(false));
+        mockMvc.perform(get("/employee/me/timesheet?yearMonth=" + ym).header("Authorization", "Bearer " + token1))
+            .andExpect(status().isOk());
+
+        // 4. OWNER disables portal access directly -> existing JWT fails immediately (401); login blocked (403 ACCOUNT_LOCKED)
+        mockMvc.perform(put("/hr/employees/" + empId).with(as(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"fullName\":\"Phạm Gia Huy\",\"phone\":\"" + phone + "\",\"position\":\"Phục vụ\","
+                    + "\"payType\":\"PER_SHIFT\",\"baseRate\":240000,\"status\":\"ACTIVE\",\"portalEnabled\":false}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.portalEnabled").value(false));
+
+        mockMvc.perform(get("/employee/me").header("Authorization", "Bearer " + token1))
+            .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/employee/me/timesheet?yearMonth=" + ym).header("Authorization", "Bearer " + token1))
+            .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/employee/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"identifier\":\"" + empCode + "\",\"password\":\"EmpChanged99!\"}"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("ACCOUNT_LOCKED"));
+
+        // OWNER re-enables portal access -> employee can log in and view timesheet again
+        mockMvc.perform(put("/hr/employees/" + empId).with(as(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content(updatePayload))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.portalEnabled").value(true));
+
+        String login2 = mockMvc.perform(post("/employee/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"identifier\":\"" + empCode + "\",\"password\":\"EmpChanged99!\"}"))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        String token2 = JsonPath.read(login2, "$.accessToken");
+
+        mockMvc.perform(get("/employee/me/timesheet?yearMonth=" + ym).header("Authorization", "Bearer " + token2))
+            .andExpect(status().isOk());
+
+        // 5. BRANCH_MANAGER resets portal password -> mustChangePassword=true blocks timesheet (403) until changed; old pw fails (401)
+        mockMvc.perform(put("/hr/employees/" + empId + "/portal-password").with(as(managerA))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"newPassword\":\"ResetPass88!\",\"portalEnabled\":true}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.mustChangePassword").value(true))
+            .andExpect(jsonPath("$.portalEnabled").value(true));
+
+        mockMvc.perform(get("/employee/me/timesheet?yearMonth=" + ym).header("Authorization", "Bearer " + token2))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("PASSWORD_CHANGE_REQUIRED"));
+        mockMvc.perform(post("/employee/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"identifier\":\"" + empCode + "\",\"password\":\"EmpChanged99!\"}"))
+            .andExpect(status().isUnauthorized());
+
+        String login3 = mockMvc.perform(post("/employee/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"identifier\":\"" + empCode + "\",\"password\":\"ResetPass88!\"}"))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        String token3 = JsonPath.read(login3, "$.accessToken");
+
+        // 6. Setting status=TERMINATED omitting portalEnabled auto-disables portal & revokes active JWT immediately
+        mockMvc.perform(put("/hr/employees/" + empId).with(as(managerA)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"fullName\":\"Phạm Gia Huy\",\"phone\":\"" + phone + "\",\"position\":\"Phục vụ\","
+                    + "\"payType\":\"PER_SHIFT\",\"baseRate\":240000,\"status\":\"TERMINATED\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("TERMINATED"))
+            .andExpect(jsonPath("$.portalEnabled").value(false))
+            .andExpect(jsonPath("$.terminatedAt").isNotEmpty());
+
+        mockMvc.perform(get("/employee/me").header("Authorization", "Bearer " + token3))
+            .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/employee/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"identifier\":\"" + empCode + "\",\"password\":\"ResetPass88!\"}"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("ACCOUNT_LOCKED"));
+
+        // 7. Hard-deleting an active portal employee immediately invalidates their active JWT (401) and login fails (401)
+        String tempJson = mockMvc.perform(post("/hr/employees").with(as(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"branchId\":" + branchA.getId() + ",\"fullName\":\"Nhân Viên Xóa Ngay\","
+                    + "\"position\":\"Phục vụ\",\"payType\":\"HOURLY\",\"baseRate\":32000,"
+                    + "\"portalEnabled\":true,\"initialPassword\":\"DeleteMe99!\"}"))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        int tempId = JsonPath.read(tempJson, "$.id");
+        String tempCode = JsonPath.read(tempJson, "$.code");
+
+        String tempLogin = mockMvc.perform(post("/employee/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"identifier\":\"" + tempCode + "\",\"password\":\"DeleteMe99!\"}"))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        String tempToken = JsonPath.read(tempLogin, "$.accessToken");
+
+        mockMvc.perform(get("/employee/me").header("Authorization", "Bearer " + tempToken))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(delete("/hr/employees/" + tempId).with(as(owner)))
+            .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/employee/me").header("Authorization", "Bearer " + tempToken))
+            .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/employee/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"identifier\":\"" + tempCode + "\",\"password\":\"DeleteMe99!\"}"))
+            .andExpect(status().isUnauthorized());
+    }
 }

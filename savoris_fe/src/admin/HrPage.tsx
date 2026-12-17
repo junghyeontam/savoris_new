@@ -1452,6 +1452,51 @@ function DirectoryTab({
     }
   }
 
+  async function togglePortalAccess(e: HrEmployeeView) {
+    if (!e.portalEnabled && !e.hasPassword) {
+      setPwTarget(e)
+      setNewPortalPw('')
+      setShowResetPw(false)
+      setPwPortalOn(true)
+      setPwErr('')
+      toast('Nhân viên chưa có mật khẩu. Vui lòng đặt mật khẩu ban đầu để mở cổng /nhan-vien')
+      return
+    }
+    const nextEnabled = !e.portalEnabled
+    const ok = await confirmDialog({
+      title: nextEnabled ? `Mở quyền truy cập ${e.fullName}?` : `Đóng quyền truy cập ${e.fullName}?`,
+      message: nextEnabled
+        ? `Nhân viên ${e.code} sẽ được đăng nhập lại cổng tra cứu bảng công /nhan-vien.`
+        : `Nhân viên ${e.code} sẽ bị đăng xuất khỏi cổng /nhan-vien ngay lập tức và không thể tự tra cứu công/lương.`,
+      confirmLabel: nextEnabled ? 'Mở cổng' : 'Đóng quyền',
+    })
+    if (!ok) return
+    try {
+      await put(`/hr/employees/${e.id}`, {
+        branchId: e.branchId,
+        fullName: e.fullName,
+        phone: e.phone || undefined,
+        position: e.position,
+        payType: e.payType,
+        baseRate: e.baseRate,
+        overtimeMultiplier: e.overtimeMultiplier,
+        hireDate: e.hireDate,
+        terminatedAt: e.status === 'TERMINATED' ? (e.terminatedAt ?? todayIso()) : undefined,
+        status: e.status,
+        portalEnabled: nextEnabled,
+        notes: e.notes || undefined,
+      })
+      toast(
+        nextEnabled
+          ? `Đã mở lại quyền truy cập cổng /nhan-vien cho ${e.fullName}`
+          : `Đã đóng quyền truy cập cổng /nhan-vien cho ${e.fullName}`,
+      )
+      await load()
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : 'Không cập nhật được quyền truy cập', true)
+    }
+  }
+
   async function submitResetPassword(ev: FormEvent) {
     ev.preventDefault()
     if (!pwTarget || savingPw) return
@@ -1685,6 +1730,15 @@ function DirectoryTab({
                             </button>
                             <button
                               type="button"
+                              className={`account-action-btn ${e.portalEnabled ? 'lock' : 'unlock'}`}
+                              title={e.portalEnabled ? 'Đóng quyền truy cập cổng /nhan-vien' : 'Mở quyền truy cập cổng /nhan-vien'}
+                              aria-label={e.portalEnabled ? `Đóng quyền truy cập ${e.fullName}` : `Mở quyền truy cập ${e.fullName}`}
+                              onClick={() => void togglePortalAccess(e)}
+                            >
+                              {e.portalEnabled ? <Lock size={13} /> : <Unlock size={13} />}
+                            </button>
+                            <button
+                              type="button"
                               className="account-action-btn delete"
                               title="Xóa hồ sơ nhân viên"
                               aria-label={`Xóa ${e.fullName}`}
@@ -1911,7 +1965,11 @@ function DirectoryTab({
                     id="hr-emp-status"
                     className="account-form-input"
                     value={empStatus}
-                    onChange={(e) => setEmpStatus(e.target.value as EmployeeStatus)}
+                    onChange={(e) => {
+                      const next = e.target.value as EmployeeStatus
+                      setEmpStatus(next)
+                      if (next === 'TERMINATED') setPortalEnabled(false)
+                    }}
                   >
                     <option value="ACTIVE">Đang làm</option>
                     <option value="ON_LEAVE">Tạm nghỉ</option>
