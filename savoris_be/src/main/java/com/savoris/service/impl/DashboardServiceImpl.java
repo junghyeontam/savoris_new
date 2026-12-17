@@ -231,7 +231,7 @@ public class DashboardServiceImpl implements DashboardService {
             if (withinHours && ordersToday.getOrDefault(b.getId(), 0L) == 0
                 && !cashSessionRepository.existsByBranchIdAndOpenedAtAfter(b.getId(), today.atStartOfDay())) {
                 alerts.add(new AlertResponse("NOT_OPENED", "critical", b.getId(), b.getName(), null,
-                    "Đã quá giờ mở cửa " + opens + " nhưng chưa có đơn hàng nào"));
+                    "Đã quá giờ mở cửa " + opens + " nhưng chưa mở ca thu ngân và chưa có đơn"));
             }
         }
 

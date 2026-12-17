@@ -147,7 +147,13 @@ class RolePermissionMatrixTest extends IntegrationTestSupport {
         mockMvc.perform(get("/branches/" + a.getId() + "/waiters").with(as(cashier)))
             .andExpect(status().isNotFound());
 
-        // Multiple POS accounts in the same branch share tables and create dine-in orders without mandatory cash sessions
+        // Without an open cash session at branch a, creating dine-in or counter orders is blocked (409)
+        mockMvc.perform(post("/orders").with(as(second)).contentType(MediaType.APPLICATION_JSON)
+                .content(orderJson(a, "DINE_IN", table(a, 5), dish(pho, 1))))
+            .andExpect(status().isConflict());
+
+        // Main POS opens cash session at branch a -> any handheld POS of branch a can now order on any table
+        ensureCashSessionOpen(cashier);
         String secondTables = mockMvc.perform(get("/branches/" + a.getId() + "/tables").with(as(second)))
             .andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();

@@ -57,6 +57,7 @@ function Till({ branchId }: { branchId: number }) {
   const initialOrderId = typeof window !== 'undefined' ? (Number(new URLSearchParams(window.location.search).get('order')) || null) : null
   const [orders, setOrders] = useState<OrderResponse[]>([])
   const [refundsDue, setRefundsDue] = useState<OrderResponse[]>([])
+  const [session, setSession] = useState<CashSessionResponse | null>(null)
   const [selected, setSelected] = useState<number | null>(initialOrderId)
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'DINE_IN' | 'TAKEAWAY'>('ALL')
   const [query, setQuery] = useState('')
@@ -65,11 +66,12 @@ function Till({ branchId }: { branchId: number }) {
 
   const load = useCallback(async () => {
     try {
-      const [o, rf] = await Promise.all([
+      const [o, s, rf] = await Promise.all([
         get<OrderResponse[]>(`/orders/branch/${branchId}`),
+        get<CashSessionResponse | null>('/payments/cash-session').catch(() => null),
         get<OrderResponse[]>(`/orders/branch/${branchId}/refunds-due`).catch(() => [] as OrderResponse[]),
       ])
-      setOrders(o); setRefundsDue(Array.isArray(rf) ? rf : []); setError('')
+      setOrders(o); setSession(s || null); setRefundsDue(Array.isArray(rf) ? rf : []); setError('')
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Không tải được hóa đơn') }
   }, [branchId])
   useEffect(() => { void load() }, [load])
@@ -89,6 +91,22 @@ function Till({ branchId }: { branchId: number }) {
   }, [orders, typeFilter, query])
   const order = orders.find((o) => o.id === selected)
 
+  async function openSession() {
+    const cash = await promptDialog({ title: 'Mở ca thu ngân', label: 'Tiền đầu ca (VND)', confirmLabel: 'Mở ca', type: 'number' })
+    if (cash == null) return
+    try { await post('/payments/cash-session', { openingCash: Number(cash) || 0 }); toast('Đã mở ca'); await load() }
+    catch (e) { toast(e instanceof ApiError ? e.message : 'Không mở được ca', true) }
+  }
+  async function closeSession() {
+    const counted = await promptDialog({ title: 'Chốt ca', label: `Tiền mặt đếm được (dự kiến ${vnd(session?.expectedCash)})`, confirmLabel: 'Chốt ca', type: 'number' })
+    if (counted == null) return
+    try {
+      const closed = await put<CashSessionResponse>('/payments/cash-session/close', { countedCash: Number(counted) || 0 })
+      setComposing(false)
+      toast(`Đã chốt ca: ${closed.invoiceCount} hóa đơn, chênh lệch ${vnd(closed.difference)}`)
+      await load()
+    } catch (e) { toast(e instanceof ApiError ? e.message : 'Không chốt được ca', true) }
+  }
   async function settleTransferRefund(o: OrderResponse) {
     if (!o.id) return
     const ok = await confirmDialog({
@@ -103,6 +121,18 @@ function Till({ branchId }: { branchId: number }) {
 
   return <>
     {error && <ErrorNotice message={error} onRetry={() => void load()} />}
+    <div className="ad-session">
+      {session
+        ? <><span>Ca mở lúc {clock(session.openedAt)} · {session.invoiceCount} hóa đơn · tiền mặt {vnd(session.totalCash)} · thẻ {vnd(session.totalCard)} · chuyển khoản {vnd(session.totalTransfer)}</span>
+          <div className="ad-row">
+            <button onClick={() => { setComposing(true); setSelected(null) }}><ShoppingBag size={15} /> Tạo đơn mang về tại quầy</button>
+            <button className="ap-secondary" onClick={() => void closeSession()}>Chốt ca</button>
+          </div></>
+        : <><span>Chưa mở ca thu ngân. Vui lòng mở ca trước khi tạo đơn tại quầy và thu tiền.</span>
+          <div className="ad-row">
+            <button onClick={() => void openSession()}>Mở ca</button>
+          </div></>}
+    </div>
     {refundsDue.length > 0 && <section className="ad-panel" aria-label="Đơn chuyển khoản đã hủy cần hoàn tiền">
       <div className="ad-panel-head">
         <h2>Đơn chuyển khoản đã hủy cần hoàn tiền ({refundsDue.length})</h2>
@@ -114,7 +144,7 @@ function Till({ branchId }: { branchId: number }) {
         </li>)}
       </ul>
     </section>}
-    {composing ? (
+    {composing && session ? (
       <CounterOrderComposer
         branchId={branchId}
         onCancel={() => setComposing(false)}
@@ -126,22 +156,19 @@ function Till({ branchId }: { branchId: number }) {
       />
     ) : (
       <>
-        <div className="ad-row" style={{ marginBottom: 10, flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' }}>
-          <div className="ad-row" style={{ flexWrap: 'wrap', gap: 8 }}>
-            <div className="ad-seg" role="group" aria-label="Lọc loại hóa đơn">
-              {([['ALL', 'Tất cả'], ['DINE_IN', 'Tại bàn'], ['TAKEAWAY', 'Mang về']] as const).map(([k, lbl]) => (
-                <button key={k} type="button" className={typeFilter === k ? 'is-on' : ''} onClick={() => setTypeFilter(k)}>{lbl}</button>
-              ))}
-            </div>
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm theo mã đơn, tên hoặc SĐT…"
-              aria-label="Tìm hóa đơn tại quầy"
-              style={{ minWidth: 220 }}
-            />
+        <div className="ad-row" style={{ marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+          <div className="ad-seg" role="group" aria-label="Lọc loại hóa đơn">
+            {([['ALL', 'Tất cả'], ['DINE_IN', 'Tại bàn'], ['TAKEAWAY', 'Mang về']] as const).map(([k, lbl]) => (
+              <button key={k} type="button" className={typeFilter === k ? 'is-on' : ''} onClick={() => setTypeFilter(k)}>{lbl}</button>
+            ))}
           </div>
-          <button onClick={() => { setComposing(true); setSelected(null) }}><ShoppingBag size={15} /> Tạo đơn mang về tại quầy</button>
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Tìm theo mã đơn, tên hoặc SĐT…"
+            aria-label="Tìm hóa đơn tại quầy"
+            style={{ minWidth: 220 }}
+          />
         </div>
         <div className="ad-till">
           <ul className="ad-bill-list" aria-label="Hóa đơn chờ thanh toán">
@@ -159,12 +186,21 @@ function Till({ branchId }: { branchId: number }) {
             {sorted.length === 0 && <li className="ad-muted">Không có hóa đơn đang mở.</li>}
           </ul>
           {order ? (
-            <BillDetail key={order.id} order={order} onChanged={load} />
+            <BillDetail key={order.id} order={order} hasOpenSession={Boolean(session)} onOpenSession={openSession} onChanged={load} />
           ) : (
             <div className="ap-empty">
               <Wallet size={28} />
-              <p>Chọn một hóa đơn bên trái để <strong>thu tiền mặt / thẻ / VietQR</strong>, hoặc tạo đơn bán mang về trực tiếp tại quầy.</p>
-              <button onClick={() => setComposing(true)}><ShoppingBag size={15} /> Tạo đơn mang về tại quầy</button>
+              {session ? (
+                <>
+                  <p>Chọn một hóa đơn bên trái để <strong>thu tiền mặt / thẻ / VietQR</strong>, hoặc tạo đơn bán mang về trực tiếp tại quầy.</p>
+                  <button onClick={() => setComposing(true)}><ShoppingBag size={15} /> Tạo đơn mang về tại quầy</button>
+                </>
+              ) : (
+                <>
+                  <p>Chưa mở ca thu ngân. Hãy <strong>mở ca</strong> trước khi tạo đơn bán mang về tại quầy hoặc thu tiền hóa đơn.</p>
+                  <button onClick={() => void openSession()}>Mở ca thu ngân</button>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -182,7 +218,7 @@ function newIdempotencyKey(orderId?: number) {
   return `pay-${orderId ?? '0'}-${rand}`
 }
 
-function BillDetail({ order, onChanged }: { order: OrderResponse; onChanged: () => Promise<void> }) {
+function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order: OrderResponse; hasOpenSession: boolean; onOpenSession: () => Promise<void>; onChanged: () => Promise<void> }) {
   const toast = useToast()
   const [percent, setPercent] = useState('')
   const [reason, setReason] = useState('')
@@ -581,8 +617,29 @@ function BillDetail({ order, onChanged }: { order: OrderResponse; onChanged: () 
           </div>
         </fieldset>
       )}
+      {!hasOpenSession && (
+        <div
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 10,
+            padding: '10px 12px',
+            marginBottom: 10,
+            borderRadius: 8,
+            background: '#fffbeb',
+            border: '1px solid #fcd34d',
+            fontSize: 13,
+          }}
+        >
+          <span><strong>Chưa mở ca thu ngân.</strong> Hãy mở ca trước khi thu tiền hóa đơn này.</span>
+          <button type="button" onClick={() => void onOpenSession()}>Mở ca</button>
+        </div>
+      )}
       <div className="ad-actions">
-        <button disabled={payBusy || discountPending || !splitValid || (cashTarget > 0 && (change == null || change < 0))} onClick={() => void pay()}>Thu {vnd(order.totalAmount)}</button>
+        <button disabled={!hasOpenSession || payBusy || discountPending || !splitValid || (cashTarget > 0 && (change == null || change < 0))} onClick={() => void pay()}>Thu {vnd(order.totalAmount)}</button>
         {canSplitBill && <button type="button" className="ap-secondary" onClick={() => setSplitBillOpen((v) => !v)}><Scissors size={15} /> Tách hóa đơn</button>}
         <button type="button" className="ap-secondary" onClick={() => window.print()}><Printer size={15} /> In hóa đơn</button>
         {canCancelUnpaid && <button type="button" className="ap-secondary" onClick={async () => {
@@ -987,7 +1044,7 @@ function CashSessions({ branchId, canManageSession }: { branchId?: number; canMa
       <div className="ad-row">
         {canManageSession && (current
           ? <button type="button" className="ap-secondary" onClick={() => void closeSession()}>Chốt ca hiện tại</button>
-          : <button type="button" className="ap-secondary" onClick={() => void openSession()}>Mở ca (tùy chọn)</button>)}
+          : <button type="button" className="ap-secondary" onClick={() => void openSession()}>Mở ca</button>)}
         <label className="ap-filter-label">Từ ngày<input type="date" value={from} max={todayIso()} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
       </div>
     </div>

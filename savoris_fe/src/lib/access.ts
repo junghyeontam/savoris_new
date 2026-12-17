@@ -141,7 +141,7 @@ export const ROLE_MATRIX: RoleMatrixRow[] = [
     scope: 'Chi nhánh được giao',
     home: '/admin/pos',
     capabilities: 'Bán hàng & Gọi món tại bàn (mở bàn, gọi thêm món, ghi chú dị ứng, bưng món SERVE, gửi yêu cầu hủy món VOID_REQUEST), Thu tiền tại quầy (Tiền mặt/Thẻ/VietQR/Split Tender), Tạo đơn mang về tại quầy, Áp mã khuyến mãi & Giảm giá (≤ ngưỡng hoặc gửi duyệt), Tách hóa đơn, Hoàn tiền 2 cấp & Tất toán hoàn chuyển khoản, Mở/Chốt ca thu ngân, Đặt bàn & Waitlist & Xếp bàn, Sơ đồ bàn (nhận khách, chuyển/gộp bàn), Xử lý đơn mang về, Khách hàng & Hội viên, Hỗ trợ KH.',
-    restrictions: 'Không tự duyệt hủy món đã vào bếp, giảm giá vượt ngưỡng hay hoàn tiền; không sửa kho, thực đơn gốc, nhân sự hay bố cục bàn.',
+    restrictions: 'Phải có ca thu ngân mở tại chi nhánh trước khi tạo đơn hàng và phải mở ca riêng trước khi thu tiền; không tự duyệt hủy món đã vào bếp, giảm giá vượt ngưỡng hay hoàn tiền; không sửa kho, thực đơn gốc, nhân sự hay bố cục bàn.',
   },
   {
     role: 'KITCHEN',

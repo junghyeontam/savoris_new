@@ -105,13 +105,28 @@ describe('Pos', () => {
     expect(screen.queryByRole('button', { name: 'Trà đào, hết món' })).not.toBeInTheDocument()
   })
 
-  it('allows creating takeaway and dine-in orders directly without an open cash session notice', async () => {
+  it('enforces cash session before new order creation without showing warning banners and lets POS open one', async () => {
     setupApi(null, { ownSessionOpen: false, branchSessionOpen: false })
     renderPos()
 
-    expect(await screen.findByRole('button', { name: 'Tạo đơn mang đi' })).toBeEnabled()
+    expect(await screen.findByRole('button', { name: 'Tạo đơn mang đi' })).toBeDisabled()
     expect(screen.queryByText(/chưa mở ca thu ngân/i)).not.toBeInTheDocument()
+    expect(document.querySelector('.pos-session-bar')).not.toBeInTheDocument()
 
+    fireEvent.click(await screen.findByRole('button', { name: /Bàn B01/ }))
+    expect(screen.getByRole('button', { name: /Gọi thêm món/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Mở ca thu ngân để gọi món' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mở ca thu ngân' }))
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/payments/cash-session', { openingCash: 500000 }))
+  })
+
+  it('allows a secondary handheld POS in the same branch to open dine-in orders when branch cash session is already open', async () => {
+    setupApi(null, { ownSessionOpen: false, branchSessionOpen: true })
+    renderPos()
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Tạo đơn mang đi' })).toBeEnabled())
+    expect(screen.queryByText(/Chi nhánh đang có ca thu ngân mở/i)).not.toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: /Bàn B01/ }))
     expect(screen.getByRole('button', { name: /Gọi thêm món/ })).toBeEnabled()
   })
