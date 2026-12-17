@@ -249,4 +249,79 @@ describe('Pos', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Hoàn tất đơn, trả bàn' }))
     await waitFor(() => expect(put).toHaveBeenCalledWith('/orders/99/complete'))
   })
+
+  it('cancels ready-made READY items directly, blocks ordering on MAINTENANCE/paid orders, lets CLEANING tables mark available, and keeps sibling switcher across split bills', async () => {
+    // 1. Ready-made READY item cancels directly instead of Báo bếp hủy
+    const readyDrinkOrder: OrderResponse = {
+      ...openOrder,
+      items: [{ id: 601, itemName: 'Trà đào', menuItemId: 8, quantity: 1, amount: 45000, status: 'READY', needsKitchen: false }],
+    }
+    setupApi(readyDrinkOrder)
+    const { unmount } = renderPos()
+    fireEvent.click(await screen.findByRole('button', { name: /Bàn B01/ }))
+    expect(screen.queryByRole('button', { name: /Báo bếp hủy/ })).not.toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Huỷ Trà đào' }))
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/orders/99/items/601/cancel', { reason: 'Huỷ tại quầy' }))
+    unmount()
+
+    // 2. Paid open order disables Gọi thêm món
+    vi.clearAllMocks()
+    setupApi({ ...openOrder, paid: true, items: [{ id: 501, itemName: 'Phở bò', quantity: 1, amount: 85000, status: 'SERVED' }] }, { paidStatus: 'PAID' })
+    const r2 = renderPos()
+    fireEvent.click(await screen.findByRole('button', { name: /Bàn B01/ }))
+    expect(await screen.findByRole('button', { name: /Gọi thêm món/ })).toBeDisabled()
+    r2.unmount()
+
+    // 3. MAINTENANCE table disables ordering; CLEANING table exposes Đánh dấu đã dọn (Trống)
+    vi.clearAllMocks()
+    vi.mocked(get).mockImplementation(async path => {
+      if (path === '/branches/2/tables') {
+        return [
+          { id: 10, areaId: 1, name: 'B01', capacity: 4, status: 'MAINTENANCE' },
+          { id: 11, areaId: 1, name: 'B02', capacity: 4, status: 'CLEANING' },
+        ] as never
+      }
+      if (path === '/branches/2/areas') return areas as never
+      if (path === '/orders/branch/2') return [] as never
+      if (path === '/branches/2/menu') return menu as never
+      if (path === '/menu-categories/search?q=') return [{ id: 4, name: 'Món chính' }] as never
+      if (path === '/kitchen/branches/2/load') return { status: 'NORMAL', loadPercent: 0, acceptingTakeaway: true } as never
+      if (path === '/orders/branch/2/refunds-due') return [] as never
+      if (path === '/payments/cash-session') return activeCashSession as never
+      if (path === '/payments/cash-sessions?branchId=2') return [activeCashSession] as never
+      return [] as never
+    })
+    const r3 = renderPos()
+    fireEvent.click(await screen.findByRole('button', { name: /Bàn B01/ }))
+    expect(await screen.findByText(/Bàn đang bảo trì/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Gọi thêm món/ })).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: /Bàn B02/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Đánh dấu đã dọn (Trống)' }))
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/tables/11/status', { status: 'AVAILABLE' }))
+    r3.unmount()
+
+    // 4. Two split bills on same table keep table context & sibling switcher when picking the 2nd bill
+    vi.clearAllMocks()
+    const bill1: OrderResponse = { id: 99, tableId: 10, code: 'B2-261217-0001', orderType: 'DINE_IN', status: 'OPEN', totalAmount: 85000, items: [{ id: 501, itemName: 'Phở bò', quantity: 1, amount: 85000, status: 'SERVED' }] }
+    const bill2: OrderResponse = { id: 100, tableId: 10, code: 'B2-261217-0002', orderType: 'DINE_IN', status: 'OPEN', totalAmount: 45000, items: [{ id: 502, itemName: 'Trà đào', quantity: 1, amount: 45000, status: 'SERVED' }] }
+    vi.mocked(get).mockImplementation(async path => {
+      if (path === '/branches/2/tables') return [{ id: 10, areaId: 1, name: 'B01', capacity: 4, status: 'OCCUPIED' }] as never
+      if (path === '/branches/2/areas') return areas as never
+      if (path === '/orders/branch/2') return [bill1, bill2] as never
+      if (path === '/branches/2/menu') return menu as never
+      if (path === '/menu-categories/search?q=') return [{ id: 4, name: 'Món chính' }] as never
+      if (path === '/kitchen/branches/2/load') return { status: 'NORMAL', loadPercent: 0, acceptingTakeaway: true } as never
+      if (path === '/orders/branch/2/refunds-due') return [] as never
+      if (path === '/payments/cash-session') return activeCashSession as never
+      if (path === '/payments/cash-sessions?branchId=2') return [activeCashSession] as never
+      return null as never
+    })
+    renderPos()
+    fireEvent.click(await screen.findByRole('button', { name: /Bàn B01/ }))
+    fireEvent.click(await screen.findByRole('button', { name: '0002' }))
+    expect(await screen.findByText(/Bàn có 2 đơn:/)).toBeInTheDocument()
+    expect(screen.getByText(/B2-261217-0002 · Tại bàn/)).toBeInTheDocument()
+    expect(screen.getByRole('complementary', { name: 'Đơn hàng' })).toHaveTextContent('Bàn B01')
+  })
 })

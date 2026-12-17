@@ -96,7 +96,7 @@ public class FloorServiceImpl implements FloorService {
     public void deleteArea(Integer staffId, Integer areaId) {
         AreaEntity area = findArea(staffId, areaId, Permission.FLOOR_LAYOUT);
         if (diningTableRepository.existsByAreaId(areaId)) {
-            throw new AppException(ErrorCode.INVALID_STATE, "Remove the tables of " + area.getName() + " first");
+            throw new AppException(ErrorCode.INVALID_STATE, "Vui lòng xóa hết bàn trong khu vực " + area.getName() + " trước khi xóa khu");
         }
         areaRepository.delete(area);
         auditLogger.log(staffId, area.getBranchId(), "AREA_DELETED", "AREA", areaId,
@@ -192,12 +192,20 @@ public class FloorServiceImpl implements FloorService {
     @Transactional
     public TableResponse createTable(Integer staffId, Integer areaId, TableRequest request) {
         AreaEntity area = findArea(staffId, areaId, Permission.FLOOR_LAYOUT);
+        BranchEntity branch = branchRepository.findByIdForUpdate(area.getBranchId())
+            .orElseThrow(() -> new AppException(ErrorCode.BRANCH_NOT_FOUND));
+        if (branch.getStatus() == BranchStatus.CLOSED) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Không thể tạo bàn cho chi nhánh đã lưu trữ");
+        }
         String name = uniqueName(area.getBranchId(), request.name(), 0);
         DiningTableEntity table = new DiningTableEntity();
         table.setAreaId(areaId);
         table.setName(name);
         table.setCapacity(request.capacity());
-        return TableResponse.from(diningTableRepository.save(table));
+        DiningTableEntity saved = diningTableRepository.save(table);
+        auditLogger.log(staffId, area.getBranchId(), "TABLE_CREATED", "TABLE", saved.getId(), null,
+            auditLogger.json(Map.of("areaId", areaId, "name", saved.getName(), "capacity", saved.getCapacity())));
+        return TableResponse.from(saved);
     }
 
     @Override
@@ -225,12 +233,22 @@ public class FloorServiceImpl implements FloorService {
                 throw new AppException(ErrorCode.INVALID_STATE,
                     "Bàn " + table.getName() + " đang được giữ cho lịch đặt " + r.getGuestCount() + " khách, không thể giảm sức chứa xuống " + requestedCap);
             });
-        Map<String, Object> before = Map.of("name", table.getName(), "capacity", table.getCapacity());
+        Integer nextAreaId = table.getAreaId();
+        if (request.areaId() != null && !request.areaId().equals(table.getAreaId())) {
+            AreaEntity targetArea = areaRepository.findById(request.areaId())
+                .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Area not found: " + request.areaId()));
+            if (!targetArea.getBranchId().equals(branchId)) {
+                throw new AppException(ErrorCode.INVALID_REQUEST, "Khu vực đích không thuộc cùng chi nhánh");
+            }
+            nextAreaId = targetArea.getId();
+        }
+        Map<String, Object> before = Map.of("name", table.getName(), "capacity", table.getCapacity(), "areaId", table.getAreaId());
+        table.setAreaId(nextAreaId);
         table.setName(uniqueName(branchId, request.name(), tableId));
         table.setCapacity(requestedCap);
         DiningTableEntity saved = diningTableRepository.save(table);
         auditLogger.log(staffId, branchId, "TABLE_UPDATED", "TABLE", tableId,
-            auditLogger.json(before), auditLogger.json(Map.of("name", saved.getName(), "capacity", saved.getCapacity())));
+            auditLogger.json(before), auditLogger.json(Map.of("name", saved.getName(), "capacity", saved.getCapacity(), "areaId", saved.getAreaId())));
         return TableResponse.from(saved);
     }
 
@@ -240,7 +258,7 @@ public class FloorServiceImpl implements FloorService {
     public void deleteTable(Integer staffId, Integer tableId) {
         DiningTableEntity table = findTable(staffId, tableId, Permission.FLOOR_LAYOUT);
         if (orderRepository.existsByTableId(tableId)) {
-            throw new AppException(ErrorCode.INVALID_STATE, "Table " + table.getName() + " already has orders and cannot be removed");
+            throw new AppException(ErrorCode.INVALID_STATE, "Bàn " + table.getName() + " đã có lịch sử đơn hàng, không thể xóa");
         }
         if (diningSessionRepository.findActiveByTable(tableId).isPresent()) {
             throw new AppException(ErrorCode.INVALID_STATE, "Bàn " + table.getName() + " đang có phiên phục vụ, không thể xóa");
@@ -270,7 +288,7 @@ public class FloorServiceImpl implements FloorService {
         String name = requested.trim();
         branchRepository.findByIdForUpdate(branchId);
         if (diningTableRepository.existsNameInBranch(branchId, name, exceptTableId)) {
-            throw new AppException(ErrorCode.DUPLICATE_TABLE_NAME, "Branch already has a table named " + name);
+            throw new AppException(ErrorCode.DUPLICATE_TABLE_NAME, "Chi nhánh đã có bàn tên " + name);
         }
         return name;
     }

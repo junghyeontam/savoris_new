@@ -791,7 +791,7 @@ export interface TableResponse {
   positionX?: number;
   positionY?: number;
   sortOrder?: number;
-  status?: 'AVAILABLE' | 'OCCUPIED' | 'RESERVED' | 'AWAITING_PAYMENT' | 'CLEANING';
+  status?: 'AVAILABLE' | 'OCCUPIED' | 'RESERVED' | 'AWAITING_PAYMENT' | 'CLEANING' | 'MAINTENANCE';
 }
 
 export interface TransferQrSetting {

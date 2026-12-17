@@ -13,6 +13,10 @@ vi.mock('../api/client', () => ({
 }))
 
 vi.mock('../components/Toast', () => ({ useToast: () => vi.fn() }))
+vi.mock('../components/ui/Dialog', () => ({
+  confirmDialog: vi.fn(async () => true),
+  promptDialog: vi.fn(async () => 'Khu Mới'),
+}))
 
 let mockAuthState = {
   branchId: 1,
@@ -139,5 +143,43 @@ describe('FloorPage floor plan and layout editing', () => {
     expect(within(drawer).getByText('B1-PAID')).toBeInTheDocument()
     expect(within(drawer).queryByText(/Tách hóa đơn/)).not.toBeInTheDocument()
     expect(within(drawer).queryByText(/Gộp vào hóa đơn bàn/)).not.toBeInTheDocument()
+  })
+
+  it('allows moving a table to another area, deleting an unused table, and deleting an area', async () => {
+    vi.mocked(get).mockImplementation(async (url: string) => {
+      if (url === '/branches/1/areas') {
+        return [
+          { id: 10, branchId: 1, name: 'Tầng 1' },
+          { id: 11, branchId: 1, name: 'Sân vườn' },
+        ] as never
+      }
+      if (url === '/branches/1/tables') return TABLES as never
+      if (url === '/orders/branch/1') return [] as never
+      return [] as never
+    })
+
+    render(<FloorPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /Bàn A01/ }))
+    const drawer = await screen.findByRole('complementary', { name: 'Bàn A01' })
+
+    fireEvent.click(within(drawer).getByRole('button', { name: /Sửa bàn/ }))
+    fireEvent.change(within(drawer).getByLabelText('Khu vực'), { target: { value: '11' } })
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Lưu' }))
+
+    await waitFor(() => {
+      expect(put).toHaveBeenCalledWith('/tables/101', { name: 'A01', capacity: 4, areaId: 11 })
+    })
+
+    fireEvent.click(within(drawer).getByRole('button', { name: /Xóa bàn/ }))
+    await waitFor(() => {
+      expect(del).toHaveBeenCalledWith('/tables/101')
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Sửa bố cục/ }))
+    const gardenSection = screen.getByRole('region', { name: 'Sân vườn' })
+    fireEvent.click(within(gardenSection).getByRole('button', { name: /Xóa khu/ }))
+    await waitFor(() => {
+      expect(del).toHaveBeenCalledWith('/areas/11')
+    })
   })
 })

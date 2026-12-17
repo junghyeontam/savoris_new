@@ -27,6 +27,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -41,6 +42,7 @@ class TableStockReservationTest extends IntegrationTestSupport {
     @Autowired StockMovementRepository stockMovementRepository;
     @Autowired CustomerRepository customerRepository;
     @Autowired com.savoris.repository.ReservationRepository reservationRepository;
+    @Autowired com.savoris.repository.AuditLogRepository auditLogRepository;
 
     private BranchEntity branch;
     private StaffEntity cashier;
@@ -263,6 +265,183 @@ class TableStockReservationTest extends IntegrationTestSupport {
                 .content("{\"branchId\":" + branch.getId() + ",\"customerId\":" + customer.getId()
                     + ",\"reservationDate\":\"2020-01-01T19:00:00\",\"numberOfGuests\":2}"))
             .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void floorLayoutCrudAndDineInOrderingPerTable_fullFlow() throws Exception {
+        StaffEntity owner = createStaff(StaffRole.OWNER, null);
+        BranchEntity otherBranch = createBranch(null);
+        StaffEntity otherManager = createStaff(StaffRole.BRANCH_MANAGER, otherBranch);
+        int otherAreaId = areaRepository.findByBranchIdOrderByName(otherBranch.getId()).get(0).getId();
+
+        // 1. RBAC: OWNER, CASHIER, KITCHEN, and other-branch manager cannot mutate areas or tables
+        for (StaffEntity denied : List.of(owner, cashier, chef, otherManager)) {
+            mockMvc.perform(post("/branches/" + branch.getId() + "/areas").with(as(denied))
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Khu Mới\"}"))
+                .andExpect(status().isForbidden());
+        }
+
+        // 2. Area CRUD: create -> duplicate (409) -> rename -> duplicate rename (409)
+        String vipJson = mockMvc.perform(post("/branches/" + branch.getId() + "/areas").with(as(manager))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Phòng VIP\"}"))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        int vipAreaId = JsonPath.read(vipJson, "$.id");
+
+        String gardenJson = mockMvc.perform(post("/branches/" + branch.getId() + "/areas").with(as(manager))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Sân Vườn\"}"))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        int gardenAreaId = JsonPath.read(gardenJson, "$.id");
+
+        mockMvc.perform(post("/branches/" + branch.getId() + "/areas").with(as(manager))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"phòng vip\"}"))
+            .andExpect(status().isConflict());
+
+        mockMvc.perform(put("/areas/" + vipAreaId).with(as(manager))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Phòng VIP 1\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.name").value("Phòng VIP 1"));
+
+        mockMvc.perform(put("/areas/" + vipAreaId).with(as(manager))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"sân vườn\"}"))
+            .andExpect(status().isConflict());
+
+        // 3. Table CRUD: create (+ audit TABLE_CREATED) -> update name/capacity/area -> reject cross-branch area -> delete unused
+        String tNewJson = mockMvc.perform(post("/areas/" + vipAreaId + "/tables").with(as(manager))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"V01\",\"capacity\":6}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.areaId").value(vipAreaId))
+            .andReturn().getResponse().getContentAsString();
+        int tNewId = JsonPath.read(tNewJson, "$.id");
+
+        // Deleting non-empty area fails (409)
+        mockMvc.perform(delete("/areas/" + vipAreaId).with(as(manager)))
+            .andExpect(status().isConflict());
+
+        // Cross-branch area move is rejected (400)
+        mockMvc.perform(put("/tables/" + tNewId).with(as(manager))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"V01\",\"capacity\":8,\"areaId\":" + otherAreaId + "}"))
+            .andExpect(status().isBadRequest());
+
+        // Same-branch move to Sân Vườn + rename + capacity update succeeds (200)
+        mockMvc.perform(put("/tables/" + tNewId).with(as(manager))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"SV01\",\"capacity\":8,\"areaId\":" + gardenAreaId + "}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.name").value("SV01"))
+            .andExpect(jsonPath("$.capacity").value(8))
+            .andExpect(jsonPath("$.areaId").value(gardenAreaId));
+
+        // Now Phòng VIP 1 is empty and can be deleted cleanly (204)
+        mockMvc.perform(delete("/areas/" + vipAreaId).with(as(manager)))
+            .andExpect(status().isNoContent());
+
+        // Unused table can be deleted cleanly (204)
+        String tempTblJson = mockMvc.perform(post("/areas/" + gardenAreaId + "/tables").with(as(manager))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"SV02\",\"capacity\":4}"))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        int tempTblId = JsonPath.read(tempTblJson, "$.id");
+        mockMvc.perform(delete("/tables/" + tempTblId).with(as(manager)))
+            .andExpect(status().isNoContent());
+
+        // 4. Dine-in ordering per table: reject MAINTENANCE -> open order with kitchen dish + ready-made drink -> cancel drink -> add round -> kitchen -> serve -> move -> split -> merge -> pay -> complete -> CLEANING -> AVAILABLE
+        MenuItemEntity soda = createMenuItem("Soda Chanh", 20000);
+        soda.setNeedsKitchen(false);
+        menuItemRepository.save(soda);
+
+        mockMvc.perform(put("/tables/" + tNewId + "/status").with(as(cashier))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"MAINTENANCE\"}"))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(post("/orders").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
+                .content(orderJson(branch, "DINE_IN", tNewId, dish(pho, 1))))
+            .andExpect(status().isConflict());
+
+        mockMvc.perform(put("/tables/" + tNewId + "/status").with(as(cashier))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"AVAILABLE\"}"))
+            .andExpect(status().isOk());
+
+        // Order pho (PENDING) + soda (ready-made READY) on SV01 -> table becomes OCCUPIED
+        String order1Json = mockMvc.perform(post("/orders").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
+                .content(orderJson(branch, "DINE_IN", tNewId, dish(pho, 1), dish(soda, 1))))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.tableId").value(tNewId))
+            .andExpect(jsonPath("$.items[0].status").value("PENDING"))
+            .andExpect(jsonPath("$.items[1].status").value("READY"))
+            .andReturn().getResponse().getContentAsString();
+        int order1Id = JsonPath.read(order1Json, "$.id");
+        int phoItemId = JsonPath.read(order1Json, "$.items[0].id");
+        int sodaItemId = JsonPath.read(order1Json, "$.items[1].id");
+        assertThat(tableStatus(tNewId)).isEqualTo(TableStatus.OCCUPIED);
+
+        // Ready-made READY soda can be cancelled directly by POS (200); kitchen PENDING pho requires approval (409 APPROVAL_REQUIRED)
+        mockMvc.perform(put("/orders/" + order1Id + "/items/" + sodaItemId + "/cancel").with(as(cashier))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Khách đổi đồ uống\"}"))
+            .andExpect(status().isOk());
+        mockMvc.perform(put("/orders/" + order1Id + "/items/" + phoItemId + "/cancel").with(as(cashier))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Thử hủy trực tiếp\"}"))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("APPROVAL_REQUIRED"));
+
+        // Add 2nd round of Pho -> split into 2 orders -> move 2nd order -> merge back -> pay & complete
+        String addedJson = mockMvc.perform(post("/orders/" + order1Id + "/items").with(as(cashier))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"items\":[{\"menuItemId\":" + pho.getId() + ",\"quantity\":1}]}"))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        List<Integer> phoIds = JsonPath.read(addedJson, "$.items[?(@.status == 'PENDING')].id");
+        assertThat(phoIds).hasSize(2);
+        int secondPhoItemId = phoIds.get(1);
+
+        // Cannot delete table with order history even later (409 Vietnamese message)
+        mockMvc.perform(delete("/tables/" + tNewId).with(as(manager)))
+            .andExpect(status().isConflict());
+
+        // Split secondPhoItemId to a new bill on same table SV01
+        String splitJson = mockMvc.perform(post("/orders/" + order1Id + "/split").with(as(cashier))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"itemIds\":[" + secondPhoItemId + "]}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.tableId").value(tNewId))
+            .andReturn().getResponse().getContentAsString();
+        int splitOrderId = JsonPath.read(splitJson, "$.id");
+
+        // Move split order to another table, then merge back into order1Id
+        int spareTableId = table(branch, 1);
+        mockMvc.perform(put("/orders/" + splitOrderId + "/move-table").with(as(cashier))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"tableId\":" + spareTableId + "}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.tableId").value(spareTableId));
+        assertThat(tableStatus(spareTableId)).isEqualTo(TableStatus.OCCUPIED);
+
+        mockMvc.perform(put("/orders/" + splitOrderId + "/merge").with(as(cashier))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"targetOrderId\":" + order1Id + "}"))
+            .andExpect(status().isOk());
+        assertThat(tableStatus(spareTableId)).isEqualTo(TableStatus.AVAILABLE);
+
+        // Kitchen prepares and POS serves both Pho dishes -> pay -> complete -> SV01 moves to CLEANING -> AVAILABLE
+        for (int dishId : List.of(phoItemId, secondPhoItemId)) {
+            mockMvc.perform(put("/kitchen/items/" + dishId + "/start").with(as(chef))).andExpect(status().isOk());
+            mockMvc.perform(put("/kitchen/items/" + dishId + "/ready").with(as(chef))).andExpect(status().isOk());
+            mockMvc.perform(put("/kitchen/items/" + dishId + "/served").with(as(cashier))).andExpect(status().isOk());
+        }
+
+        pay(cashier, order1Id, 100000).andExpect(status().isCreated());
+        mockMvc.perform(put("/orders/" + order1Id + "/complete").with(as(cashier)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("COMPLETED"));
+        assertThat(tableStatus(tNewId)).isEqualTo(TableStatus.CLEANING);
+
+        mockMvc.perform(put("/tables/" + tNewId + "/status").with(as(cashier))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"AVAILABLE\"}"))
+            .andExpect(status().isOk());
+        assertThat(tableStatus(tNewId)).isEqualTo(TableStatus.AVAILABLE);
+
+        assertThat(auditLogRepository.findAll().stream()
+            .filter(l -> branch.getId().equals(l.getBranchId())
+                && List.of("AREA_CREATED", "AREA_RENAMED", "AREA_DELETED", "TABLE_CREATED", "TABLE_UPDATED", "TABLE_DELETED")
+                    .contains(l.getAction())))
+            .isNotEmpty();
     }
 
     // ---------- helpers ----------

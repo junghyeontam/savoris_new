@@ -189,8 +189,9 @@ export function Pos() {
     selection?.kind === 'order' ? openOrders.find((o) => o.id === selection.orderId)
       : selection?.kind === 'table' ? ordersByTable.get(selection.tableId)?.[0]
         : undefined
-  const tableOrders = selection?.kind === 'table' ? ordersByTable.get(selection.tableId) ?? [] : []
-  const selectedTable = selection?.kind === 'table' ? tables.data?.find((table) => table.id === selection.tableId) : undefined
+  const activeTableId = selection?.kind === 'table' ? selection.tableId : currentOrder?.tableId
+  const tableOrders = activeTableId != null ? ordersByTable.get(activeTableId) ?? [] : []
+  const selectedTable = activeTableId != null ? tables.data?.find((table) => table.id === activeTableId) : undefined
   const selectedAreaInfo = areas.data?.find((area) => area.id === selectedTable?.areaId)
 
   function select(next: Selection) { setSelection(next); setDraft(() => []); setMenuOpen(false) }
@@ -337,7 +338,10 @@ export function Pos() {
         order={currentOrder}
         siblingOrders={tableOrders}
         onPickSibling={(orderId) => select({ kind: 'order', orderId })}
-        tableName={selection?.kind === 'table' ? tables.data?.find((t) => t.id === selection.tableId)?.name : undefined}
+        tableId={activeTableId}
+        tableStatus={selectedTable?.status}
+        canManageFloor={checkPerm('FLOOR_MANAGE')}
+        tableName={selectedTable?.name}
         tableCapacity={selectedTable?.capacity}
         tableArea={selectedAreaInfo?.name}
         tableFloor={selectedAreaInfo?.floorName}
@@ -371,7 +375,7 @@ export function Pos() {
             error={menu.error}
             onAdd={addDish}
             draftCounts={draftCounts}
-            disabled={currentOrder?.status === 'AWAITING_PAYMENT' || (!currentOrder && !hasBranchSession)}
+            disabled={Boolean(currentOrder?.paid) || currentOrder?.status === 'AWAITING_PAYMENT' || selectedTable?.status === 'MAINTENANCE' || (!currentOrder && !hasBranchSession)}
             search={menuSearch}
             onSearch={setMenuSearch}
           />
@@ -728,16 +732,16 @@ function MenuBoard({ items, categories, error, onAdd, draftCounts, disabled, sea
 // ---------------------------------------------------------------- order column
 
 function OrderColumn(props: {
-  role?: string; branchId: number; hasBranchSession: boolean; canCashSession: boolean
+  role?: string; branchId: number; hasBranchSession: boolean; canCashSession: boolean; canManageFloor: boolean
   onOpenCashSession: () => Promise<void>; onGoBilling: (orderId: number) => void
   canViewPayment: boolean; canTakePayment: boolean; canManageCustomer: boolean; canApplyDiscount: boolean
   selection: Selection; order?: OrderResponse; siblingOrders: OrderResponse[]
-  onPickSibling: (id: number) => void; tableName?: string; tableCapacity?: number; tableArea?: string; tableFloor?: string
+  onPickSibling: (id: number) => void; tableId?: number; tableStatus?: string; tableName?: string; tableCapacity?: number; tableArea?: string; tableFloor?: string
   onOpenMenu: () => void; onDismiss: () => void; menu: BranchMenuItemResponse[]
   draft: DraftLine[]; setDraft: (fn: (d: DraftLine[]) => DraftLine[]) => void
   onChanged: () => Promise<void> | void; onCreated: (o: OrderResponse) => void; onClosed: () => void
 }) {
-  const { selection, order, draft, setDraft, menu, branchId, hasBranchSession, canCashSession, onOpenCashSession, onGoBilling, canViewPayment, canTakePayment, canManageCustomer, canApplyDiscount } = props
+  const { selection, order, draft, setDraft, menu, branchId, hasBranchSession, canCashSession, canManageFloor, onOpenCashSession, onGoBilling, canViewPayment, canTakePayment, canManageCustomer, canApplyDiscount, tableId, tableStatus } = props
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -765,6 +769,8 @@ function OrderColumn(props: {
   const draftSubtotal = draft.reduce((s, l) => s + (priceOf(l.menuItemId)?.price ?? 0) * l.quantity, 0)
   const paid    = Boolean(order?.paid) || payment.data?.status === 'PAID'
   const awaiting = order?.status === 'AWAITING_PAYMENT'
+  const isMaintenance = tableStatus === 'MAINTENANCE'
+  const canAddDishes = !paid && !awaiting && !isMaintenance && (Boolean(order) || hasBranchSession)
   const items   = order?.items ?? []
   const unfinished = items.filter((i) => i.status === 'PENDING' || i.status === 'COOKING' || i.status === 'READY')
 
@@ -864,22 +870,22 @@ function OrderColumn(props: {
     })
   }
 
-  const title = selection.kind === 'table' ? props.tableName ?? ''
+  const title = tableId != null ? props.tableName ?? order?.tableName ?? ''
     : order?.code ?? (selection.kind === 'new' ? ORDER_TYPE_LABEL[selection.type] : '')
 
   return (
     <aside className="pos-order" aria-label="Đơn hàng">
       <div className="order-head">
         <div>
-          {selection.kind === 'table'
+          {tableId != null
             ? <div className="big"><UtensilsCrossed size={16} style={{ verticalAlign: '-2px', marginRight: 6 }} />Bàn {title}</div>
             : <div style={{ fontWeight: 'var(--fw-semibold)', fontSize: 'var(--fs-20)' }}>{title}</div>}
           <div className="code">{order ? `${order.code} · ${ORDER_TYPE_LABEL[order.orderType!]} · mở lúc ${time(order.createdAt)}` : 'Đơn mới'}</div>
-          {selection.kind === 'table' && <div className="pos-table-context">{props.tableFloor ?? 'Chưa gán tầng'} · {props.tableArea ?? 'Chưa gán khu'} · {props.tableCapacity ?? 0} chỗ</div>}
+          {tableId != null && <div className="pos-table-context">{props.tableFloor ?? 'Chưa gán tầng'} · {props.tableArea ?? 'Chưa gán khu'} · {props.tableCapacity ?? 0} chỗ</div>}
         </div>
         <div className="pos-order-head-actions">
           {paid && <Chip tone="ok"><Check size={14} aria-hidden="true" /> Đã thu tiền</Chip>}
-          <button className="btn btn-accent pos-add-dish" onClick={props.onOpenMenu} disabled={awaiting || (!order && !hasBranchSession)}>
+          <button className="btn btn-accent pos-add-dish" onClick={props.onOpenMenu} disabled={!canAddDishes}>
             <Plus size={18} aria-hidden="true" /> Gọi thêm món
           </button>
           <button className="pos-drawer-close" aria-label="Đóng chi tiết bàn" onClick={props.onDismiss}><X size={20} /></button>
@@ -927,7 +933,28 @@ function OrderColumn(props: {
 
       <div className="order-lines">
         {error && <div style={{ margin: '10px 0' }}><ErrorNotice message={error} /></div>}
-        {items.length === 0 && draft.length === 0 && (
+        {!order && isMaintenance && (
+          <div className="notice notice-warn" role="status" style={{ margin: '8px 0' }}>
+            Bàn đang bảo trì — không thể tạo đơn gọi món.
+          </div>
+        )}
+        {!order && tableId != null && tableStatus === 'CLEANING' && canManageFloor && (
+          <div className="notice" role="status" style={{ margin: '8px 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+            <span>Bàn vừa trả khách và đang chờ dọn.</span>
+            <button
+              type="button"
+              className="btn btn-sm btn-accent"
+              disabled={busy}
+              onClick={() => run(async () => {
+                await put(`/tables/${tableId}/status`, { status: 'AVAILABLE' })
+                await props.onChanged()
+              }, 'Bàn đã sẵn sàng đón khách')}
+            >
+              Đánh dấu đã dọn (Trống)
+            </button>
+          </div>
+        )}
+        {items.length === 0 && draft.length === 0 && !isMaintenance && (
           <Empty title={order ? 'Đơn chưa có món' : 'Chưa gọi món'}>Chạm vào món trên bảng để thêm.</Empty>
         )}
 
@@ -957,17 +984,17 @@ function OrderColumn(props: {
                       <HandPlatter size={15} aria-hidden="true" /> Bưng ra
                     </button>
                   )}
-                  {!paid && !awaiting && it.status === 'PENDING' && it.needsKitchen === false && (
+                  {!paid && !awaiting && (it.status === 'PENDING' || it.status === 'READY') && it.needsKitchen === false && (
                     <button className="icon-btn" title="Huỷ món" aria-label={`Huỷ ${it.itemName}`} onClick={() => cancelItem(it)} disabled={busy}>
                       <X size={16} aria-hidden="true" />
                     </button>
                   )}
-                  {!paid && !awaiting && can.cancelCooking(props.role) && (it.status === 'COOKING' || it.status === 'READY') && (
+                  {!paid && !awaiting && can.cancelCooking(props.role) && it.needsKitchen !== false && (it.status === 'COOKING' || it.status === 'READY') && (
                     <button className="icon-btn" title="Huỷ món (quản lý)" aria-label={`Huỷ ${it.itemName}`} onClick={() => cancelItem(it)} disabled={busy}>
                       <X size={16} aria-hidden="true" />
                     </button>
                   )}
-                  {!paid && !awaiting && !can.cancelCooking(props.role) && ((it.status === 'PENDING' && it.needsKitchen !== false) || it.status === 'COOKING' || it.status === 'READY') && (
+                  {!paid && !awaiting && !can.cancelCooking(props.role) && it.needsKitchen !== false && (it.status === 'PENDING' || it.status === 'COOKING' || it.status === 'READY') && (
                     <button className="btn btn-sm btn-ghost void-req-btn" title="Gửi yêu cầu hủy để quản lý chi nhánh duyệt"
                       onClick={() => { setVoidItemId(it.id ?? null); setVoidReason('') }} disabled={busy || voidPending}>
                       {voidPending ? 'Chờ quản lý duyệt' : <><AlertTriangle size={14} aria-hidden="true" /> Báo bếp hủy</>}
@@ -1036,7 +1063,7 @@ function OrderColumn(props: {
           )
         })}
         {draft.length > 0 && (
-          <button className="btn btn-accent btn-block" disabled={busy || (!order && !hasBranchSession)} onClick={sendDraft}>
+          <button className="btn btn-accent btn-block" disabled={busy || !canAddDishes} onClick={sendDraft}>
             <Send size={15} aria-hidden="true" /> {order ? 'Gửi món xuống bếp' : 'Tạo đơn & gửi bếp'}
           </button>
         )}

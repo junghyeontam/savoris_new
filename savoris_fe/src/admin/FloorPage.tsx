@@ -38,6 +38,7 @@ export function FloorPage({ branchId: forBranch, viewOnly: forcedView }: { branc
   const [editingTable, setEditingTable] = useState(false)
   const [editTableName, setEditTableName] = useState('')
   const [editTableCap, setEditTableCap] = useState('4')
+  const [editTableAreaId, setEditTableAreaId] = useState<number | ''>('')
 
   useEffect(() => {
     setSelected(null)
@@ -116,7 +117,9 @@ export function FloorPage({ branchId: forBranch, viewOnly: forcedView }: { branc
 
   return <div className="ap-page ad-floor">
     {!forBranch && <PageHeading kicker="SAVORIS · VẬN HÀNH" title="Sơ đồ bàn" viewOnly={viewOnly}
-      subtitle={manage ? 'Bấm một bàn để nhận khách, giữ bàn và chuyển/gộp bàn.' : 'Trạng thái bàn trực tiếp.'}
+      subtitle={editLayout && layout
+        ? 'Chế độ sửa bố cục: thêm/đổi tên/xóa khu vực, thêm bàn hoặc bấm vào từng bàn để sửa tên, số chỗ, đổi khu vực và xóa bàn.'
+        : manage ? 'Bấm một bàn để nhận khách, giữ bàn và chuyển/gộp bàn.' : 'Trạng thái bàn trực tiếp.'}
       actions={layout ? <button type="button" className="ap-secondary" onClick={() => setEditLayout((v) => !v)}><LayoutGrid size={15} /> {editLayout ? 'Xong bố cục' : 'Sửa bố cục'}</button> : undefined} />}
     {error && <ErrorNotice message={error} onRetry={() => void load()} />}
     <div className="ad-legend" aria-label="Chú thích trạng thái">{counts.map(([s, n]) => <span key={s} className={`ad-dot is-${s.toLowerCase()}`}>{TABLE_STATUS_LABEL[s]} <b>{n}</b></span>)}<span className="ad-dot is-reserved">Đang giữ cho lịch đặt <b>{heldNow}</b></span></div>
@@ -198,6 +201,7 @@ export function FloorPage({ branchId: forBranch, viewOnly: forcedView }: { branc
                 onClick={() => {
                   setEditTableName(table.name ?? '')
                   setEditTableCap(String(table.capacity ?? 4))
+                  setEditTableAreaId(table.areaId ?? '')
                   setEditingTable(true)
                 }}
               >
@@ -217,7 +221,11 @@ export function FloorPage({ branchId: forBranch, viewOnly: forcedView }: { branc
                 if (!trimmed) { toast('Vui lòng nhập tên bàn', true); return }
                 if (!Number.isInteger(cap) || cap < 1 || cap > 100) { toast('Số chỗ phải từ 1 đến 100', true); return }
                 const ok = await act(`Đã cập nhật bàn "${trimmed}"`, () =>
-                  put(`/tables/${table.id}`, { name: trimmed, capacity: cap }),
+                  put(`/tables/${table.id}`, {
+                    name: trimmed,
+                    capacity: cap,
+                    ...(editTableAreaId !== '' && Number(editTableAreaId) !== table.areaId ? { areaId: Number(editTableAreaId) } : {}),
+                  }),
                 )
                 if (ok) setEditingTable(false)
               }}
@@ -228,6 +236,19 @@ export function FloorPage({ branchId: forBranch, viewOnly: forcedView }: { branc
               <label className="ad-field">Số chỗ
                 <input type="number" min={1} max={100} value={editTableCap} onChange={(e) => setEditTableCap(readIntInput(e, { max: 100 }))} required />
               </label>
+              {areas.length > 1 && (
+                <label className="ad-field">Khu vực
+                  <select
+                    aria-label="Khu vực"
+                    value={editTableAreaId}
+                    onChange={(e) => setEditTableAreaId(e.target.value ? Number(e.target.value) : '')}
+                  >
+                    {areas.map((a) => (
+                      <option key={a.id} value={a.id}>{a.name}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <div style={{ display: 'flex', gap: 8 }}>
                 <button type="submit">Lưu</button>
                 <button type="button" className="ap-secondary" onClick={() => setEditingTable(false)}>Hủy</button>
