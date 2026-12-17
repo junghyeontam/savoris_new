@@ -26,9 +26,6 @@ public class RoleEntity {
     @Column(name = "display_name", nullable = false, length = 100)
     private String displayName;
 
-    @Column(name = "system_role", nullable = false)
-    private boolean systemRole;
-
     @Column(nullable = false)
     private boolean active;
 }

@@ -2,7 +2,9 @@ package com.savoris;
 
 import com.savoris.constant.AssignmentScopeType;
 import com.savoris.constant.AssignmentStatus;
+import com.savoris.constant.OrderType;
 import com.savoris.constant.StaffRole;
+import org.springframework.dao.DataIntegrityViolationException;
 import com.savoris.entity.BranchEntity;
 import com.savoris.entity.StaffEntity;
 import com.savoris.entity.StaffRoleAssignmentEntity;
@@ -83,6 +85,35 @@ class ScopedRoleAssignmentTest extends IntegrationTestSupport {
         assertFalse(permissionResolver.hasAtBranch(staff.getId(), branch.getId(), Permission.PAYMENT_TAKE));
         assertThrows(AppException.class, () -> branchAccessGuard.check(
             staff.getId(), branch.getId(), Permission.PAYMENT_TAKE));
+    }
+
+    @Test
+    void scopeCheckEnforcesGlobalNullBranchAndBranchNonNullBranch() {
+        assertEquals(2, AssignmentScopeType.values().length);
+        assertEquals(2, OrderType.values().length);
+
+        BranchEntity branch = createBranch(10);
+        StaffEntity staff = createStaff(StaffRole.OWNER, branch);
+
+        StaffRoleAssignmentEntity invalidGlobal = new StaffRoleAssignmentEntity();
+        invalidGlobal.setStaffId(staff.getId());
+        invalidGlobal.setRole(roleRepository.findByCodeAndActiveTrue(StaffRole.OWNER.name()).orElseThrow());
+        invalidGlobal.setScopeType(AssignmentScopeType.GLOBAL);
+        invalidGlobal.setBranchId(branch.getId());
+        invalidGlobal.setSource("TEST");
+        invalidGlobal.setStatus(AssignmentStatus.ACTIVE);
+        invalidGlobal.setValidFrom(LocalDateTime.now().minusMinutes(1));
+        assertThrows(DataIntegrityViolationException.class, () -> assignmentRepository.saveAndFlush(invalidGlobal));
+
+        StaffRoleAssignmentEntity invalidBranch = new StaffRoleAssignmentEntity();
+        invalidBranch.setStaffId(staff.getId());
+        invalidBranch.setRole(roleRepository.findByCodeAndActiveTrue(StaffRole.CASHIER.name()).orElseThrow());
+        invalidBranch.setScopeType(AssignmentScopeType.BRANCH);
+        invalidBranch.setBranchId(null);
+        invalidBranch.setSource("TEST");
+        invalidBranch.setStatus(AssignmentStatus.ACTIVE);
+        invalidBranch.setValidFrom(LocalDateTime.now().minusMinutes(1));
+        assertThrows(DataIntegrityViolationException.class, () -> assignmentRepository.saveAndFlush(invalidBranch));
     }
 
     private void assign(

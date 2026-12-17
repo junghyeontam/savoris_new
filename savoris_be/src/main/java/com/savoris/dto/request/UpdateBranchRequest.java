@@ -11,8 +11,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.time.LocalDateTime;
-
 @Getter
 @Setter
 @NoArgsConstructor
@@ -40,10 +38,6 @@ public class UpdateBranchRequest {
     @DecimalMin(value = "-180", message = "Longitude must be between -180 and 180")
     @DecimalMax(value = "180", message = "Longitude must be between -180 and 180")
     private Double longitude;
-
-    private LocalDateTime openTime;
-
-    private LocalDateTime closeTime;
 
     private Integer managerId;
 

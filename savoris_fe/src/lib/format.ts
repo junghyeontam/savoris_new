@@ -57,7 +57,6 @@ export function phone(value?: string | null) {
 export const ORDER_TYPE_LABEL: Record<string, string> = {
   DINE_IN: 'Tại bàn',
   TAKEAWAY: 'Mang đi',
-  DELIVERY: 'Giao hàng',
 }
 
 export const ITEM_STATUS_LABEL: Record<string, string> = {

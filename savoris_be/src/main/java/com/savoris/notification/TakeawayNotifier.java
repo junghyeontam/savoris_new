@@ -57,6 +57,18 @@ public class TakeawayNotifier {
         }
     }
 
+    /** Removes browser push subscriptions once the order reaches a terminal state. */
+    public void clearSubscriptions(Integer orderId) {
+        if (orderId != null) {
+            pushSubscriptionRepository.deleteByOrderId(orderId);
+        }
+    }
+
+    @jakarta.annotation.PreDestroy
+    void shutdown() {
+        executor.shutdown();
+    }
+
     private void push(PushSubscriptionEntity s, String payload) {
         try {
             int status = webPushSender.send(s.getEndpoint(), s.getP256dh(), s.getAuth(), payload);

@@ -92,7 +92,6 @@ class ChainScopeEndpointTest extends IntegrationTestSupport {
         RoleEntity role = new RoleEntity();
         role.setCode("TEST_" + unique());
         role.setDisplayName("Test role");
-        role.setSystemRole(false);
         role.setActive(true);
         role = roleRepository.saveAndFlush(role);
         jdbc.update("insert into role_permissions (role_id, permission_id) select ?, id from permissions where code = ?",

@@ -4,6 +4,7 @@ import com.savoris.entity.RefreshTokenEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +27,7 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshTokenEntity
 
     @Modifying
     @Transactional
-    @Query("DELETE FROM RefreshTokenEntity rt WHERE rt.expiresAt < :now")
-    void deleteExpiredTokens(LocalDateTime now);
+    @Query("DELETE FROM RefreshTokenEntity rt WHERE rt.expiresAt < :now OR (rt.revokedAt IS NOT NULL AND rt.revokedAt < :revokedCutoff)")
+    int deleteExpiredOrRevokedBefore(@Param("now") LocalDateTime now,
+                                     @Param("revokedCutoff") LocalDateTime revokedCutoff);
 }

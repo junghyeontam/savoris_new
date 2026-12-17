@@ -14,6 +14,7 @@ import com.savoris.security.Permission;
 import com.savoris.service.AuditLogger;
 import com.savoris.service.WaitlistService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +24,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class WaitlistServiceImpl implements WaitlistService {
@@ -138,6 +140,37 @@ public class WaitlistServiceImpl implements WaitlistService {
             }
         }
         return toResponse(saved, pos);
+    }
+
+    @Override
+    @Transactional
+    public int expireStale(int maxWaitMinutes) {
+        if (maxWaitMinutes <= 0) {
+            return 0;
+        }
+        LocalDateTime cutoff = LocalDateTime.now().minusMinutes(maxWaitMinutes);
+        int expired = 0;
+        for (ReservationWaitlistEntity candidate : waitlistRepository.findByStatusInAndCreatedAtBefore(ACTIVE, cutoff)) {
+            ReservationWaitlistEntity entry = waitlistRepository.findByIdForUpdate(candidate.getId()).orElse(null);
+            if (entry == null || !ACTIVE.contains(entry.getStatus())) {
+                continue;
+            }
+            LocalDateTime lastActivity = entry.getNotifiedAt() != null ? entry.getNotifiedAt() : entry.getCreatedAt();
+            if (!lastActivity.isBefore(cutoff)) {
+                continue;
+            }
+            WaitlistStatus from = entry.getStatus();
+            entry.setStatus(WaitlistStatus.EXPIRED);
+            waitlistRepository.save(entry);
+            auditLogger.log(null, entry.getBranchId(), "WAITLIST_EXPIRED", "WAITLIST", entry.getId(),
+                from.name(), WaitlistStatus.EXPIRED.name(),
+                "Tự động hết hạn sau " + maxWaitMinutes + " phút chờ");
+            expired++;
+        }
+        if (expired > 0) {
+            log.info("Waitlist sweep: {} entry(ies) marked EXPIRED (idle > {} min)", expired, maxWaitMinutes);
+        }
+        return expired;
     }
 
     private static WaitlistEntryResponse toResponse(ReservationWaitlistEntity e, int pos) {

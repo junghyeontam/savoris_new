@@ -82,7 +82,7 @@ export interface InvoiceResponse {
   orderCode: string
   branchId: number
   branchCode?: string
-  orderType: 'DINE_IN' | 'TAKEAWAY' | 'DELIVERY'
+  orderType: 'DINE_IN' | 'TAKEAWAY'
   tableName?: string
   subtotal: number
   discount: number
@@ -263,12 +263,11 @@ export interface StockMovementResponse {
   ingredientId: number
   ingredientName?: string | null
   unit?: string | null
-  type: 'IMPORT' | 'EXPORT_USAGE' | 'EXPORT_KITCHEN' | 'TRANSFER_IN' | 'TRANSFER_OUT' | 'WASTE' | 'ADJUSTMENT'
+  type: 'IMPORT' | 'EXPORT_USAGE' | 'EXPORT_KITCHEN' | 'WASTE' | 'ADJUSTMENT'
   quantity: number
   unitCost?: number | null
   purchaseOrderId?: number | null
   orderId?: number | null
-  relatedBranchId?: number | null
   note?: string | null
   createdBy?: number | null
   createdByName?: string | null

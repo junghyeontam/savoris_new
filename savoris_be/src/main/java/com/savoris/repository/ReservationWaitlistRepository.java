@@ -17,6 +17,7 @@ import java.util.Optional;
 public interface ReservationWaitlistRepository extends JpaRepository<ReservationWaitlistEntity, Integer> {
     List<ReservationWaitlistEntity> findByBranchIdAndStatusInOrderByCreatedAtAscIdAsc(Integer branchId, Collection<WaitlistStatus> statuses);
     List<ReservationWaitlistEntity> findByBranchIdOrderByCreatedAtDescIdDesc(Integer branchId);
+    List<ReservationWaitlistEntity> findByStatusInAndCreatedAtBefore(Collection<WaitlistStatus> statuses, java.time.LocalDateTime cutoff);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select w from ReservationWaitlistEntity w where w.id = :id")

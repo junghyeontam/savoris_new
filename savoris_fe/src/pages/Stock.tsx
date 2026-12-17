@@ -58,8 +58,6 @@ const MOVEMENT_TYPE: Record<string, { label: string; tone: 'neutral' | 'info' | 
   WASTE: { label: 'Báo hủy', tone: 'bad' },
   EXPORT_KITCHEN: { label: 'Xuất bếp', tone: 'neutral' },
   EXPORT_USAGE: { label: 'Xuất dùng', tone: 'neutral' },
-  TRANSFER_IN: { label: 'Nhận chuyển kho', tone: 'ok' },
-  TRANSFER_OUT: { label: 'Xuất chuyển kho', tone: 'info' },
 }
 
 const stockKey = (bId?: number, ingId?: number) => `${bId ?? 0}:${ingId ?? 0}`

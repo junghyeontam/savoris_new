@@ -1,7 +1,7 @@
 # SAVORIS – Sơ đồ Cơ sở dữ liệu (ERD)
 
-> **Nguồn:** Flyway migrations `V1__init.sql` → `V41__sync_branches_data_and_managers.sql` (PostgreSQL).  
-> **Tổng số bảng đang hoạt động:** **52 bảng** (đã loại bỏ các bảng bị gỡ ở `V34` và `V38`).  
+> **Nguồn:** Flyway migrations `V1__init.sql` → `V52__add_housekeeping_indexes.sql` (PostgreSQL).  
+> **Tổng số bảng đang hoạt động:** **52 bảng nghiệp vụ** (554 cột, chia thành 9 phân hệ; đã loại bỏ các bảng/cột bị gỡ ở `V34`, `V38`, `V42`, `V43`, `V48`, `V50`, `V51`).  
 > **File DBML đầy đủ cột & index (dùng cho [dbdiagram.io](https://dbdiagram.io/d)):** [`savoris_schema.dbml`](./savoris_schema.dbml)
 
 ---
@@ -27,13 +27,26 @@ erDiagram
   permissions ||--o{ role_permissions : "thuoc"
 
   staffs ||--o{ refresh_tokens : "phien dang nhap"
-  branches ||--o{ shifts : "dinh nghia ca"
-  shifts ||--o{ staff_shifts : "phan ca"
-  staffs ||--o{ staff_shifts : "cham cong"
 
   branches o|--o{ audit_logs : "nhat ky"
   staffs o|--o{ audit_logs : "thuc hien"
   staffs ||--o{ idempotency_records : "chong trung lap"
+```
+
+---
+
+## 1b. Nhân sự, Chấm công & Bảng lương HR (`V44`–`V46`)
+
+```mermaid
+erDiagram
+  branches ||--o{ hr_employees : "nhan su co so"
+  branches ||--o{ hr_work_shifts : "ca lam mau"
+  branches ||--o{ hr_attendance_records : "diem danh"
+  hr_employees ||--o{ hr_attendance_records : "cham cong"
+  hr_work_shifts ||--o{ hr_attendance_records : "theo ca"
+  staffs o|--o{ hr_attendance_records : "quan ly cham"
+  branches ||--o{ hr_attendance_periods : "chot ky cong"
+  staffs o|--o{ hr_attendance_periods : "chot / mo khoa"
 ```
 
 ---
@@ -44,7 +57,6 @@ erDiagram
 erDiagram
   branches ||--o{ areas : "chua khu vuc"
   areas ||--o{ dining_tables : "chua ban"
-  staffs o|--o{ dining_tables : "phu trach (assigned_waiter_id)"
 
   branches ||--o{ reservations : "nhan dat ban"
   dining_tables o|--o{ reservations : "gan ban"
@@ -113,7 +125,10 @@ erDiagram
 
   branches ||--o{ cash_sessions : "ca thu ngan"
   staffs ||--o{ cash_sessions : "thu ngan mo ca"
+  cash_sessions o|--o{ refunds : "hoan tien trong ca"
 ```
+
+> `sepay_webhook_events` lưu độc lập mã giao dịch SePay (`sepay_tx_id`) và `order_code` để chống replay webhook thanh toán ngân hàng (`V49`).
 
 ---
 
@@ -121,6 +136,7 @@ erDiagram
 
 ```mermaid
 erDiagram
+  branches o|--o{ customers : "chi nhanh dang ky"
   customers ||--o{ point_transactions : "bien dong diem"
   orders o|--o{ point_transactions : "phat sinh tu don"
 
@@ -136,7 +152,7 @@ erDiagram
 
 ---
 
-## 6. Kho, Nhập hàng, Điều chuyển & Giá vốn (Inventory, Supply & Costing)
+## 6. Kho, Nhập hàng & Giá vốn (Inventory, Supply & Costing)
 
 ```mermaid
 erDiagram
@@ -146,10 +162,8 @@ erDiagram
   branches ||--o{ inventory_batches : "lo hang FEFO"
   ingredients ||--o{ inventory_batches : "nguyen lieu"
   purchase_orders o|--o{ inventory_batches : "nhap tu PO"
-  stock_transfers o|--o{ inventory_batches : "nhan tu dieu chuyen"
 
   branches ||--o{ stock_movements : "xuat/nhap kho"
-  branches o|--o{ stock_movements : "chi nhanh doi ung"
   ingredients ||--o{ stock_movements : "nguyen lieu"
   orders o|--o{ stock_movements : "tru kho theo don"
   purchase_orders o|--o{ stock_movements : "nhap kho PO"
@@ -158,20 +172,17 @@ erDiagram
   branches ||--o{ purchase_orders : "dat mua"
   purchase_orders ||--|{ purchase_order_items : "chi tiet PO"
   ingredients ||--o{ purchase_order_items : "nguyen lieu"
-  purchase_orders ||--o{ purchase_order_receipts : "phieu nhan tung phan"
   purchase_orders ||--o{ supplier_payments : "thanh toan cong no NCC"
   suppliers ||--o{ supplier_payments : "nha cung cap"
-
-  branches ||--o{ stock_transfers : "chi nhanh gui/nhan"
-  stock_transfers ||--|{ stock_transfer_items : "chi tiet dieu chuyen"
-  ingredients ||--o{ stock_transfer_items : "nguyen lieu"
 ```
 
 ---
 
 ## Ghi chú thiết kế quan trọng
 
-- **Phân quyền (RBAC):** `staff_role_assignments` + `roles` + `permissions` + `role_permissions` là nguồn quyền chính thức; các cột `staffs.role` và `staffs.branch_id` giữ lại cho tương thích ngược. Hiện có 5 vai trò đang hoạt động sau `V39`: `OWNER`, `BRANCH_MANAGER`, `CASHIER`, `WAITER`, `KITCHEN`.
-- **Snapshot giao dịch & tiền tệ:** `order_items` lưu `item_name`, `unit_price`, `unit_cost_snapshot`; mọi cột tiền tệ dùng `numeric` (`BigDecimal`).
+- **Phân quyền (RBAC):** `staff_role_assignments` + `roles` + `permissions` + `role_permissions` là nguồn quyền chính thức; các cột `staffs.role` và `staffs.branch_id` giữ lại cho tương thích ngược. Hiện có **4 vai trò đang hoạt động** sau `V45`: `OWNER`, `BRANCH_MANAGER`, `CASHIER`, `KITCHEN` (`WAITER`, `HOST`, `BAR`, `ACCOUNTANT` có `active = false`).
+- **Tách biệt Tài khoản trạm vs Nhân sự HR:** `staffs` phục vụ đăng nhập hệ thống/máy trạm; `hr_employees`, `hr_work_shifts`, `hr_attendance_records`, `hr_attendance_periods` quản lý nhân sự thực tế, chấm công và bảng lương (`V44`–`V46`).
+- **Snapshot giao dịch & tiền tệ:** `order_items` lưu `item_name`, `unit_price`, `unit_cost_snapshot`; `hr_attendance_records` lưu snapshot ca và mức lương; mọi cột tiền tệ dùng `numeric` (`BigDecimal`).
 - **Audit bất biến:** `audit_logs` có trigger `audit_logs_no_update` chặn `UPDATE`/`DELETE`.
-- **Các bảng đã gỡ bỏ:** `modifier_groups`, `modifier_options`, `menu_item_modifier_groups`, `order_item_modifiers` (`V34`); `stock_counts`, `stock_count_items`, `deliveries`, `notifications`, `site_config` (`V38`).
+- **Các bảng đã gỡ bỏ:** `modifier_groups`, `modifier_options`, `menu_item_modifier_groups`, `order_item_modifiers` (`V34`); `stock_counts`, `stock_count_items`, `deliveries`, `notifications`, `site_config` (`V38`); `shifts`, `staff_shifts` (`V42`); `purchase_order_receipts`, `stock_transfers`, `stock_transfer_items` (`V48`).
+- **Dọn cột & tối ưu index (`V50`–`V52`):** `V50` gỡ `stock_movements.related_branch_id`, `branches.open_time`/`close_time`, `roles.system_role`, xóa 2 index trùng và bổ sung 8 index cho các khóa ngoại truy vấn nóng. `V51` quy đổi 2 đơn `DELIVERY` lịch sử sang `TAKEAWAY`, khóa `orders.type` chỉ còn `DINE_IN`/`TAKEAWAY`, gỡ `staff_role_assignments.scope_id` và khóa `scope_type` chỉ còn `GLOBAL`/`BRANCH`. `V52` bổ sung 3 index thời gian cho dọn dẹp tự động `refresh_tokens` (`expires_at`, `revoked_at`) và `idempotency_records` (`created_at`).

@@ -183,7 +183,7 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
       return normName.includes(q)
     })
   }, [menu, menuSearch, menuFilter])
-  const where = (t: Ticket) => t.orderType === 'DINE_IN' ? `Bàn ${t.tableName ?? t.tableId}` : t.orderType === 'DELIVERY' ? `Giao · ${t.orderCode}` : `Mang về · ${t.orderCode}`
+  const where = (t: Ticket) => t.orderType === 'DINE_IN' ? `Bàn ${t.tableName ?? t.tableId}` : `Mang về · ${t.orderCode}`
   const minutes = (iso?: string) => iso ? Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000)) : 0
   const branchName = branches.find((b) => b.id === branchId)?.name ?? ''
 

@@ -110,10 +110,6 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional
     public OrderResponse createOrder(Integer staffId, CreateOrderRequest request) {
-        if (request.getOrderType() == OrderType.DELIVERY) {
-            throw new AppException(ErrorCode.INVALID_REQUEST,
-                "Hệ thống chỉ hỗ trợ đơn tại bàn (DINE_IN) và mang về (TAKEAWAY)");
-        }
         Integer branchId = request.getBranchId();
         boolean dineIn = request.getOrderType() == OrderType.DINE_IN;
         // POS & cashier (ORDER_TAKE for dine-in; ORDER_TAKE / PAYMENT_TAKE for counter takeaway)
@@ -471,6 +467,7 @@ public class OrderServiceImpl implements OrderService {
         order.setCancelReason(reason != null && !reason.isBlank() ? reason.trim() : defaultReason);
         order.setClosedAt(now);
         orderRepository.save(order);
+        takeawayNotifier.clearSubscriptions(order.getId());
         loyaltyService.giveBackSpent(order);
         if (order.getPromotionId() != null) {
             promotionService.release(order.getPromotionId());
@@ -531,6 +528,7 @@ public class OrderServiceImpl implements OrderService {
         order.setClosedBy(staffId);
         order.setClosedAt(now);
         orderRepository.save(order);
+        takeawayNotifier.clearSubscriptions(order.getId());
         loyaltyService.giveBackSpent(order);
         if (order.getPromotionId() != null) {
             promotionService.release(order.getPromotionId());
@@ -635,6 +633,7 @@ public class OrderServiceImpl implements OrderService {
         order.setClosedAt(now);
         linkCustomerByPhoneIfMissing(order);
         orderRepository.save(order);
+        takeawayNotifier.clearSubscriptions(order.getId());
         loyaltyService.earn(order);
         auditLogger.log(staffId, order.getBranchId(), "TAKEAWAY_HANDOVER_COMPLETED", "ORDER", orderId, null,
             auditLogger.json(Map.of("code", order.getCode(), "total", order.getTotalAmount())));
@@ -1225,6 +1224,7 @@ public class OrderServiceImpl implements OrderService {
             order.setClosedAt(now);
             order.setCancelReason("Quá " + minutes + " phút chưa thanh toán");
             orderRepository.save(order);
+            takeawayNotifier.clearSubscriptions(order.getId());
             loyaltyService.giveBackSpent(order);
             if (order.getPromotionId() != null) {
                 promotionService.release(order.getPromotionId());
@@ -1321,6 +1321,7 @@ public class OrderServiceImpl implements OrderService {
         order.setClosedAt(LocalDateTime.now());
         linkCustomerByPhoneIfMissing(order);
         orderRepository.save(order);
+        takeawayNotifier.clearSubscriptions(order.getId());
         releaseTable(order, TableStatus.CLEANING, staffId, "PAID");
         loyaltyService.earn(order);
         auditLogger.log(staffId, order.getBranchId(), "ORDER_COMPLETED", "ORDER", orderId, null,
@@ -1385,6 +1386,7 @@ public class OrderServiceImpl implements OrderService {
         order.setClosedBy(staffId);
         order.setClosedAt(now);
         orderRepository.save(order);
+        takeawayNotifier.clearSubscriptions(order.getId());
         releaseTable(order, TableStatus.AVAILABLE, staffId, "CANCELLED");
         loyaltyService.giveBackSpent(order);
         if (order.getPromotionId() != null) {

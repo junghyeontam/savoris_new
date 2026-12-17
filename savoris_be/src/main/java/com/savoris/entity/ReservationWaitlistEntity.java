@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "reservation_waitlist")
+@EntityListeners(com.savoris.live.LiveEntityListener.class)
 @Getter
 @Setter
 @NoArgsConstructor

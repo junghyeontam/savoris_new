@@ -38,6 +38,8 @@ public class LiveEntityListener {
         } else if (entity instanceof com.savoris.entity.PaymentEntity payment) {
             // Paid / refunded bills (including SePay webhook confirmations on OPEN orders) refresh branch billing screens
             publisher.paymentChanged(payment.getOrderId());
+        } else if (entity instanceof com.savoris.entity.ReservationWaitlistEntity waitlist) {
+            publisher.reservationChanged(waitlist.getBranchId());
         }
     }
 }

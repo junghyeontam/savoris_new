@@ -46,7 +46,7 @@ public enum ErrorCode {
     NOT_ENOUGH_POINTS("NOT_ENOUGH_POINTS", "Customer does not have enough points", 409),
 
     // Peak hours
-    BRANCH_BUSY("BRANCH_BUSY", "Kitchen is at full capacity, takeaway and delivery orders are paused", 503),
+    BRANCH_BUSY("BRANCH_BUSY", "Kitchen is at full capacity, takeaway orders are paused", 503),
     IMAGE_STORAGE_NOT_CONFIGURED("IMAGE_STORAGE_NOT_CONFIGURED", "Image upload is not set up: set CLOUDINARY_URL on the server", 503),
     IMAGE_UPLOAD_FAILED("IMAGE_UPLOAD_FAILED", "Could not store the image, try again", 502),
 

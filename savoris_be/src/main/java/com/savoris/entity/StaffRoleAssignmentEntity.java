@@ -43,9 +43,6 @@ public class StaffRoleAssignmentEntity {
     @Column(name = "branch_id")
     private Integer branchId;
 
-    @Column(name = "scope_id", length = 100)
-    private String scopeId;
-
     @Column(nullable = false, length = 30)
     private String source;
 

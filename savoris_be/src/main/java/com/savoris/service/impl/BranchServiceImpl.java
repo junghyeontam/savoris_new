@@ -75,8 +75,6 @@ public class BranchServiceImpl implements BranchService {
             .phone(PhoneNumbers.normalizeOptional(request.getPhone()))
             .latitude(request.getLatitude())
             .longitude(request.getLongitude())
-            .openTime(request.getOpenTime())
-            .closeTime(request.getCloseTime())
             .dayCutoff(request.getDayCutoff() != null ? request.getDayCutoff() : LocalTime.MIDNIGHT)
             .takeawayEnabled(request.getTakeawayEnabled() != null ? request.getTakeawayEnabled() : true)
             .onlineBookingEnabled(request.getOnlineBookingEnabled() != null ? request.getOnlineBookingEnabled() : true)
@@ -118,12 +116,6 @@ public class BranchServiceImpl implements BranchService {
         }
         if (request.getLongitude() != null) {
             branch.setLongitude(request.getLongitude());
-        }
-        if (request.getOpenTime() != null) {
-            branch.setOpenTime(request.getOpenTime());
-        }
-        if (request.getCloseTime() != null) {
-            branch.setCloseTime(request.getCloseTime());
         }
         if (request.getKitchenCapacity() != null) {
             branch.setKitchenCapacity(request.getKitchenCapacity());
@@ -340,8 +332,6 @@ public class BranchServiceImpl implements BranchService {
         m.put("name", b.getName());
         m.put("address", b.getAddress());
         m.put("phone", b.getPhone());
-        m.put("openTime", b.getOpenTime() != null ? b.getOpenTime().toString() : null);
-        m.put("closeTime", b.getCloseTime() != null ? b.getCloseTime().toString() : null);
         m.put("dayCutoff", b.getDayCutoff() != null ? b.getDayCutoff().toString() : null);
         m.put("takeawayEnabled", b.getTakeawayEnabled());
         m.put("onlineBookingEnabled", b.getOnlineBookingEnabled());

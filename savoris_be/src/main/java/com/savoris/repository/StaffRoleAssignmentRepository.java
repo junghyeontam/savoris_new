@@ -29,6 +29,7 @@ public interface StaffRoleAssignmentRepository extends JpaRepository<StaffRoleAs
           and a.status = 'ACTIVE'
           and a.valid_from <= current_timestamp
           and (a.valid_to is null or a.valid_to > current_timestamp)
+          and (a.scope_type = 'GLOBAL' or (a.scope_type = 'BRANCH' and a.branch_id is not null))
         """, nativeQuery = true)
     List<String> findActivePermissionCodes(@Param("staffId") Integer staffId);
 
@@ -71,6 +72,7 @@ public interface StaffRoleAssignmentRepository extends JpaRepository<StaffRoleAs
           and a.status = 'ACTIVE'
           and a.valid_from <= current_timestamp
           and (a.valid_to is null or a.valid_to > current_timestamp)
+          and (a.scope_type = 'GLOBAL' or (a.scope_type = 'BRANCH' and a.branch_id is not null))
         """, nativeQuery = true)
     List<String> findActiveRoleCodes(@Param("staffId") Integer staffId);
 
@@ -97,6 +99,7 @@ public interface StaffRoleAssignmentRepository extends JpaRepository<StaffRoleAs
           and a.status = 'ACTIVE'
           and a.valid_from <= current_timestamp
           and (a.valid_to is null or a.valid_to > current_timestamp)
+          and (a.scope_type = 'GLOBAL' or (a.scope_type = 'BRANCH' and a.branch_id is not null))
         """, nativeQuery = true)
     long countActiveAssignments(@Param("staffId") Integer staffId);
 

@@ -18,7 +18,6 @@ public record StockMovementResponse(
     BigDecimal unitCost,
     Integer purchaseOrderId,
     Integer orderId,
-    Integer relatedBranchId,
     String note,
     Integer createdBy,
     String createdByName,
@@ -40,7 +39,7 @@ public record StockMovementResponse(
             ingredient != null ? ingredient.getUnit() : null,
             m.getType() != null ? m.getType().name() : null,
             m.getQuantity(), m.getUnitCost(),
-            m.getPurchaseOrderId(), m.getOrderId(), m.getRelatedBranchId(),
+            m.getPurchaseOrderId(), m.getOrderId(),
             m.getNote(), m.getCreatedBy(), createdByName, m.getCreatedAt()
         );
     }

@@ -20,7 +20,7 @@ const MESSAGES: Record<string, string> = {
   TOO_MANY_LOGIN_ATTEMPTS: 'Sai quá nhiều lần, thử lại sau 15 phút',
   ACCOUNT_RESIGNED: 'Tài khoản đã nghỉ việc',
   FORBIDDEN: 'Bạn không có quyền làm việc này',
-  BRANCH_BUSY: 'Bếp đang quá tải: tạm ngưng nhận đơn mang đi / giao hàng',
+  BRANCH_BUSY: 'Bếp đang quá tải: tạm ngưng nhận đơn mang về',
   MENU_ITEM_UNAVAILABLE: 'Món này đang hết hoặc không bán ở chi nhánh',
   INSUFFICIENT_CASH: 'Khách đưa chưa đủ tiền',
   ALREADY_PAID: 'Đơn đã thanh toán',

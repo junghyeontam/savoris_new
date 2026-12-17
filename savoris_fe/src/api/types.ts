@@ -209,7 +209,7 @@ export interface CreateMenuItemRequest {
 
 export interface CreateOrderRequest {
   branchId: number;
-  orderType: 'DINE_IN' | 'TAKEAWAY' | 'DELIVERY';
+  orderType: 'DINE_IN' | 'TAKEAWAY';
   tableId?: number;
   customerId?: number;
   promotionCode?: string;
@@ -372,7 +372,7 @@ export interface KitchenTicketResponse {
   itemId?: number;
   orderId?: number;
   orderCode?: string;
-  orderType?: 'DINE_IN' | 'TAKEAWAY' | 'DELIVERY';
+  orderType?: 'DINE_IN' | 'TAKEAWAY';
   tableId?: number;
   menuItemId?: number;
   itemName?: string;
@@ -465,7 +465,7 @@ export interface OrderResponse {
   tableName?: string;
   customerId?: number;
   staffId?: number;
-  orderType?: 'DINE_IN' | 'TAKEAWAY' | 'DELIVERY';
+  orderType?: 'DINE_IN' | 'TAKEAWAY';
   status?: 'AWAITING_PAYMENT' | 'OPEN' | 'COMPLETED' | 'CANCELLED';
   notes?: string;
   subtotal?: number;

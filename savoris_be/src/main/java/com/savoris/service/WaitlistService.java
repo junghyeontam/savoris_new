@@ -26,4 +26,5 @@ public interface WaitlistService {
     WaitlistEntryResponse add(Integer staffId, Integer branchId, CreateWaitlistRequest request);
     List<WaitlistEntryResponse> list(Integer staffId, Integer branchId, boolean activeOnly);
     WaitlistEntryResponse updateStatus(Integer staffId, Integer waitlistId, WaitlistStatus nextStatus);
+    int expireStale(int maxWaitMinutes);
 }

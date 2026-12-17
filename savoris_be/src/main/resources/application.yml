@@ -79,8 +79,17 @@ savoris:
   reservation:
     # Opening windows of a branch that has not set its own hours yet (Chi nhánh > Giờ mở cửa), every day
     default-hours: "11:00-14:00,17:00-22:00"
+  waitlist:
+    # Walk-in waitlist entries idle in WAITING/NOTIFIED longer than this become EXPIRED automatically
+    expire-minutes: ${WAITLIST_EXPIRE_MINUTES:240}
+  housekeeping:
+    interval-ms: ${HOUSEKEEPING_INTERVAL_MS:21600000}
+    initial-delay-ms: ${HOUSEKEEPING_INITIAL_DELAY_MS:120000}
+    revoked-token-retention-days: ${HOUSEKEEPING_REVOKED_TOKEN_DAYS:7}
+    idempotency-retention-days: ${HOUSEKEEPING_IDEMPOTENCY_DAYS:7}
+    terminal-push-retention-hours: ${HOUSEKEEPING_TERMINAL_PUSH_HOURS:24}
   kitchen:
-    # Max dish portions waiting/cooking per branch before takeaway & delivery are paused.
+    # Max dish portions waiting/cooking per branch before takeaway orders are paused.
     # Override per branch with branches.kitchen_capacity (PUT /branches/{id}).
     default-capacity: 40
   approval:

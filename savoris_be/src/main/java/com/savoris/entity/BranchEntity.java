@@ -42,12 +42,6 @@ public class BranchEntity {
     @Column
     private Double longitude;
 
-    @Column(name = "open_time")
-    private LocalDateTime openTime;
-
-    @Column(name = "close_time")
-    private LocalDateTime closeTime;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private BranchStatus status = BranchStatus.ACTIVE;

@@ -1,7 +1,7 @@
 # SAVORIS – Từ điển Dữ liệu (Data Dictionary)
 
-> **Cơ sở dữ liệu:** PostgreSQL (tổng hợp từ Flyway `V1` → `V41`)  
-> **Tổng số bảng đang hoạt động:** **52 bảng** (chia thành 8 phân hệ)  
+> **Cơ sở dữ liệu:** PostgreSQL (tổng hợp từ Flyway `V1` → `V52`)  
+> **Tổng số bảng đang hoạt động:** **52 bảng nghiệp vụ** · **554 cột** (chia thành **9 phân hệ**; + `flyway_schema_history` hệ thống)  
 > **Tài liệu liên quan:** [savoris_schema.dbml](./savoris_schema.dbml) · [savoris_erd.md](./savoris_erd.md)
 
 ---
@@ -20,8 +20,6 @@
 | `status` | `varchar(255)` | NOT NULL, CHECK | Trạng thái: `ACTIVE`, `INACTIVE`, `CLOSED` |
 | `manager_id` | `integer` | FK → `staffs(id)` | Quản lý chi nhánh phụ trách |
 | `kitchen_capacity` | `integer` | NULL | Công suất phục vụ của bếp |
-| `open_time` | `timestamp(6)` | NULL | Giờ mở cửa (legacy) |
-| `close_time` | `timestamp(6)` | NULL | Giờ đóng cửa (legacy) |
 | `latitude` | `double precision` | CHECK (-90..90) | Vĩ độ GPS (tìm chi nhánh gần nhất) |
 | `longitude` | `double precision` | CHECK (-180..180) | Kinh độ GPS |
 | `day_cutoff` | `time` | NOT NULL, DEFAULT `'00:00'` | Giờ chốt ngày kinh doanh (vd `02:00`) |
@@ -87,7 +85,7 @@
 
 ---
 
-## Nhóm 2: Nhân sự, Phân quyền RBAC & Kiểm toán (10 bảng)
+## Nhóm 2: Tài khoản vận hành, Phân quyền RBAC & Kiểm toán (8 bảng)
 
 ### 2.1 `staffs` — Tài khoản nhân viên
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
@@ -99,11 +97,9 @@
 | `full_name` | `varchar(255)` | NOT NULL | Họ và tên |
 | `email` | `varchar(255)` | UNIQUE | Email liên hệ |
 | `phone` | `varchar(20)` | NULL | Số điện thoại |
-| `role` | `varchar(255)` | NOT NULL, CHECK | Vai trò chính (legacy): `OWNER`, `BRANCH_MANAGER`, `CASHIER`, `WAITER`, `KITCHEN` |
+| `role` | `varchar(255)` | NOT NULL, CHECK | Vai trò chính (legacy): `OWNER`, `BRANCH_MANAGER`, `CASHIER`, `KITCHEN` |
 | `status` | `varchar(255)` | NOT NULL, CHECK | Trạng thái: `ACTIVE`, `ON_LEAVE`, `LOCKED`, `RESIGNED` |
 | `branch_id` | `integer` | FK → `branches(id)` | Chi nhánh trực thuộc chính |
-| `hourly_rate` | `numeric(12,0)` | NULL | Lương theo giờ (VNĐ) |
-| `hired_at` | `timestamp(6)` | NULL | Ngày bắt đầu làm việc |
 | `last_login_at` | `timestamp(6)` | NULL | Lần đăng nhập gần nhất |
 | `must_change_password` | `boolean` | NOT NULL, DEFAULT `false` | Bắt buộc đổi mật khẩu ở lần đăng nhập kế tiếp |
 | `password_changed_at` | `timestamp(6)` | NULL | Thời điểm đổi mật khẩu gần nhất |
@@ -115,9 +111,8 @@
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã vai trò |
-| `code` | `varchar(50)` | NOT NULL, UNIQUE | Mã vai trò (`OWNER`, `BRANCH_MANAGER`, `CASHIER`, `WAITER`, `KITCHEN`; các vai trò cũ `HOST`, `BAR`, `ACCOUNTANT` có `active = false`) |
+| `code` | `varchar(50)` | NOT NULL, UNIQUE | Mã vai trò (`OWNER`, `BRANCH_MANAGER`, `CASHIER`, `KITCHEN`; các vai trò cũ `WAITER`, `HOST`, `BAR`, `ACCOUNTANT` có `active = false`) |
 | `display_name` | `varchar(100)` | NOT NULL | Tên hiển thị tiếng Việt |
-| `system_role` | `boolean` | NOT NULL, DEFAULT `true` | Vai trò mặc định của hệ thống |
 | `active` | `boolean` | NOT NULL, DEFAULT `true` | Trạng thái còn sử dụng |
 | `created_at` | `timestamp(6)` | NOT NULL | Thời điểm tạo |
 
@@ -141,9 +136,8 @@
 | `id` | `integer` | PK, IDENTITY | Mã bản ghi gán quyền |
 | `staff_id` | `integer` | NOT NULL, FK → `staffs(id)` | Nhân viên được gán |
 | `role_id` | `integer` | NOT NULL, FK → `roles(id)` | Vai trò được gán |
-| `scope_type` | `varchar(20)` | NOT NULL, CHECK | Phạm vi: `GLOBAL`, `BRANCH`, `REGION`, `DEPARTMENT`, `ASSIGNED`, `OWN` |
+| `scope_type` | `varchar(20)` | NOT NULL, CHECK | Phạm vi: `GLOBAL`, `BRANCH` |
 | `branch_id` | `integer` | FK → `branches(id)` | Chi nhánh áp dụng (bắt buộc khi `scope_type = 'BRANCH'`, `NULL` khi `GLOBAL`) |
-| `scope_id` | `varchar(100)` | NULL | Mã phạm vi mở rộng (cho `REGION`/`DEPARTMENT`/`ASSIGNED`/`OWN`) |
 | `source` | `varchar(30)` | NOT NULL, DEFAULT `'MANUAL'` | Nguồn gán (`MANUAL`, `LEGACY_PRIMARY`...) |
 | `status` | `varchar(20)` | NOT NULL, DEFAULT `'ACTIVE'`, CHECK | Trạng thái: `ACTIVE`, `INACTIVE`, `REVOKED` |
 | `valid_from` | `timestamp(6)` | NOT NULL | Hiệu lực từ thời điểm |
@@ -163,27 +157,7 @@
 | `expires_at` | `timestamp(6)` | NOT NULL | Thời điểm hết hạn |
 | `revoked_at` | `timestamp(6)` | NULL | Thời điểm thu hồi (đăng xuất / khóa tài khoản) |
 
-### 2.7 `shifts` — Định nghĩa ca làm việc của chi nhánh
-| Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
-|---|---|---|---|
-| `id` | `integer` | PK, IDENTITY | Mã ca |
-| `branch_id` | `integer` | NOT NULL, FK → `branches(id)` | Chi nhánh |
-| `name` | `varchar(50)` | NOT NULL | Tên ca (vd: Ca sáng, Ca tối) |
-| `start_time` | `time` | NOT NULL | Giờ bắt đầu ca |
-| `end_time` | `time` | NOT NULL | Giờ kết thúc ca |
-
-### 2.8 `staff_shifts` — Phân ca & chấm công nhân viên
-| Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
-|---|---|---|---|
-| `id` | `integer` | PK, IDENTITY | Mã bản ghi phân ca |
-| `staff_id` | `integer` | NOT NULL, FK → `staffs(id)`, UQ(staff_id, work_date, shift_id) | Nhân viên |
-| `shift_id` | `integer` | NOT NULL, FK → `shifts(id)` | Ca làm việc |
-| `work_date` | `date` | NOT NULL | Ngày làm việc |
-| `check_in_at` | `timestamp(6)` | NULL | Thời điểm vào ca |
-| `check_out_at` | `timestamp(6)` | NULL | Thời điểm ra ca |
-| `note` | `varchar(255)` | NULL | Ghi chú chấm công |
-
-### 2.9 `audit_logs` — Nhật ký kiểm toán (Append-only)
+### 2.7 `audit_logs` — Nhật ký kiểm toán (Append-only)
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã log (có trigger chặn `UPDATE`/`DELETE`) |
@@ -200,7 +174,7 @@
 | `request_id` | `varchar(100)` | NULL | Correlation ID của HTTP request |
 | `created_at` | `timestamp(6)` | NOT NULL | Thời điểm ghi nhận |
 
-### 2.10 `idempotency_records` — Chống thực thi trùng lặp giao dịch tiền tệ
+### 2.8 `idempotency_records` — Chống thực thi trùng lặp giao dịch tiền tệ
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `scope` | `varchar(40)` | PK | Nghiệp vụ áp dụng (vd: `PAYMENT`, `REFUND`) |
@@ -212,16 +186,99 @@
 
 ---
 
-## Nhóm 3: Sơ đồ bàn, Đặt bàn & Phiên ăn (6 bảng)
+## Nhóm 3: Nhân sự, Chấm công & Bảng lương HR (4 bảng — `V44` / `V46`)
 
-### 3.1 `areas` — Khu vực bàn ăn trong chi nhánh
+### 3.1 `hr_employees` — Hồ sơ nhân viên thực tế theo chi nhánh
+| Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
+|---|---|---|---|
+| `id` | `integer` | PK, IDENTITY | Mã nhân viên |
+| `branch_id` | `integer` | NOT NULL, FK → `branches(id)` | Chi nhánh làm việc |
+| `code` | `varchar(30)` | NOT NULL, UNIQUE | Mã nhân viên (`NV001`...), cũng dùng đăng nhập Cổng nhân viên |
+| `full_name` | `varchar(150)` | NOT NULL | Họ và tên |
+| `phone` | `varchar(20)` | UNIQUE | Số điện thoại liên hệ |
+| `position` | `varchar(60)` | NOT NULL | Chức danh thực tế (Phục vụ, Phụ bếp, Rửa bát...) |
+| `pay_type` | `varchar(20)` | NOT NULL, CHECK | Kiểu tính lương: `PER_SHIFT`, `HOURLY` |
+| `base_rate` | `numeric(12,2)` | NOT NULL, CHECK (`>= 0`) | Đơn giá lương (VNĐ/ca hoặc VNĐ/giờ) |
+| `overtime_multiplier` | `numeric(4,2)` | NOT NULL, DEFAULT `1.50`, CHECK (`1.00..5.00`) | Hệ số lương tăng ca |
+| `hire_date` | `date` | NOT NULL | Ngày vào làm |
+| `terminated_at` | `date` | NULL, CHECK (`>= hire_date`) | Ngày nghỉ việc |
+| `status` | `varchar(20)` | NOT NULL, DEFAULT `'ACTIVE'`, CHECK | `ACTIVE`, `ON_LEAVE`, `TERMINATED` |
+| `portal_enabled` | `boolean` | NOT NULL, DEFAULT `false` | Bật/tắt quyền truy cập Cổng nhân viên (`/nhan-vien`) |
+| `password_hash` | `varchar(255)` | NULL | Mật khẩu Cổng nhân viên |
+| `must_change_password` | `boolean` | NOT NULL, DEFAULT `false` | Ép đổi mật khẩu lần đầu |
+| `last_login_at` | `timestamp(6)` | NULL | Lần đăng nhập Cổng nhân viên gần nhất |
+| `notes` | `varchar(500)` | NULL | Ghi chú hồ sơ HR |
+| `created_at` | `timestamp(6)` | NOT NULL | Thời điểm tạo |
+| `updated_at` | `timestamp(6)` | NOT NULL | Thời điểm cập nhật |
+
+### 3.2 `hr_work_shifts` — Ca làm việc mẫu của chi nhánh
+| Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
+|---|---|---|---|
+| `id` | `integer` | PK, IDENTITY | Mã ca mẫu |
+| `branch_id` | `integer` | NOT NULL, FK → `branches(id)`, UQ(branch_id, name) | Chi nhánh |
+| `name` | `varchar(80)` | NOT NULL | Tên ca (Ca Sáng, Ca Chiều...) |
+| `start_time` | `time(6)` | NOT NULL | Giờ bắt đầu |
+| `end_time` | `time(6)` | NOT NULL | Giờ kết thúc |
+| `standard_hours` | `numeric(4,2)` | NOT NULL, CHECK (`> 0 AND <= 24`) | Số giờ chuẩn của ca |
+| `work_units` | `numeric(4,2)` | NOT NULL, DEFAULT `1.00`, CHECK (`> 0 AND <= 3`) | Số công quy đổi chuẩn của ca |
+| `active` | `boolean` | NOT NULL, DEFAULT `true` | Trạng thái còn sử dụng |
+| `created_at` | `timestamp(6)` | NOT NULL | Thời điểm tạo |
+| `updated_at` | `timestamp(6)` | NOT NULL | Thời điểm cập nhật |
+
+### 3.3 `hr_attendance_records` — Bảng điểm danh & tính công/lương hàng ngày
+| Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
+|---|---|---|---|
+| `id` | `integer` | PK, IDENTITY | Mã bản ghi chấm công |
+| `branch_id` | `integer` | NOT NULL, FK → `branches(id)` | Chi nhánh |
+| `employee_id` | `integer` | NOT NULL, FK → `hr_employees(id)`, UQ(employee_id, work_date, shift_id) | Nhân viên |
+| `shift_id` | `integer` | NOT NULL, FK → `hr_work_shifts(id)` | Ca làm việc |
+| `work_date` | `date` | NOT NULL | Ngày làm việc |
+| `status` | `varchar(25)` | NOT NULL, CHECK | `PRESENT`, `LATE`, `HALF_DAY`, `ABSENT_EXCUSED`, `ABSENT_UNEXCUSED` |
+| `work_units` | `numeric(4,2)` | NOT NULL, DEFAULT `0.00`, CHECK (`0..3`) | Số công thực tế ghi nhận |
+| `worked_hours` | `numeric(5,2)` | NOT NULL, DEFAULT `0.00`, CHECK (`0..24`) | Số giờ làm thực tế |
+| `overtime_hours` | `numeric(5,2)` | NOT NULL, DEFAULT `0.00`, CHECK (`0..12`) | Số giờ tăng ca |
+| `late_minutes` | `integer` | NOT NULL, DEFAULT `0`, CHECK (`0..600`) | Số phút đi muộn |
+| `shift_name_snapshot` | `varchar(80)` | NOT NULL | Snapshot tên ca |
+| `shift_standard_hours_snapshot` | `numeric(4,2)` | NOT NULL, CHECK (`> 0`) | Snapshot giờ chuẩn của ca |
+| `shift_work_units_snapshot` | `numeric(4,2)` | NOT NULL, DEFAULT `1.00`, CHECK (`> 0 AND <= 3`) | Snapshot công quy đổi của ca |
+| `pay_type_snapshot` | `varchar(20)` | NOT NULL, CHECK | Snapshot kiểu tính lương (`PER_SHIFT`, `HOURLY`) |
+| `rate_snapshot` | `numeric(12,2)` | NOT NULL, CHECK (`>= 0`) | Snapshot đơn giá lương |
+| `overtime_multiplier_snapshot` | `numeric(4,2)` | NOT NULL, DEFAULT `1.50`, CHECK (`>= 1.00`) | Snapshot hệ số tăng ca |
+| `regular_pay_amount` | `numeric(14,2)` | NOT NULL, DEFAULT `0.00` | Tiền công thường làm tròn VNĐ |
+| `overtime_pay_amount` | `numeric(14,2)` | NOT NULL, DEFAULT `0.00` | Tiền tăng ca làm tròn VNĐ |
+| `total_pay_amount` | `numeric(14,2)` | NOT NULL, DEFAULT `0.00` | Tổng tiền công ngày |
+| `note` | `varchar(500)` | NULL | Ghi chú giải trình |
+| `marked_by_staff_id` | `integer` | FK → `staffs(id)` | Quản lý chấm công |
+| `created_at` | `timestamp(6)` | NOT NULL | Thời điểm tạo |
+| `updated_at` | `timestamp(6)` | NOT NULL | Thời điểm cập nhật |
+
+### 3.4 `hr_attendance_periods` — Khóa / chốt kỳ công tháng
+| Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
+|---|---|---|---|
+| `id` | `integer` | PK, IDENTITY | Mã kỳ công |
+| `branch_id` | `integer` | NOT NULL, FK → `branches(id)`, UQ(branch_id, year_month) | Chi nhánh |
+| `year_month` | `varchar(7)` | NOT NULL, CHECK (`^[0-9]{4}-(0[1-9]|1[0-2])$`) | Tháng (`YYYY-MM`) |
+| `status` | `varchar(16)` | NOT NULL, DEFAULT `'OPEN'`, CHECK | `OPEN`, `LOCKED` |
+| `locked_by_staff_id` | `integer` | FK → `staffs(id)` | Nhân viên chốt khóa |
+| `locked_at` | `timestamp(6)` | NULL | Thời điểm chốt khóa |
+| `reopened_by_staff_id` | `integer` | FK → `staffs(id)` | Chủ chuỗi mở khóa điều chỉnh |
+| `reopened_at` | `timestamp(6)` | NULL | Thời điểm mở khóa |
+| `reopen_reason` | `varchar(500)` | NULL | Lý do mở khóa |
+| `created_at` | `timestamp(6)` | NOT NULL | Thời điểm tạo |
+| `updated_at` | `timestamp(6)` | NOT NULL | Thời điểm cập nhật |
+
+---
+
+## Nhóm 4: Sơ đồ bàn, Đặt bàn & Phiên ăn (6 bảng)
+
+### 4.1 `areas` — Khu vực bàn ăn trong chi nhánh
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã khu vực |
 | `branch_id` | `integer` | NOT NULL, FK → `branches(id)`, UQ(branch_id, name) | Chi nhánh |
 | `name` | `varchar(100)` | NOT NULL | Tên khu vực (vd: Tầng 1, Phòng VIP, Sân vườn) |
 
-### 3.2 `dining_tables` — Bàn ăn
+### 4.2 `dining_tables` — Bàn ăn
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã bàn |
@@ -229,9 +286,8 @@
 | `name` | `varchar(20)` | NOT NULL | Tên / số bàn (vd: `B01`, `VIP1`) |
 | `capacity` | `integer` | NOT NULL | Số ghế tối đa |
 | `status` | `varchar(255)` | NOT NULL, CHECK | Trạng thái: `AVAILABLE`, `RESERVED`, `OCCUPIED`, `AWAITING_PAYMENT`, `CLEANING`, `MAINTENANCE` |
-| `assigned_waiter_id` | `integer` | FK → `staffs(id)` | Nhân viên phục vụ được phân công bàn này |
 
-### 3.3 `reservations` — Đơn đặt bàn
+### 4.3 `reservations` — Đơn đặt bàn
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã đặt bàn |
@@ -256,7 +312,7 @@
 | `created_at` | `timestamp(6)` | NOT NULL | Thời điểm tạo |
 | `updated_at` | `timestamp(6)` | NOT NULL | Thời điểm cập nhật |
 
-### 3.4 `reservation_status_history` — Lịch sử chuyển trạng thái đặt bàn
+### 4.4 `reservation_status_history` — Lịch sử chuyển trạng thái đặt bàn
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã lịch sử |
@@ -267,7 +323,7 @@
 | `reason` | `varchar(500)` | NULL | Lý do chuyển trạng thái |
 | `changed_at` | `timestamp(6)` | NOT NULL | Thời điểm chuyển |
 
-### 3.5 `reservation_waitlist` — Danh sách chờ bàn
+### 4.5 `reservation_waitlist` — Danh sách chờ bàn
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã hàng đợi |
@@ -282,7 +338,7 @@
 | `notified_at` | `timestamp(6)` | NULL | Thời điểm gọi thông báo có bàn |
 | `seated_at` | `timestamp(6)` | NULL | Thời điểm xếp vào bàn |
 
-### 3.6 `dining_sessions` — Phiên phục vụ tại bàn
+### 4.6 `dining_sessions` — Phiên phục vụ tại bàn
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã phiên ăn |
@@ -299,9 +355,9 @@
 
 ---
 
-## Nhóm 4: Thực đơn, Định lượng & Đánh giá (5 bảng)
+## Nhóm 5: Thực đơn, Định lượng & Đánh giá (5 bảng)
 
-### 4.1 `menu_categories` — Danh mục món ăn
+### 5.1 `menu_categories` — Danh mục món ăn
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã danh mục |
@@ -309,7 +365,7 @@
 | `sort_order` | `integer` | NOT NULL | Thứ tự hiển thị |
 | `is_active` | `boolean` | NOT NULL | Bật/tắt hiển thị danh mục |
 
-### 4.2 `menu_items` — Món ăn / Đồ uống toàn chuỗi
+### 5.2 `menu_items` — Món ăn / Đồ uống toàn chuỗi
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã món |
@@ -328,7 +384,7 @@
 | `updated_at` | `timestamp(6)` | NOT NULL | Thời điểm cập nhật |
 | `deleted_at` | `timestamp(6)` | NULL | Thời điểm xóa mềm |
 
-### 4.3 `branch_menu_items` — Ghi đè giá & trạng thái món theo chi nhánh
+### 5.3 `branch_menu_items` — Ghi đè giá & trạng thái món theo chi nhánh
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã bản ghi |
@@ -338,7 +394,7 @@
 | `is_available` | `boolean` | NOT NULL | Còn hàng hay tạm hết trong ngày |
 | `offered` | `boolean` | NOT NULL, DEFAULT `true` | Chi nhánh có kinh doanh món này hay không |
 
-### 4.4 `recipes` — Công thức định lượng nguyên liệu của món
+### 5.4 `recipes` — Công thức định lượng nguyên liệu của món
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã định lượng |
@@ -346,7 +402,7 @@
 | `ingredient_id` | `integer` | NOT NULL, FK → `ingredients(id)` | Nguyên liệu cấu thành |
 | `quantity` | `numeric(12,3)` | NOT NULL | Định lượng nguyên liệu cho 1 đơn vị món |
 
-### 4.5 `dish_reviews` — Đánh giá & nhận xét món ăn của khách hàng
+### 5.5 `dish_reviews` — Đánh giá & nhận xét món ăn của khách hàng
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `serial` | PK | Mã đánh giá |
@@ -362,15 +418,15 @@
 
 ---
 
-## Nhóm 5: Đơn hàng, Bếp & Phê duyệt (4 bảng)
+## Nhóm 6: Đơn hàng, Bếp & Phê duyệt (4 bảng)
 
-### 5.1 `orders` — Đơn hàng (Tại bàn & Mang về)
+### 6.1 `orders` — Đơn hàng (Tại bàn & Mang về)
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã đơn hàng |
 | `code` | `varchar(30)` | NOT NULL, UNIQUE | Mã đơn hiển thị |
 | `branch_id` | `integer` | NOT NULL, FK → `branches(id)` | Chi nhánh xử lý đơn |
-| `type` | `varchar(255)` | NOT NULL, CHECK | Loại đơn: `DINE_IN`, `TAKEAWAY`, `DELIVERY` |
+| `type` | `varchar(255)` | NOT NULL, CHECK | Loại đơn: `DINE_IN`, `TAKEAWAY` |
 | `status` | `varchar(255)` | NOT NULL, CHECK | Trạng thái tổng: `AWAITING_PAYMENT`, `OPEN`, `COMPLETED`, `CANCELLED` |
 | `order_source` | `varchar(20)` | NOT NULL, DEFAULT `'POS'`, CHECK | Nguồn tạo: `POS`, `WEB_TAKEAWAY` |
 | `table_id` | `integer` | FK → `dining_tables(id)` | Bàn ăn (với `DINE_IN`) |
@@ -378,7 +434,6 @@
 | `reservation_id` | `integer` | FK → `reservations(id)` | Đơn đặt bàn liên kết |
 | `customer_id` | `integer` | FK → `customers(id)` | Khách hàng thành viên |
 | `promotion_id` | `integer` | FK → `promotions(id)` | Chương trình khuyến mãi áp dụng |
-| `guest_count` | `integer` | NULL | Số khách |
 | `guest_name` | `varchar(100)` | NULL | Tên khách đặt mang về web |
 | `guest_phone` | `varchar(20)` | NULL | SĐT khách đặt mang về web |
 | `pay_method` | `varchar(20)` | CHECK | Phương thức khách chọn trên web: `CASH`, `BANK_TRANSFER` |
@@ -408,15 +463,13 @@
 | `refund_due_at` | `timestamp(6)` | NULL | Mốc phát sinh nghĩa vụ hoàn tiền chuyển khoản |
 | `refund_settled_at` | `timestamp(6)` | NULL | Thời điểm đã hoàn tất hoàn tiền cho khách |
 | `refund_settled_by` | `integer` | FK → `staffs(id)` | Nhân viên xác nhận đã hoàn tiền |
-| `bill_requested_at` | `timestamp(6)` | NULL | Thời điểm phục vụ yêu cầu thanh toán |
-| `bill_requested_by` | `integer` | FK → `staffs(id)` | Nhân viên yêu cầu tính tiền |
 | `opened_by` | `integer` | FK → `staffs(id)` | Nhân viên mở đơn (`NULL` nếu web takeaway) |
 | `opened_at` | `timestamp(6)` | NOT NULL | Thời điểm mở đơn |
 | `closed_by` | `integer` | FK → `staffs(id)` | Nhân viên đóng đơn |
 | `closed_at` | `timestamp(6)` | NULL | Thời điểm đóng đơn |
 | `updated_at` | `timestamp(6)` | NOT NULL | Thời điểm cập nhật |
 
-### 5.2 `order_items` — Chi tiết dòng món trong đơn hàng
+### 6.2 `order_items` — Chi tiết dòng món trong đơn hàng
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã dòng món |
@@ -446,7 +499,7 @@
 | `ready_at` | `timestamp(6)` | NULL | Thời điểm bếp báo xong |
 | `updated_at` | `timestamp(6)` | NOT NULL | Thời điểm cập nhật |
 
-### 5.3 `push_subscriptions` — Đăng ký Web Push cho khách mang về
+### 6.3 `push_subscriptions` — Đăng ký Web Push cho khách mang về
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã đăng ký |
@@ -456,7 +509,7 @@
 | `auth` | `varchar(100)` | NOT NULL | Secret xác thực Web Push |
 | `created_at` | `timestamp(6)` | NOT NULL | Thời điểm đăng ký |
 
-### 5.4 `approval_requests` — Yêu cầu phê duyệt nghiệp vụ nhạy cảm
+### 6.4 `approval_requests` — Yêu cầu phê duyệt nghiệp vụ nhạy cảm
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã yêu cầu duyệt |
@@ -481,9 +534,9 @@
 
 ---
 
-## Nhóm 6: Thanh toán, Hoàn tiền & Ca thu ngân (4 bảng)
+## Nhóm 7: Thanh toán, Hoàn tiền, Webhook & Ca thu ngân (5 bảng)
 
-### 6.1 `payments` — Giao dịch thanh toán hóa đơn (1-1 với đơn hàng)
+### 7.1 `payments` — Giao dịch thanh toán hóa đơn (1-1 với đơn hàng)
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã thanh toán |
@@ -499,7 +552,7 @@
 | `refunded_by` | `integer` | FK → `staffs(id)` | Người hoàn tiền (legacy) |
 | `refunded_at` | `timestamp(6)` | NULL | Thời điểm hoàn tiền (legacy) |
 
-### 6.2 `payment_tenders` — Chi tiết tách phương thức thanh toán (Split Tender)
+### 7.2 `payment_tenders` — Chi tiết tách phương thức thanh toán (Split Tender)
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã dòng phương thức |
@@ -510,7 +563,7 @@
 | `change_amount` | `numeric(14,0)` | NULL | Tiền thừa (nếu `CASH`) |
 | `reference_code` | `varchar(100)` | NULL | Mã giao dịch đối chiếu |
 
-### 6.3 `refunds` — Bản ghi hoàn tiền (hỗ trợ hoàn từng phần)
+### 7.3 `refunds` — Bản ghi hoàn tiền (hỗ trợ hoàn từng phần)
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã hoàn tiền |
@@ -530,8 +583,9 @@
 | `refunded_at` | `timestamp(6)` | NULL, CHECK | Thời điểm hoàn tất (bắt buộc khi `status = 'REFUNDED'`) |
 | `external_reference` | `varchar(100)` | NULL | Mã giao dịch hoàn tiền ngân hàng/thẻ |
 | `failure_reason` | `varchar(500)` | NULL | Lý do lỗi nếu hoàn tiền thất bại |
+| `cash_session_id` | `integer` | FK → `cash_sessions(id)` | Ca thu ngân phát sinh khoản hoàn tiền |
 
-### 6.4 `cash_sessions` — Ca két tiền của thu ngân
+### 7.4 `cash_sessions` — Ca két tiền của thu ngân
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã ca két |
@@ -550,11 +604,22 @@
 | `counted_cash` | `numeric(12,0)` | NULL | Tiền mặt thực tế kiểm đếm lúc chốt ca |
 | `note` | `varchar(500)` | NULL | Ghi chú chênh lệch két |
 
+### 7.5 `sepay_webhook_events` — Nhật ký chống trùng lặp webhook SePay
+| Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
+|---|---|---|---|
+| `id` | `bigint` | PK, IDENTITY | Mã bản ghi |
+| `sepay_tx_id` | `bigint` | NOT NULL, UNIQUE | Mã giao dịch SePay gửi sang |
+| `reference_code` | `varchar(100)` | NULL | Mã tham chiếu ngân hàng |
+| `order_code` | `varchar(50)` | NULL | Mã đơn hàng khớp nội dung chuyển khoản |
+| `transfer_amount` | `numeric(14,0)` | NOT NULL | Số tiền chuyển khoản nhận được |
+| `outcome` | `varchar(40)` | NOT NULL | Kết quả xử lý webhook |
+| `received_at` | `timestamp` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm nhận webhook |
+
 ---
 
-## Nhóm 7: Khách hàng, Khuyến mãi & CSKH (6 bảng)
+## Nhóm 8: Khách hàng, Khuyến mãi & CSKH (6 bảng)
 
-### 7.1 `customers` — Hồ sơ khách hàng thành viên
+### 8.1 `customers` — Hồ sơ khách hàng thành viên
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã khách hàng |
@@ -567,9 +632,10 @@
 | `tier` | `varchar(20)` | NOT NULL, DEFAULT `'BRONZE'`, CHECK | Hạng thành viên: `BRONZE`, `SILVER`, `GOLD`, `PLATINUM` |
 | `password_hash` | `varchar(255)` | NULL | Mật khẩu đăng nhập cổng khách hàng (nếu đã đăng ký) |
 | `last_login_at` | `timestamp` | NULL | Lần đăng nhập gần nhất |
+| `registered_branch_id` | `integer` | FK → `branches(id)` | Chi nhánh tạo/sở hữu hồ sơ khách hàng |
 | `created_at` | `timestamp(6)` | NOT NULL | Thời điểm tạo hồ sơ |
 
-### 7.2 `point_transactions` — Lịch sử tích / tiêu điểm thưởng
+### 8.2 `point_transactions` — Lịch sử tích / tiêu điểm thưởng
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã giao dịch điểm |
@@ -579,7 +645,7 @@
 | `note` | `varchar(255)` | NULL | Diễn giải giao dịch |
 | `created_at` | `timestamp(6)` | NOT NULL | Thời điểm phát sinh |
 
-### 7.3 `promotions` — Chương trình khuyến mãi / mã giảm giá
+### 8.3 `promotions` — Chương trình khuyến mãi / mã giảm giá
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã khuyến mãi |
@@ -595,14 +661,14 @@
 | `end_at` | `timestamp(6)` | NOT NULL | Thời điểm hết hiệu lực |
 | `is_active` | `boolean` | NOT NULL | Bật/tắt chương trình |
 
-### 7.4 `promotion_branches` — Phạm vi chi nhánh áp dụng khuyến mãi
+### 8.4 `promotion_branches` — Phạm vi chi nhánh áp dụng khuyến mãi
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã bản ghi |
 | `promotion_id` | `integer` | NOT NULL, FK → `promotions(id)`, UQ(promotion_id, branch_id) | Chương trình khuyến mãi |
 | `branch_id` | `integer` | NOT NULL, FK → `branches(id)` | Chi nhánh được áp dụng |
 
-### 7.5 `support_tickets` — Phiếu hỗ trợ / chăm sóc khách hàng
+### 8.5 `support_tickets` — Phiếu hỗ trợ / chăm sóc khách hàng
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã phiếu hỗ trợ |
@@ -613,7 +679,6 @@
 | `customer_id` | `integer` | FK → `customers(id)` | Tự liên kết hồ sơ CRM nếu khớp SĐT |
 | `branch_id` | `integer` | FK → `branches(id)` | Chi nhánh tiếp nhận xử lý |
 | `issue` | `varchar(2000)` | NOT NULL | Mô tả vấn đề ban đầu |
-| `conversation_context` | `varchar(4000)` | NULL | Ngữ cảnh hội thoại trợ lý trước khi chuyển nhân viên |
 | `status` | `varchar(20)` | NOT NULL, DEFAULT `'OPEN'`, CHECK | `OPEN`, `IN_PROGRESS`, `RESOLVED` |
 | `assigned_staff_id` | `integer` | FK → `staffs(id)` | Nhân viên đang phụ trách |
 | `created_at` | `timestamp(6)` | NOT NULL | Thời điểm tạo |
@@ -621,21 +686,21 @@
 | `resolved_at` | `timestamp(6)` | NULL, CHECK | Thời điểm giải quyết xong (bắt buộc khi `status = 'RESOLVED'`) |
 | `resolved_by` | `integer` | FK → `staffs(id)` | Nhân viên đóng phiếu |
 
-### 7.6 `support_messages` — Tin nhắn trao đổi trong phiếu hỗ trợ
+### 8.6 `support_messages` — Tin nhắn trao đổi trong phiếu hỗ trợ
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã tin nhắn |
 | `ticket_id` | `integer` | NOT NULL, FK → `support_tickets(id)` | Phiếu hỗ trợ |
-| `sender_type` | `varchar(20)` | NOT NULL, CHECK | Người gửi: `CUSTOMER`, `STAFF`, `ASSISTANT` |
+| `sender_type` | `varchar(20)` | NOT NULL, CHECK | Người gửi: `CUSTOMER`, `STAFF` |
 | `staff_id` | `integer` | FK → `staffs(id)`, CHECK | Nhân viên gửi (bắt buộc khi `sender_type = 'STAFF'`, ngược lại `NULL`) |
 | `body` | `varchar(2000)` | NOT NULL | Nội dung tin nhắn |
 | `created_at` | `timestamp(6)` | NOT NULL | Thời điểm gửi |
 
 ---
 
-## Nhóm 8: Kho, Nhập hàng, Điều chuyển & Giá vốn (11 bảng)
+## Nhóm 9: Kho, Nhập hàng & Giá vốn (8 bảng)
 
-### 8.1 `ingredients` — Danh mục nguyên liệu
+### 9.1 `ingredients` — Danh mục nguyên liệu
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã nguyên liệu |
@@ -644,7 +709,7 @@
 | `unit` | `varchar(20)` | NOT NULL | Đơn vị tính chuẩn (`kg`, `g`, `l`, `ml`, `quả`...) |
 | `min_stock` | `numeric(12,3)` | NOT NULL | Ngưỡng tồn kho tối thiểu cảnh báo sắp hết |
 
-### 8.2 `branch_inventories` — Tồn kho & giá vốn bình quân theo chi nhánh
+### 9.2 `branch_inventories` — Tồn kho & giá vốn bình quân theo chi nhánh
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã bản ghi tồn kho |
@@ -654,14 +719,13 @@
 | `avg_unit_cost` | `numeric(14,2)` | NOT NULL, DEFAULT `0` | Giá vốn bình quân gia quyền tại chi nhánh |
 | `updated_at` | `timestamp(6)` | NOT NULL | Thời điểm cập nhật tồn gần nhất |
 
-### 8.3 `inventory_batches` — Lô hàng tồn kho theo hạn sử dụng (FEFO)
+### 9.3 `inventory_batches` — Lô hàng tồn kho theo hạn sử dụng (FEFO)
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã lô hàng |
 | `branch_id` | `integer` | NOT NULL, FK → `branches(id)` | Chi nhánh lưu kho |
 | `ingredient_id` | `integer` | NOT NULL, FK → `ingredients(id)` | Nguyên liệu |
 | `purchase_order_id` | `integer` | FK → `purchase_orders(id)` | Đơn nhập hàng tạo lô (nếu nhập từ NCC) |
-| `stock_transfer_id` | `integer` | FK → `stock_transfers(id)` | Phiếu điều chuyển tạo lô (nếu nhận từ chi nhánh khác) |
 | `batch_code` | `varchar(60)` | NOT NULL | Mã lô |
 | `received_quantity` | `numeric(12,3)` | NOT NULL, CHECK (`> 0`) | Số lượng nhập ban đầu của lô |
 | `remaining_quantity` | `numeric(12,3)` | NOT NULL, CHECK (`0..received_quantity`) | Số lượng còn lại trong lô |
@@ -670,23 +734,22 @@
 | `received_at` | `timestamp(6)` | NOT NULL | Thời điểm nhập lô |
 | `created_by` | `integer` | FK → `staffs(id)` | Nhân viên nhập lô |
 
-### 8.4 `stock_movements` — Sổ cái xuất / nhập / điều chỉnh kho
+### 9.4 `stock_movements` — Sổ cái xuất / nhập / điều chỉnh kho
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã bút toán kho |
 | `branch_id` | `integer` | NOT NULL, FK → `branches(id)` | Chi nhánh phát sinh |
 | `ingredient_id` | `integer` | NOT NULL, FK → `ingredients(id)` | Nguyên liệu |
-| `type` | `varchar(255)` | NOT NULL, CHECK | `IMPORT`, `EXPORT_USAGE`, `EXPORT_KITCHEN`, `TRANSFER_IN`, `TRANSFER_OUT`, `WASTE`, `ADJUSTMENT` |
+| `type` | `varchar(255)` | NOT NULL, CHECK | `IMPORT`, `EXPORT_USAGE`, `EXPORT_KITCHEN`, `WASTE`, `ADJUSTMENT` |
 | `quantity` | `numeric(12,3)` | NOT NULL | Số lượng biến động |
 | `unit_cost` | `numeric(12,0)` | NULL | Đơn giá tại thời điểm giao dịch |
 | `order_id` | `integer` | FK → `orders(id)` | Đơn hàng trừ kho (nếu `EXPORT_USAGE`) |
 | `purchase_order_id` | `integer` | FK → `purchase_orders(id)` | Phiếu nhập NCC (nếu `IMPORT`) |
-| `related_branch_id` | `integer` | FK → `branches(id)` | Chi nhánh đối ứng (khi `TRANSFER_IN`/`TRANSFER_OUT`) |
 | `note` | `varchar(255)` | NULL | Ghi chú / lý do hao hụt, điều chỉnh |
 | `created_by` | `integer` | FK → `staffs(id)` | Nhân viên thực hiện |
 | `created_at` | `timestamp(6)` | NOT NULL | Thời điểm ghi nhận |
 
-### 8.5 `suppliers` — Danh mục nhà cung cấp
+### 9.5 `suppliers` — Danh mục nhà cung cấp
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã nhà cung cấp |
@@ -697,7 +760,7 @@
 | `address` | `varchar(500)` | NULL | Địa chỉ |
 | `is_active` | `boolean` | NOT NULL | Trạng thái còn hợp tác |
 
-### 8.6 `purchase_orders` — Đơn đặt nhập hàng (PO) & theo dõi công nợ NCC
+### 9.6 `purchase_orders` — Đơn đặt nhập hàng (PO) & theo dõi công nợ NCC
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã đơn nhập |
@@ -715,7 +778,7 @@
 | `ordered_at` | `timestamp(6)` | NULL | Thời điểm gửi đặt hàng |
 | `received_at` | `timestamp(6)` | NULL | Thời điểm nhận đủ hàng |
 
-### 8.7 `purchase_order_items` — Chi tiết nguyên liệu trong đơn nhập
+### 9.7 `purchase_order_items` — Chi tiết nguyên liệu trong đơn nhập
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã dòng chi tiết |
@@ -725,18 +788,7 @@
 | `received_quantity` | `numeric(12,3)` | NULL | Tổng số lượng đã thực nhận |
 | `unit_price` | `numeric(12,0)` | NOT NULL | Đơn giá nhập |
 
-### 8.8 `purchase_order_receipts` — Nhật ký từng đợt nhận hàng (nhận từng phần)
-| Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
-|---|---|---|---|
-| `id` | `integer` | PK, IDENTITY | Mã phiếu nhận |
-| `purchase_order_id` | `integer` | NOT NULL, FK → `purchase_orders(id)` | Đơn nhập hàng |
-| `branch_id` | `integer` | NOT NULL, FK → `branches(id)` | Chi nhánh nhận |
-| `total_received_amount` | `numeric(14,0)` | NOT NULL, DEFAULT `0` | Giá trị hàng nhận trong đợt này |
-| `note` | `varchar(500)` | NULL | Ghi chú kiểm nhận |
-| `received_by` | `integer` | NOT NULL, FK → `staffs(id)` | Nhân viên nhận hàng |
-| `received_at` | `timestamp(6)` | NOT NULL | Thời điểm nhận |
-
-### 8.9 `supplier_payments` — Lịch sử thanh toán công nợ nhà cung cấp
+### 9.8 `supplier_payments` — Lịch sử thanh toán công nợ nhà cung cấp
 | Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
 |---|---|---|---|
 | `id` | `integer` | PK, IDENTITY | Mã phiếu chi NCC |
@@ -749,35 +801,3 @@
 | `note` | `varchar(500)` | NULL | Ghi chú |
 | `paid_by` | `integer` | NOT NULL, FK → `staffs(id)` | Nhân viên ghi nhận thanh toán |
 | `paid_at` | `timestamp(6)` | NOT NULL | Thời điểm thanh toán |
-
-### 8.10 `stock_transfers` — Phiếu điều chuyển kho giữa các chi nhánh
-| Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
-|---|---|---|---|
-| `id` | `integer` | PK, IDENTITY | Mã phiếu điều chuyển |
-| `code` | `varchar(30)` | NOT NULL, UNIQUE | Mã chứng từ hiển thị |
-| `from_branch_id` | `integer` | NOT NULL, FK → `branches(id)`, CHECK (`<> to_branch_id`) | Chi nhánh xuất đi |
-| `to_branch_id` | `integer` | NOT NULL, FK → `branches(id)` | Chi nhánh nhận về |
-| `status` | `varchar(20)` | NOT NULL, DEFAULT `'REQUESTED'`, CHECK | `REQUESTED`, `APPROVED`, `IN_TRANSIT`, `RECEIVED`, `CANCELLED` |
-| `note` | `varchar(500)` | NULL | Ghi chú điều chuyển |
-| `requested_by` | `integer` | NOT NULL, FK → `staffs(id)` | Người yêu cầu |
-| `requested_at` | `timestamp(6)` | NOT NULL | Thời điểm yêu cầu |
-| `approved_by` | `integer` | FK → `staffs(id)` | Người phê duyệt |
-| `approved_at` | `timestamp(6)` | NULL | Thời điểm duyệt |
-| `dispatched_by` | `integer` | FK → `staffs(id)` | Người xuất kho gửi đi |
-| `dispatched_at` | `timestamp(6)` | NULL | Thời điểm xuất gửi |
-| `received_by` | `integer` | FK → `staffs(id)` | Người xác nhận nhận hàng |
-| `received_at` | `timestamp(6)` | NULL | Thời điểm nhận hàng |
-| `cancelled_by` | `integer` | FK → `staffs(id)` | Người hủy phiếu |
-| `cancelled_at` | `timestamp(6)` | NULL | Thời điểm hủy |
-
-### 8.11 `stock_transfer_items` — Chi tiết nguyên liệu điều chuyển kho
-| Cột | Kiểu dữ liệu | Ràng buộc / Khóa | Mô tả |
-|---|---|---|---|
-| `id` | `integer` | PK, IDENTITY | Mã dòng điều chuyển |
-| `stock_transfer_id` | `integer` | NOT NULL, FK → `stock_transfers(id)` ON DELETE CASCADE, UQ(stock_transfer_id, ingredient_id) | Phiếu điều chuyển |
-| `ingredient_id` | `integer` | NOT NULL, FK → `ingredients(id)` | Nguyên liệu |
-| `requested_quantity` | `numeric(12,3)` | NOT NULL, CHECK (`> 0`) | Số lượng yêu cầu chuyển |
-| `dispatched_quantity` | `numeric(12,3)` | NULL | Số lượng thực tế chi nhánh nguồn xuất đi |
-| `received_quantity` | `numeric(12,3)` | NULL | Số lượng thực tế chi nhánh đích nhận được |
-| `unit_cost_snapshot` | `numeric(14,2)` | NULL | Snapshot giá vốn đơn vị lúc xuất đi |
-| `expiry_date` | `date` | NULL | Hạn sử dụng của lô chuyển |

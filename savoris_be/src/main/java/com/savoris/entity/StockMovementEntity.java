@@ -45,9 +45,6 @@ public class StockMovementEntity {
     @Column(name = "order_id")
     private Integer orderId;
 
-    @Column(name = "related_branch_id")
-    private Integer relatedBranchId;
-
     @Column(length = 255)
     private String note;
 
