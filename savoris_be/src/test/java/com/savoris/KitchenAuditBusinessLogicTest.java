@@ -1,6 +1,7 @@
 package com.savoris;
 
 import com.jayway.jsonpath.JsonPath;
+import com.savoris.constant.BranchStatus;
 import com.savoris.constant.KitchenStation;
 import com.savoris.constant.StaffRole;
 import com.savoris.entity.BranchEntity;
@@ -235,5 +236,96 @@ class KitchenAuditBusinessLogicTest extends IntegrationTestSupport {
         mockMvc.perform(put("/branches/" + otherBranch.getId() + "/menu/" + pho.getId() + "/availability").with(as(chef))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"available\":true}"))
             .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void soldOutLifecycle_blocksDineInAddItemsAndWebTakeaway_isolatesBranches_andGuardsClosedBranch() throws Exception {
+        // Pre-existing open dine-in order on table(branch, 1) created BEFORE dish sells out
+        String openDineIn = mockMvc.perform(post("/orders").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
+                .content(orderJson(branch, "DINE_IN", table(branch, 1), dish(pho, 1))))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        int openOrderId = JsonPath.read(openDineIn, "$.id");
+        int openItemId = JsonPath.read(openDineIn, "$.items[0].id");
+
+        // 1. KITCHEN marks pho sold out -> branch menus show available=false, otherBranch remains available=true
+        mockMvc.perform(put("/branches/" + branch.getId() + "/menu/" + pho.getId() + "/availability").with(as(chef))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"available\":false}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.available").value(false));
+
+        mockMvc.perform(get("/branches/" + branch.getId() + "/menu").with(as(cashier)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.menuItemId == " + pho.getId() + ")].available").value(false));
+        mockMvc.perform(get("/public/branches/" + branch.getId() + "/menu"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.menu[?(@.menuItemId == " + pho.getId() + ")].available").value(false));
+        mockMvc.perform(get("/public/branches/" + otherBranch.getId() + "/menu"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.menu[?(@.menuItemId == " + pho.getId() + ")].available").value(true));
+
+        // 2. Existing open item still completes normally through kitchen and serving
+        mockMvc.perform(put("/kitchen/items/" + openItemId + "/start").with(as(chef))).andExpect(status().isOk());
+        mockMvc.perform(put("/kitchen/items/" + openItemId + "/ready").with(as(chef))).andExpect(status().isOk());
+        mockMvc.perform(put("/kitchen/items/" + openItemId + "/served").with(as(cashier))).andExpect(status().isOk());
+
+        // 3. New dine-in, add-items to open order, and web takeaway at branch ALL fail (409 MENU_ITEM_UNAVAILABLE)
+        mockMvc.perform(post("/orders").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
+                .content(orderJson(branch, "DINE_IN", table(branch, 2), dish(pho, 1))))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("MENU_ITEM_UNAVAILABLE"));
+
+        mockMvc.perform(post("/orders/" + openOrderId + "/items").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"items\":[{\"menuItemId\":" + pho.getId() + ",\"quantity\":1}]}"))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("MENU_ITEM_UNAVAILABLE"));
+
+        mockMvc.perform(post("/public/takeaway-orders").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"branchId\":" + branch.getId() + ",\"guestName\":\"Khách A\",\"guestPhone\":\"0911223344\","
+                    + "\"payMethod\":\"CASH\",\"items\":[{\"menuItemId\":" + pho.getId() + ",\"quantity\":1}]}"))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("MENU_ITEM_UNAVAILABLE"));
+
+        // Ordering same dish at otherBranch still succeeds
+        StaffEntity otherCashier = createStaff(StaffRole.CASHIER, otherBranch);
+        ensureCashSessionOpen(otherCashier);
+        mockMvc.perform(post("/orders").with(as(otherCashier)).contentType(MediaType.APPLICATION_JSON)
+                .content(orderJson(otherBranch, "DINE_IN", table(otherBranch, 1), dish(pho, 1))))
+            .andExpect(status().isCreated());
+
+        // 4. OWNER and CASHIER cannot toggle dish availability directly (403)
+        for (StaffEntity denied : java.util.List.of(owner, cashier)) {
+            mockMvc.perform(put("/branches/" + branch.getId() + "/menu/" + pho.getId() + "/availability").with(as(denied))
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"available\":true}"))
+                .andExpect(status().isForbidden());
+        }
+
+        // 5. BRANCH_MANAGER restores dish -> audit MENU_ITEM_BACK -> ordering works again (201)
+        mockMvc.perform(put("/branches/" + branch.getId() + "/menu/" + pho.getId() + "/availability").with(as(manager))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"available\":true}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.available").value(true));
+
+        assertThat(auditLogRepository.search(branch.getId(), "MENU_ITEM_BACK", "MENU_ITEM", null, null, PageRequest.of(0, 20)).getContent())
+            .anyMatch(a -> pho.getId().equals(a.getEntityId()));
+
+        mockMvc.perform(get("/public/branches/" + branch.getId() + "/menu"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.menu[?(@.menuItemId == " + pho.getId() + ")].available").value(true));
+
+        mockMvc.perform(post("/orders").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
+                .content(orderJson(branch, "DINE_IN", table(branch, 2), dish(pho, 1))))
+            .andExpect(status().isCreated());
+
+        // 6. CLOSED branch rejects availability changes (409 INVALID_STATE)
+        BranchEntity closedBranch = createBranch(null);
+        StaffEntity closedMgr = createStaff(StaffRole.BRANCH_MANAGER, closedBranch);
+        closedBranch.setStatus(BranchStatus.CLOSED);
+        branchRepository.save(closedBranch);
+
+        mockMvc.perform(put("/branches/" + closedBranch.getId() + "/menu/" + pho.getId() + "/availability").with(as(closedMgr))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"available\":false}"))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("INVALID_STATE"));
     }
 }

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { get, put } from '../api/client'
+import { get, put, subscribeEvents } from '../api/client'
 import { KitchenScreen } from './KitchenScreen'
 
 vi.mock('../api/client', () => ({
@@ -105,8 +105,10 @@ describe('KitchenScreen unified KDS station filter, issues & sold-out controls',
     })
 
     render(<KitchenScreen />)
+    expect(await screen.findByRole('button', { name: 'Báo hết món (2)' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Báo hết món/ }))
 
+    expect(await screen.findByRole('button', { name: 'Đang hết (2)' })).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: /Coca lon/ })).toBeDisabled()
     expect(screen.getByText(/Hết tồn kho · cần nhập kho/)).toBeInTheDocument()
 
@@ -116,5 +118,42 @@ describe('KitchenScreen unified KDS station filter, issues & sold-out controls',
 
     fireEvent.click(screen.getByRole('button', { name: /Trà đào/ }))
     await waitFor(() => expect(put).toHaveBeenCalledWith('/branches/1/menu/2/availability', { available: true }))
+  })
+
+  it('reloads sold-out menu automatically after reporting OUT_OF_STOCK issue or receiving SSE event', async () => {
+    let menuCalls = 0
+    const sseListeners: (() => void)[] = []
+    vi.mocked(subscribeEvents).mockImplementation((_url, cb) => {
+      sseListeners.push(cb)
+      return () => {}
+    })
+    vi.mocked(get).mockImplementation(async (path: string) => {
+      if (path.includes('/queue')) {
+        return [{
+          itemId: 55, orderId: 9, orderCode: 'B1-0009', orderType: 'DINE_IN',
+          tableId: 4, tableName: 'B04', itemName: 'Phở bò', quantity: 1,
+          status: 'COOKING', station: 'KITCHEN', orderedAt: new Date().toISOString(),
+        }] as never
+      }
+      if (path === '/branches/1/menu') {
+        menuCalls += 1
+        return [{ menuItemId: 1, name: 'Phở bò', available: true, outOfStock: false, station: 'KITCHEN' }] as never
+      }
+      return { loadPercent: 10, status: 'NORMAL' } as never
+    })
+
+    render(<KitchenScreen />)
+    expect(await screen.findByText('Phở bò')).toBeInTheDocument()
+    await waitFor(() => expect(menuCalls).toBeGreaterThanOrEqual(1))
+    const initialCalls = menuCalls
+
+    fireEvent.click(screen.getByRole('button', { name: 'Báo sự cố Phở bò' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Thiếu nguyên liệu' }))
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/kitchen/items/55/issue', { type: 'OUT_OF_STOCK', note: null }))
+    await waitFor(() => expect(menuCalls).toBeGreaterThan(initialCalls))
+
+    const beforeSse = menuCalls
+    sseListeners.forEach((fn) => fn())
+    await waitFor(() => expect(menuCalls).toBeGreaterThan(beforeSse))
   })
 })

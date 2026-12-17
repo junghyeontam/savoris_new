@@ -63,6 +63,7 @@ public class InventoryServiceImpl implements InventoryService {
     private final IngredientRepository ingredientRepository;
     private final StaffRepository staffRepository;
     private final AuditLogger auditLogger;
+    private final com.savoris.live.LiveChangePublisher liveChangePublisher;
 
     @Override
     @Transactional(readOnly = true)
@@ -106,6 +107,7 @@ public class InventoryServiceImpl implements InventoryService {
         auditLogger.log(staffId, branchId, "STOCK_ADJUSTED", "INGREDIENT", ingredientId,
             auditLogger.json(Map.of("quantity", before)),
             auditLogger.json(Map.of("quantity", newQuantity, "note", request.getNotes() == null ? "" : request.getNotes())));
+        liveChangePublisher.branchMenuChanged(branchId);
         log.info("Updated inventory for branch: {}, ingredient: {}", branchId, ingredientId);
         return InventoryResponse.from(updated);
     }
@@ -204,6 +206,7 @@ public class InventoryServiceImpl implements InventoryService {
         auditLogger.log(staffId, branchId, "STOCK_WASTE", "INGREDIENT", request.ingredientId(),
             auditLogger.json(Map.of("quantity", before)),
             auditLogger.json(Map.of("quantity", updated.getQuantity(), "wasted", qty, "unitCost", unitCost, "reason", request.reason().trim())));
+        liveChangePublisher.branchMenuChanged(branchId);
         return InventoryResponse.from(updated);
     }
 
@@ -296,6 +299,7 @@ public class InventoryServiceImpl implements InventoryService {
         inv.setQuantity(newQty);
         inv.setUpdatedAt(now);
         inventoryRepository.save(inv);
+        liveChangePublisher.branchMenuChanged(branchId);
     }
 
     @Override
@@ -376,6 +380,7 @@ public class InventoryServiceImpl implements InventoryService {
         if (hasCostData && item.getQuantity() != null && item.getQuantity() > 0) {
             item.setUnitCostSnapshot(totalDishCost.divide(BigDecimal.valueOf(item.getQuantity()), 2, RoundingMode.HALF_UP));
         }
+        liveChangePublisher.branchMenuChanged(branchId);
     }
 
     @Override
@@ -403,6 +408,7 @@ public class InventoryServiceImpl implements InventoryService {
             movement.setCreatedBy(staffId);
             stockMovementRepository.save(movement);
         }
+        liveChangePublisher.branchMenuChanged(branchId);
     }
 
     @Override
@@ -496,6 +502,7 @@ public class InventoryServiceImpl implements InventoryService {
         // One summary line; the per-ingredient differences are in stock_movements (type ADJUSTMENT)
         auditLogger.log(staffId, branchId, "STOCK_IMPORTED", "BRANCH", branchId, null,
             auditLogger.json(Map.of("rows", rows.size(), "newIngredients", created, "quantitiesChanged", changed)));
+        liveChangePublisher.branchMenuChanged(branchId);
         log.info("Branch {}: stock import by staff {}, {} rows, {} new ingredients", branchId, staffId, rows.size(), created);
         return new StockImportResponse(created, updated);
     }

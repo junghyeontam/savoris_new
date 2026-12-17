@@ -79,6 +79,11 @@ public class BranchMenuServiceImpl implements BranchMenuService {
     @Transactional
     public BranchMenuItemResponse setAvailability(Integer staffId, Integer branchId, Integer menuItemId, boolean available) {
         checkBranch(staffId, branchId, Permission.MENU_AVAILABILITY);
+        BranchEntity branch = branchRepository.findById(branchId)
+            .orElseThrow(() -> new AppException(ErrorCode.BRANCH_NOT_FOUND));
+        if (branch.getStatus() == BranchStatus.CLOSED) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Không thể thay đổi tình trạng món cho chi nhánh đã lưu trữ");
+        }
         MenuItemEntity item = findDish(menuItemId);
         BranchMenuItemEntity entry = entryFor(branchId, menuItemId);
         if (Boolean.FALSE.equals(entry.getOffered())) {
@@ -105,6 +110,7 @@ public class BranchMenuServiceImpl implements BranchMenuService {
         BranchMenuItemEntity entry = entryFor(branchId, menuItemId);
         entry.setPrice(price);
         branchMenuItemRepository.save(entry);
+        liveChangePublisher.branchMenuChanged(branchId);
         log.info("Branch {}: {} price set to {}", branchId, item.getName(), price != null ? price : "chain price");
         return toResponse(item, entry);
     }
@@ -140,6 +146,7 @@ public class BranchMenuServiceImpl implements BranchMenuService {
             }
             entry.setOffered(offered);
             branchMenuItemRepository.save(entry);
+            liveChangePublisher.branchMenuChanged(branch.getId());
         }
         log.info("{} is now sold at {} branch(es), set by staff {}", item.getName(), selling.size(), staffId);
         List<DishBranchResponse> after = getDishBranches(menuItemId);

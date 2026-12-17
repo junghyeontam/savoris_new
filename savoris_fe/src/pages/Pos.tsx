@@ -128,6 +128,7 @@ export function Pos() {
   useLiveBranch(branchId ?? undefined, () => {
     void orders.reload()
     void tables.reload()
+    void menu.reload()
     void ownCashSession.reload()
     void branchCashSessions.reload()
   })

@@ -1,13 +1,19 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, get, post, put, upload } from '../api/client'
+import { ApiError, get, post, put, subscribeEvents, upload } from '../api/client'
 import { MenuManagementPage } from './MenuManagementPage'
+
+let mockAuth: { branchId: number | null; chainWide: boolean; can: (p: string) => boolean } | null = null
+
+vi.mock('../auth', () => ({
+  useOptionalAuth: () => mockAuth,
+}))
 
 vi.mock('../api/client', async () => {
   const actual = await vi.importActual<typeof import('../api/client')>('../api/client')
   return {
     ...actual,
-    del: vi.fn(), get: vi.fn(), post: vi.fn(), put: vi.fn(), upload: vi.fn(),
+    del: vi.fn(), get: vi.fn(), post: vi.fn(), put: vi.fn(), upload: vi.fn(), subscribeEvents: vi.fn(() => () => {}),
   }
 })
 
@@ -16,6 +22,7 @@ describe('MenuManagementPage', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    mockAuth = null
     vi.mocked(get).mockImplementation(async (path: string) => {
       if (path === '/menu-categories/search?q=') return [{ id: 3, name: 'Món chính', sortOrder: 1, isActive: true }] as never
       if (path === '/menu-items/search?q=') return [] as never
@@ -77,5 +84,49 @@ describe('MenuManagementPage', () => {
     vi.mocked(upload).mockRejectedValueOnce(new ApiError(400, { message: 'Chỉ chấp nhận ảnh PNG, JPEG hoặc WebP' }))
     fireEvent.change(fileInput, { target: { files: [file] } })
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Chỉ chấp nhận ảnh PNG, JPEG hoặc WebP')
+  })
+
+  it('lets Branch Manager toggle Còn món/Hết món, syncs via SSE, and locks outOfStock items as Hết tồn kho', async () => {
+    const sseListeners: (() => void)[] = []
+    vi.mocked(subscribeEvents).mockImplementation((url, cb) => {
+      if (url.includes('/branches/1/events')) sseListeners.push(cb)
+      return () => {}
+    })
+    mockAuth = {
+      branchId: 1,
+      chainWide: false,
+      can: (p: string) => ['MENU_VIEW', 'MENU_AVAILABILITY'].includes(p),
+    }
+    vi.mocked(get).mockImplementation(async (path: string) => {
+      if (path === '/menu-categories/search?q=') return [{ id: 3, name: 'Món chính', sortOrder: 1, isActive: true }] as never
+      if (path === '/menu-items/search?q=') {
+        return [
+          { id: 10, categoryId: 3, code: 'M10', name: 'Phở bò', basePrice: 75000, isActive: true },
+          { id: 11, categoryId: 3, code: 'M11', name: 'Coca lon', basePrice: 20000, isActive: true },
+        ] as never
+      }
+      if (path === '/branches') return [{ id: 1, code: 'CN01', name: 'Hoàn Kiếm' }] as never
+      if (path === '/branches/1/menu') {
+        return [
+          { menuItemId: 10, categoryId: 3, name: 'Phở bò', price: 75000, available: true, outOfStock: false },
+          { menuItemId: 11, categoryId: 3, name: 'Coca lon', price: 20000, available: false, outOfStock: true },
+        ] as never
+      }
+      return [] as never
+    })
+
+    render(<MenuManagementPage />)
+    expect(await screen.findByText('Phở bò')).toBeInTheDocument()
+
+    expect(screen.getByRole('button', { name: 'Hết tồn kho' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Còn món' }))
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/branches/1/menu/10/availability', { available: false }))
+
+    const callsBefore = vi.mocked(get).mock.calls.filter(([p]) => p === '/branches/1/menu').length
+    sseListeners.forEach((fn) => fn())
+    await waitFor(() => {
+      const callsAfter = vi.mocked(get).mock.calls.filter(([p]) => p === '/branches/1/menu').length
+      expect(callsAfter).toBeGreaterThan(callsBefore)
+    })
   })
 })

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { get, post, put } from '../api/client'
+import { get, post, put, subscribeEvents } from '../api/client'
 import type { OrderResponse } from '../api/types'
 import { Pos } from './Pos'
 
@@ -26,7 +26,7 @@ vi.mock('../components/ui/Dialog', () => ({
 
 vi.mock('../api/client', async importOriginal => {
   const actual = await importOriginal<typeof import('../api/client')>()
-  return { ...actual, get: vi.fn(), post: vi.fn(), put: vi.fn() }
+  return { ...actual, get: vi.fn(), post: vi.fn(), put: vi.fn(), subscribeEvents: vi.fn(() => () => {}) }
 })
 
 const tables = [{ id: 10, areaId: 1, name: 'B01', capacity: 4, status: 'AVAILABLE' }]
@@ -323,5 +323,25 @@ describe('Pos', () => {
     expect(await screen.findByText(/Bàn có 2 đơn:/)).toBeInTheDocument()
     expect(screen.getByText(/B2-261217-0002 · Tại bàn/)).toBeInTheDocument()
     expect(screen.getByRole('complementary', { name: 'Đơn hàng' })).toHaveTextContent('Bàn B01')
+  })
+
+  it('reloads POS branch menu immediately when live branch SSE event fires', async () => {
+    const sseListeners: (() => void)[] = []
+    vi.mocked(subscribeEvents).mockImplementation((url, cb) => {
+      if (url.includes('/branches/2/events')) sseListeners.push(cb)
+      return () => {}
+    })
+    setupApi()
+    renderPos()
+
+    await screen.findByRole('button', { name: /Bàn B01/ })
+    const beforeMenuCalls = vi.mocked(get).mock.calls.filter(([path]) => path === '/branches/2/menu').length
+    expect(beforeMenuCalls).toBeGreaterThanOrEqual(1)
+
+    sseListeners.forEach((fn) => fn())
+    await waitFor(() => {
+      const afterMenuCalls = vi.mocked(get).mock.calls.filter(([path]) => path === '/branches/2/menu').length
+      expect(afterMenuCalls).toBeGreaterThan(beforeMenuCalls)
+    })
   })
 })

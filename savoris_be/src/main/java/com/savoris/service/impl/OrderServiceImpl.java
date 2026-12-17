@@ -1167,10 +1167,10 @@ public class OrderServiceImpl implements OrderService {
             // A dish from the chain menu is sold at every branch unless the branch turned it off
             BranchMenuItemEntity override = branchOverrides.get(menuItem.getId());
             if (override != null && !Boolean.TRUE.equals(override.getOffered())) {
-                throw new AppException(ErrorCode.MENU_ITEM_UNAVAILABLE, menuItem.getName() + " is not sold at this branch");
+                throw new AppException(ErrorCode.MENU_ITEM_UNAVAILABLE, menuItem.getName() + " không được bán tại chi nhánh này");
             }
             if (override != null && !Boolean.TRUE.equals(override.getIsAvailable())) {
-                throw new AppException(ErrorCode.MENU_ITEM_UNAVAILABLE, menuItem.getName() + " is sold out at this branch");
+                throw new AppException(ErrorCode.MENU_ITEM_UNAVAILABLE, menuItem.getName() + " hiện đã hết món tại chi nhánh");
             }
             BigDecimal unitPrice = override != null && override.getPrice() != null ? override.getPrice() : menuItem.getBasePrice();
 
@@ -1197,7 +1197,7 @@ public class OrderServiceImpl implements OrderService {
             .collect(Collectors.groupingBy(OrderItemEntity::getMenuItemId, Collectors.summingInt(OrderItemEntity::getQuantity)));
         readyMade.forEach((menuItemId, portions) -> {
             if (!inventoryService.enoughFor(branchId, menuItemId, portions)) {
-                throw new AppException(ErrorCode.MENU_ITEM_UNAVAILABLE, menuItems.get(menuItemId).getName() + " is out of stock at this branch");
+                throw new AppException(ErrorCode.MENU_ITEM_UNAVAILABLE, menuItems.get(menuItemId).getName() + " đã hết tồn kho tại chi nhánh");
             }
         });
         return items;

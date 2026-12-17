@@ -64,23 +64,36 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
     } catch (e) { toast(e instanceof ApiError ? e.message : 'Không tải được hàng đợi bếp', true) }
   }, [branchId, station, toast])
 
-  useEffect(() => { known.current = null; void refresh() }, [refresh])
-  useEffect(() => {
-    if (!branchId) return
-    return subscribeEvents(`/kitchen/branches/${branchId}/events`, () => { void refresh() }, setConnected)
-  }, [branchId, refresh])
-  useEffect(() => {
-    if (connected) return
-    const t = setInterval(() => { void refresh() }, 15000)
-    return () => clearInterval(t)
-  }, [connected, refresh])
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t) }, [])
-
   const loadMenu = useCallback(async () => {
     if (!branchId) return
-    try { setMenu(await get<BranchMenuItemResponse[]>(`/branches/${branchId}/menu`)) } catch { setMenu([]) }
+    try {
+      const rows = await get<BranchMenuItemResponse[]>(`/branches/${branchId}/menu`)
+      setMenu(Array.isArray(rows) ? rows : [])
+    } catch {
+      setMenu([])
+    }
   }, [branchId])
-  useEffect(() => { if (showMenu) void loadMenu() }, [showMenu, loadMenu])
+
+  useEffect(() => { known.current = null; void refresh() }, [refresh])
+  useEffect(() => {
+    if (soldOut || showMenu) void loadMenu()
+  }, [soldOut, showMenu, loadMenu])
+  useEffect(() => {
+    if (!branchId) return
+    return subscribeEvents(`/kitchen/branches/${branchId}/events`, () => {
+      void refresh()
+      if (soldOut || showMenu) void loadMenu()
+    }, setConnected)
+  }, [branchId, refresh, soldOut, showMenu, loadMenu])
+  useEffect(() => {
+    if (connected) return
+    const t = setInterval(() => {
+      void refresh()
+      if (soldOut || showMenu) void loadMenu()
+    }, 15000)
+    return () => clearInterval(t)
+  }, [connected, refresh, soldOut, showMenu, loadMenu])
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t) }, [])
 
   async function step(t: Ticket) {
     if (!t.itemId || busy) return
@@ -117,7 +130,12 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
     }
     setIssueFor(null)
     setBusyIssueId(t.itemId)
-    try { await put(`/kitchen/items/${t.itemId}/issue`, { type, note }); toast(`Đã báo: ${ISSUE_LABEL[type]}`); await refresh() }
+    try {
+      await put(`/kitchen/items/${t.itemId}/issue`, { type, note })
+      toast(`Đã báo: ${ISSUE_LABEL[type]}`)
+      await refresh()
+      if (type === 'OUT_OF_STOCK' && (soldOut || showMenu)) await loadMenu()
+    }
     catch (e) { toast(e instanceof ApiError ? e.message : 'Không báo được sự cố', true) }
     finally { setBusyIssueId(null) }
   }
@@ -151,6 +169,10 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
   const pendingCount = tickets.filter((t) => t.status === 'PENDING').length
   const cookingCount = tickets.filter((t) => t.status === 'COOKING').length
   const problems = tickets.filter((t) => t.priority === 'ISSUE')
+  const outCount = useMemo(
+    () => menu.filter((m) => m.available === false || m.outOfStock).length,
+    [menu],
+  )
   const filteredMenu = useMemo(() => {
     const q = menuSearch.trim().toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')
     return menu.filter((m) => {
@@ -177,7 +199,11 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
         <div className="ad-seg" role="radiogroup" aria-label="Trạm">{([['ALL', 'Tất cả'], ['KITCHEN', 'Bếp'], ['BAR', 'Bar']] as const).map(([s, label]) =>
           <button key={s} role="radio" aria-checked={station === s} className={station === s ? 'is-on' : ''} onClick={() => setStation(s)}>{label}</button>)}</div>
         {works && <button className="ap-secondary" onClick={() => setSound((v) => !v)} aria-pressed={sound}>{sound ? <Bell size={15} /> : <BellOff size={15} />} Âm báo</button>}
-        {soldOut && <button className="ap-secondary" onClick={() => setShowMenu((v) => !v)}><Ban size={15} /> Báo hết món</button>}
+        {soldOut && (
+          <button className="ap-secondary" onClick={() => setShowMenu((v) => !v)}>
+            <Ban size={15} /> {outCount > 0 ? `Báo hết món (${outCount})` : 'Báo hết món'}
+          </button>
+        )}
       </div>
     </header>
 
@@ -194,7 +220,9 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
         />
         <div className="ad-seg" role="group" aria-label="Lọc món báo hết">
           {([['ALL', 'Tất cả'], ['KITCHEN', 'Bếp'], ['BAR', 'Bar'], ['OUT', 'Đang hết']] as const).map(([k, lbl]) => (
-            <button key={k} type="button" className={menuFilter === k ? 'is-on' : ''} onClick={() => setMenuFilter(k)}>{lbl}</button>
+            <button key={k} type="button" className={menuFilter === k ? 'is-on' : ''} onClick={() => setMenuFilter(k)}>
+              {k === 'OUT' && outCount > 0 ? `${lbl} (${outCount})` : lbl}
+            </button>
           ))}
         </div>
       </div>
