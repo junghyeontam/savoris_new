@@ -37,6 +37,14 @@ function num(v?: number | null) {
   return Number.isInteger(v) ? String(v) : Number(v.toFixed(2)).toString()
 }
 
+const STATUS_BADGE_CLASS: Record<string, string> = {
+  PRESENT: 'is-present',
+  LATE: 'is-late',
+  HALF_DAY: 'is-half',
+  ABSENT_EXCUSED: 'is-excused',
+  ABSENT_UNEXCUSED: 'is-unexcused',
+}
+
 export function EmployeePortalPage() {
   const toast = useToast()
   const [session, setSession] = useState<EmployeeSession | null>(getEmployeeSession)
@@ -333,8 +341,8 @@ export function EmployeePortalPage() {
         </header>
 
         <div className="ep-toolbar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600 }}>
+          <div className="ep-toolbar-left">
+            <label className="ep-month-label">
               <Calendar size={16} /> Kỳ công:
               <input
                 type="month"
@@ -346,10 +354,10 @@ export function EmployeePortalPage() {
               />
             </label>
             {timesheet && (
-              <span className={`ap-status ${timesheet.periodStatus === 'LOCKED' ? 'active' : 'pending'}`}>
+              <span className={`ep-period-badge ${timesheet.periodStatus === 'LOCKED' ? 'is-locked' : 'is-open'}`}>
                 {timesheet.periodStatus === 'LOCKED'
-                  ? <><Lock size={12} style={{ verticalAlign: '-1px', marginRight: 4 }} /> Đã chốt {dayTime(timesheet.lockedAt ?? undefined)}</>
-                  : <><Unlock size={12} style={{ verticalAlign: '-1px', marginRight: 4 }} /> Đang mở (tạm tính)</>}
+                  ? <><Lock size={13} aria-hidden="true" /> Đã chốt {dayTime(timesheet.lockedAt ?? undefined)}</>
+                  : <><Unlock size={13} aria-hidden="true" /> Đang mở (tạm tính)</>}
               </span>
             )}
           </div>
@@ -386,65 +394,93 @@ export function EmployeePortalPage() {
         )}
 
         <section className="ep-panel">
-          <h2>Chi tiết chấm công tháng {yearMonth}</h2>
-          <div className="ap-table-wrap">
-            <table className="ap-table ad-num">
+          <div className="ep-panel-head">
+            <h2>Chi tiết chấm công tháng {yearMonth}</h2>
+            {timesheet && <span className="ep-panel-count">{timesheet.records.length} ngày công</span>}
+          </div>
+          <div className="ep-table-wrap">
+            <table className="ep-table">
               <thead>
                 <tr>
                   <th className="is-left">Ngày</th>
                   <th className="is-left">Ca làm</th>
                   <th className="is-left">Trạng thái</th>
-                  <th>Công</th>
-                  <th>Giờ làm</th>
-                  <th>OT</th>
-                  <th>Muộn</th>
-                  <th>Đơn giá áp dụng</th>
-                  <th>Thành tiền</th>
+                  <th className="is-center">Công</th>
+                  <th className="is-center">Giờ làm</th>
+                  <th className="is-center">OT</th>
+                  <th className="is-center">Muộn</th>
+                  <th className="is-right">Đơn giá áp dụng</th>
+                  <th className="is-right">Thành tiền</th>
                   <th className="is-left">Ghi chú</th>
                 </tr>
               </thead>
               <tbody>
                 {(timesheet?.records ?? []).map((r) => (
                   <tr key={r.id}>
-                    <td className="is-left">{formatDateVi(r.workDate)}</td>
-                    <td className="is-left">{r.shiftName}</td>
+                    <td className="is-left is-nowrap">{formatDateVi(r.workDate)}</td>
+                    <td className="is-left is-nowrap">{r.shiftName}</td>
                     <td className="is-left">
-                      <span className={`ap-status ${r.status === 'ABSENT_UNEXCUSED' ? 'pending' : 'active'}`}>
+                      <span className={`ep-status ${STATUS_BADGE_CLASS[r.status] ?? 'is-excused'}`}>
                         {ATTENDANCE_STATUS_LABEL[r.status]}
                       </span>
                     </td>
-                    <td>{num(r.workUnits)}</td>
-                    <td>{num(r.workedHours)}h</td>
-                    <td>{num(r.overtimeHours)}h</td>
-                    <td>{r.lateMinutes > 0 ? `${r.lateMinutes}p` : '—'}</td>
-                    <td>
-                      {vnd(r.rateSnapshot)}/{r.payTypeSnapshot === 'PER_SHIFT' ? 'ca' : 'giờ'}
-                      <small>OT {num(r.overtimeMultiplierSnapshot)}x</small>
+                    <td className="is-center is-nowrap">{num(r.workUnits)}</td>
+                    <td className="is-center is-nowrap">{num(r.workedHours)}h</td>
+                    <td className="is-center is-nowrap">{num(r.overtimeHours)}h</td>
+                    <td className="is-center is-nowrap">{r.lateMinutes > 0 ? `${r.lateMinutes}p` : '—'}</td>
+                    <td className="is-right">
+                      <div className="ep-cell-stack">
+                        <span>{vnd(r.rateSnapshot)}/{r.payTypeSnapshot === 'PER_SHIFT' ? 'ca' : 'giờ'}</span>
+                        <small>OT {num(r.overtimeMultiplierSnapshot)}x</small>
+                      </div>
                     </td>
-                    <td>
-                      <b>{vnd(r.totalPayAmount)}</b>
-                      {r.overtimePayAmount > 0 && (
-                        <small>{vnd(r.regularPayAmount)} + OT {vnd(r.overtimePayAmount)}</small>
-                      )}
+                    <td className="is-right">
+                      <div className="ep-cell-stack">
+                        <b>{vnd(r.totalPayAmount)}</b>
+                        {r.overtimePayAmount > 0 && (
+                          <small>{vnd(r.regularPayAmount)} + OT {vnd(r.overtimePayAmount)}</small>
+                        )}
+                      </div>
                     </td>
-                    <td className="is-left">{r.note || '—'}</td>
+                    <td className="is-left ep-note-cell">{r.note || '—'}</td>
                   </tr>
                 ))}
                 {!loadingTs && (timesheet?.records.length ?? 0) === 0 && (
                   <tr>
-                    <td colSpan={10} className="ad-muted">Chưa có dữ liệu chấm công trong tháng {yearMonth}.</td>
+                    <td colSpan={10} className="ep-table-empty">Chưa có dữ liệu chấm công trong tháng {yearMonth}.</td>
                   </tr>
                 )}
               </tbody>
+              {(timesheet?.records.length ?? 0) > 0 && sum && (
+                <tfoot>
+                  <tr>
+                    <td colSpan={3} className="is-left">Tổng cộng tháng {yearMonth}</td>
+                    <td className="is-center is-nowrap">{num(sum.totalWorkUnits)}</td>
+                    <td className="is-center is-nowrap">{num(sum.totalWorkedHours)}h</td>
+                    <td className="is-center is-nowrap">{num(sum.totalOvertimeHours)}h</td>
+                    <td className="is-center is-nowrap">{sum.totalLateMinutes > 0 ? `${sum.totalLateMinutes}p` : '—'}</td>
+                    <td className="is-right">—</td>
+                    <td className="is-right">
+                      <div className="ep-cell-stack">
+                        <b>{vnd(sum.totalPayAmount)}</b>
+                        {sum.overtimePayAmount > 0 && (
+                          <small>{vnd(sum.regularPayAmount)} + OT {vnd(sum.overtimePayAmount)}</small>
+                        )}
+                      </div>
+                    </td>
+                    <td className="is-left">—</td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         </section>
 
         {pwModalOpen && (
-          <div className="ad-modal-backdrop" role="presentation" onClick={() => setPwModalOpen(false)}>
-            <form className="ad-modal" style={{ maxWidth: 420, width: '92vw' }} onClick={(e) => e.stopPropagation()} onSubmit={handleChangePassword}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                <h2 style={{ margin: 0 }}>Đổi mật khẩu cá nhân</h2>
+          <div className="ep-modal-backdrop" role="presentation" onClick={() => setPwModalOpen(false)}>
+            <form className="ep-modal" onClick={(e) => e.stopPropagation()} onSubmit={handleChangePassword}>
+              <div className="ep-modal-head">
+                <h2>Đổi mật khẩu cá nhân</h2>
                 <button type="button" className="ep-btn-secondary" aria-label="Đóng" onClick={() => setPwModalOpen(false)}><X size={15} /></button>
               </div>
               {pwError && <ErrorNotice message={pwError} />}
