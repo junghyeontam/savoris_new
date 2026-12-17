@@ -77,6 +77,7 @@ public final class Can {
 
     public static final String HR_VIEW = "hasAuthority('HR_VIEW')";
     public static final String HR_MANAGE = "hasAuthority('HR_MANAGE')";
+    public static final String HR_EMPLOYEE_MANAGE = "hasAnyAuthority('HR_MANAGE','STAFF_MANAGE')";
     public static final String HR_PERIOD_UNLOCK =
         "hasAuthority('HR_PERIOD_UNLOCK') and @authz.global('HR_PERIOD_UNLOCK')";
 

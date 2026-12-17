@@ -138,8 +138,8 @@ public class HrController {
     }
 
     @PostMapping("/employees")
-    @PreAuthorize(Can.HR_MANAGE)
-    @Operation(summary = "Tạo hồ sơ nhân viên", description = "Chỉ Quản lý chi nhánh thao tác trong phạm vi chi nhánh mình")
+    @PreAuthorize(Can.HR_EMPLOYEE_MANAGE)
+    @Operation(summary = "Tạo hồ sơ nhân viên", description = "Chủ chuỗi (theo chi nhánh chỉ định) hoặc Quản lý chi nhánh thao tác trong phạm vi được cấp quyền")
     public ResponseEntity<HrService.EmployeeView> createEmployee(
         @CurrentUser Integer staffId,
         @Valid @RequestBody CreateEmployeeRequest req
@@ -153,7 +153,7 @@ public class HrController {
     }
 
     @PutMapping("/employees/{employeeId}")
-    @PreAuthorize(Can.HR_MANAGE)
+    @PreAuthorize(Can.HR_EMPLOYEE_MANAGE)
     @Operation(summary = "Cập nhật hồ sơ nhân viên")
     public ResponseEntity<HrService.EmployeeView> updateEmployee(
         @CurrentUser Integer staffId,
@@ -168,7 +168,7 @@ public class HrController {
     }
 
     @PutMapping("/employees/{employeeId}/portal-password")
-    @PreAuthorize(Can.HR_MANAGE)
+    @PreAuthorize(Can.HR_EMPLOYEE_MANAGE)
     @Operation(summary = "Đặt lại mật khẩu cổng tra cứu nhân viên")
     public ResponseEntity<HrService.EmployeeView> resetPortalPassword(
         @CurrentUser Integer staffId,
@@ -176,6 +176,14 @@ public class HrController {
         @Valid @RequestBody ResetEmployeePasswordRequest req
     ) {
         return ResponseEntity.ok(hrService.resetPortalPassword(staffId, employeeId, req.newPassword(), req.portalEnabled()));
+    }
+
+    @DeleteMapping("/employees/{employeeId}")
+    @PreAuthorize(Can.HR_EMPLOYEE_MANAGE)
+    @Operation(summary = "Xóa hồ sơ nhân viên", description = "Chỉ xóa vĩnh viễn khi nhân viên chưa có dữ liệu chấm công; nếu đã có chấm công sẽ trả 409 để bảo toàn bảng lương")
+    public ResponseEntity<Void> deleteEmployee(@CurrentUser Integer staffId, @PathVariable Integer employeeId) {
+        hrService.deleteEmployee(staffId, employeeId);
+        return ResponseEntity.noContent().build();
     }
 
     // ── Work Shifts ────────────────────────────────────────────────────────────────────────────────────

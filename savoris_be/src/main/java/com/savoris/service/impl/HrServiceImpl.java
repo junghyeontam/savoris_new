@@ -79,7 +79,7 @@ public class HrServiceImpl implements HrService {
     @Override
     @Transactional
     public EmployeeView createEmployee(Integer staffId, CreateEmployeeCommand command) {
-        Integer branchId = resolveManageBranch(staffId, command.branchId());
+        Integer branchId = resolveEmployeeManageBranch(staffId, command.branchId());
         BranchEntity branch = findBranch(branchId);
 
         String code = normalizeOrGenerateEmployeeCode(command.code(), branch);
@@ -143,7 +143,7 @@ public class HrServiceImpl implements HrService {
     @Transactional
     public EmployeeView updateEmployee(Integer staffId, Integer employeeId, UpdateEmployeeCommand command) {
         HrEmployeeEntity emp = findEmployee(employeeId);
-        branchAccessGuard.check(staffId, emp.getBranchId(), Permission.HR_MANAGE);
+        branchAccessGuard.checkAny(staffId, emp.getBranchId(), Permission.HR_MANAGE, Permission.STAFF_MANAGE);
         if (command.branchId() != null && !command.branchId().equals(emp.getBranchId())) {
             throw new AppException(ErrorCode.INVALID_REQUEST,
                 "Không hỗ trợ chuyển chi nhánh trực tiếp; vui lòng chốt công tại chi nhánh cũ và tạo hồ sơ mới");
@@ -224,7 +224,7 @@ public class HrServiceImpl implements HrService {
     @Transactional
     public EmployeeView resetPortalPassword(Integer staffId, Integer employeeId, String newPassword, Boolean portalEnabled) {
         HrEmployeeEntity emp = findEmployee(employeeId);
-        branchAccessGuard.check(staffId, emp.getBranchId(), Permission.HR_MANAGE);
+        branchAccessGuard.checkAny(staffId, emp.getBranchId(), Permission.HR_MANAGE, Permission.STAFF_MANAGE);
 
         validateEmployeePassword(newPassword, emp.getCode(), emp.getPhone());
         emp.setPasswordHash(passwordEncoder.encode(newPassword));
@@ -235,6 +235,24 @@ public class HrServiceImpl implements HrService {
         auditLogger.log(staffId, emp.getBranchId(), "HR_EMPLOYEE_PASSWORD_RESET", "HR_EMPLOYEE", saved.getId(),
             null, auditLogger.json(Map.of("code", saved.getCode(), "portalEnabled", saved.isPortalEnabled())));
         return toEmployeeView(saved, findBranch(saved.getBranchId()));
+    }
+
+    @Override
+    @Transactional
+    public void deleteEmployee(Integer staffId, Integer employeeId) {
+        HrEmployeeEntity emp = findEmployee(employeeId);
+        branchAccessGuard.checkAny(staffId, emp.getBranchId(), Permission.HR_MANAGE, Permission.STAFF_MANAGE);
+
+        long count = attendanceRecordRepository.countByEmployeeId(employeeId);
+        if (count > 0) {
+            throw new AppException(ErrorCode.INVALID_STATE,
+                "Nhân viên " + emp.getFullName() + " đã có " + count + " bản ghi chấm công nên không thể xóa vĩnh viễn để bảo toàn lịch sử bảng lương. Vui lòng chuyển sang 'Đã nghỉ việc' và tắt cổng tra cứu.");
+        }
+
+        Map<String, Object> before = employeeAuditSnapshot(emp);
+        employeeRepository.delete(emp);
+        auditLogger.log(staffId, emp.getBranchId(), "HR_EMPLOYEE_DELETED", "HR_EMPLOYEE", employeeId,
+            auditLogger.json(before), null);
     }
 
     // ── Work Shifts ────────────────────────────────────────────────────────────────────────────────────
@@ -807,6 +825,18 @@ public class HrServiceImpl implements HrService {
         if (workDate.isAfter(LocalDate.now())) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Không thể chấm công cho ngày trong tương lai");
         }
+    }
+
+    private Integer resolveEmployeeManageBranch(Integer staffId, Integer requestedBranchId) {
+        if (requestedBranchId != null) {
+            branchAccessGuard.checkAny(staffId, requestedBranchId, Permission.HR_MANAGE, Permission.STAFF_MANAGE);
+            return requestedBranchId;
+        }
+        Integer resolved = branchAccessGuard.scopeAny(staffId, null, Permission.HR_MANAGE, Permission.STAFF_MANAGE);
+        if (resolved == null) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Vui lòng chọn chi nhánh cho nhân viên");
+        }
+        return resolved;
     }
 
     private Integer resolveManageBranch(Integer staffId, Integer requestedBranchId) {

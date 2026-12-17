@@ -1,13 +1,19 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { get, post, put } from '../api/client'
+import { ApiError, del, get, post, put } from '../api/client'
 import { HrPage } from './HrPage'
 
 let mockPerms = new Set<string>(['HR_VIEW', 'HR_MANAGE'])
 let mockBranchId: number | null = 1
 
 vi.mock('../api/client', () => ({
-  ApiError: class ApiError extends Error {},
+  ApiError: class ApiError extends Error {
+    status: number
+    constructor(status = 400, body?: { message?: string }) {
+      super(body?.message ?? `Lỗi ${status}`)
+      this.status = status
+    }
+  },
   get: vi.fn(),
   post: vi.fn(),
   put: vi.fn(),
@@ -21,6 +27,10 @@ vi.mock('../components/ui/Dialog', () => ({
 vi.mock('../auth', () => ({
   useAuth: () => ({
     branchId: mockBranchId,
+    branches: [
+      { id: 1, code: 'CN01', name: 'Hoàn Kiếm', status: 'ACTIVE' },
+      { id: 2, code: 'CN02', name: 'Cầu Giấy', status: 'ACTIVE' },
+    ],
     can: (p: string) => mockPerms.has(p),
   }),
 }))
@@ -148,6 +158,7 @@ describe('HrPage', () => {
     })
     vi.mocked(post).mockResolvedValue({ createdCount: 2, skippedCount: 0 } as never)
     vi.mocked(put).mockResolvedValue({} as never)
+    vi.mocked(del).mockResolvedValue(undefined as never)
   })
 
   it('lets Branch Manager filter attendance by role/search, mark bulk present, and save', async () => {
@@ -254,14 +265,14 @@ describe('HrPage', () => {
     expect(screen.getByText(/210\.000 ₫ \+ OT 22\.500 ₫/)).toBeInTheDocument()
   })
 
-  it('renders Owner chain view-only mode without Thêm nhân viên button and allows unlocking locked period', async () => {
-    mockPerms = new Set(['CHAIN_SCOPE', 'BRANCH_MANAGE', 'HR_VIEW', 'HR_PERIOD_UNLOCK'])
+  it('lets Owner manage employee profiles (create/edit/delete) while keeping period lock and shifts restricted', async () => {
+    mockPerms = new Set(['CHAIN_SCOPE', 'BRANCH_MANAGE', 'STAFF_MANAGE', 'HR_VIEW', 'HR_PERIOD_UNLOCK'])
     mockBranchId = null
     render(<HrPage />)
 
     expect(await screen.findByText('Trần Văn An')).toBeInTheDocument()
-    expect(screen.getByText('Chế độ xem')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Thêm nhân viên/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('Chế độ xem')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Thêm nhân viên/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Chốt kỳ công/ })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /Mở khóa/ }))
@@ -271,6 +282,39 @@ describe('HrPage', () => {
         yearMonth: expect.any(String),
         reason: 'Bổ sung công thiếu',
       }),
+    )
+
+    // Switch to Nhân viên & Ca mẫu: Owner sees edit/delete buttons on employees, NOT shift creation
+    fireEvent.click(screen.getByRole('tab', { name: /Nhân viên/ }))
+    expect(await screen.findByRole('button', { name: 'Xóa Lê Thị Bình' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Thêm ca mẫu/ })).not.toBeInTheDocument()
+
+    // Deleting an employee with no attendance calls DELETE /hr/employees/6
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa Lê Thị Bình' }))
+    await waitFor(() => expect(del).toHaveBeenCalledWith('/hr/employees/6'))
+
+    // Owner clicking Thêm nhân viên at chain scope gets branch selector
+    fireEvent.click(screen.getByRole('button', { name: /Thêm nhân viên/ }))
+    expect(await screen.findByLabelText('Chi nhánh làm việc')).toBeInTheDocument()
+  })
+
+  it('deletes employee cleanly when unused and offers TERMINATED fallback on 409 conflict', async () => {
+    render(<HrPage />)
+    fireEvent.click(screen.getByRole('tab', { name: /Nhân viên/ }))
+    expect(await screen.findByText('Trần Văn An')).toBeInTheDocument()
+
+    // Manager deletes unused employee cleanly
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa Lê Thị Bình' }))
+    await waitFor(() => expect(del).toHaveBeenCalledWith('/hr/employees/6'))
+
+    // When backend rejects deletion with 409 (attendance history exists), UI archives as TERMINATED + disables portal
+    vi.mocked(del).mockRejectedValueOnce(new ApiError(409, { message: 'Nhân viên đã có dữ liệu chấm công' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa Trần Văn An' }))
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith(
+        '/hr/employees/5',
+        expect.objectContaining({ status: 'TERMINATED', portalEnabled: false }),
+      ),
     )
   })
 })

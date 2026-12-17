@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   AlertCircle,
   CalendarCheck2,
@@ -184,8 +184,10 @@ function estimateShiftPay(
 export function HrPage({ branchId: forBranch, viewOnly: forcedView }: { branchId?: number; viewOnly?: boolean }) {
   const { can, branchId: authBranchId } = useAuth()
   const branchId = forBranch ?? authBranchId
-  const viewOnly = Boolean(forcedView || isOwner(can))
-  const canManage = !viewOnly && can('HR_MANAGE')
+  const ownerScope = isOwner(can)
+  const canManageOps = !forcedView && !ownerScope && can('HR_MANAGE')
+  const canManageEmployees = !forcedView && (can('HR_MANAGE') || (can('STAFF_MANAGE') && can('HR_VIEW')))
+  const viewOnly = Boolean(forcedView || (!canManageOps && !canManageEmployees))
   const canUnlock = can('HR_PERIOD_UNLOCK')
 
   // Owner viewing Toàn chuỗi (branchId == null) lands on Monthly Timesheet first
@@ -208,12 +210,14 @@ export function HrPage({ branchId: forBranch, viewOnly: forcedView }: { branchId
               {viewOnly && <ViewOnlyBadge />}
             </h1>
             <p className="account-subtitle">
-              {canManage
+              {canManageOps
                 ? 'Quản lý hồ sơ nhân viên độc lập với máy trạm POS, cấu hình ca mẫu, điểm danh hằng ngày và chốt kỳ công tháng.'
-                : 'Giám sát bảng công, ước tính quỹ lương nhân viên theo chi nhánh và mở khóa kỳ công khi cần điều chỉnh.'}
+                : canManageEmployees
+                  ? 'Quản lý hồ sơ nhân viên toàn chuỗi (thêm, sửa, xóa), giám sát bảng công và mở khóa kỳ công khi cần điều chỉnh.'
+                  : 'Giám sát bảng công và ước tính quỹ lương nhân viên theo chi nhánh.'}
             </p>
           </div>
-          {canManage && (
+          {canManageEmployees && (
             <button type="button" className="account-btn-add" onClick={handleAddEmployeeClick}>
               <Plus size={15} /> Thêm nhân viên
             </button>
@@ -252,15 +256,16 @@ export function HrPage({ branchId: forBranch, viewOnly: forcedView }: { branchId
       </div>
 
       {tab === 'attendance' && (
-        <DailyAttendanceTab branchId={branchId ?? undefined} canManage={canManage} />
+        <DailyAttendanceTab branchId={branchId ?? undefined} canManage={canManageOps} />
       )}
       {tab === 'timesheet' && (
-        <MonthlyTimesheetTab branchId={branchId ?? undefined} canManage={canManage} canUnlock={canUnlock} />
+        <MonthlyTimesheetTab branchId={branchId ?? undefined} canManage={canManageOps} canUnlock={canUnlock} />
       )}
       {tab === 'directory' && (
         <DirectoryTab
           branchId={branchId ?? undefined}
-          canManage={canManage}
+          canManageEmployees={canManageEmployees}
+          canManageShifts={canManageOps}
           createRequestSeq={createRequestSeq}
         />
       )}
@@ -1166,14 +1171,17 @@ function MonthlyTimesheetTab({
 
 function DirectoryTab({
   branchId,
-  canManage,
+  canManageEmployees,
+  canManageShifts,
   createRequestSeq,
 }: {
   branchId?: number
-  canManage: boolean
+  canManageEmployees: boolean
+  canManageShifts: boolean
   createRequestSeq: number
 }) {
   const toast = useToast()
+  const { branches } = useAuth()
   const [employees, setEmployees] = useState<HrEmployeeView[]>([])
   const [shifts, setShifts] = useState<HrWorkShiftView[]>([])
   const [query, setQuery] = useState('')
@@ -1184,6 +1192,7 @@ function DirectoryTab({
   // Employee modal state
   const [empModalOpen, setEmpModalOpen] = useState(false)
   const [editingEmp, setEditingEmp] = useState<HrEmployeeView | null>(null)
+  const [targetBranchId, setTargetBranchId] = useState<number | ''>(branchId ?? '')
   const [code, setCode] = useState('')
   const [fullName, setFullName] = useState('')
   const [phone, setPhone] = useState('')
@@ -1252,6 +1261,8 @@ function DirectoryTab({
 
   const openCreateEmployee = useCallback(() => {
     setEditingEmp(null)
+    const fallbackBranch = branchId ?? branches.find((b) => b.status === 'ACTIVE')?.id ?? branches[0]?.id ?? ''
+    setTargetBranchId(fallbackBranch)
     setCode('')
     setFullName('')
     setPhone('')
@@ -1269,16 +1280,19 @@ function DirectoryTab({
     setNotes('')
     setEmpFormErr('')
     setEmpModalOpen(true)
-  }, [])
+  }, [branchId, branches])
 
+  const handledCreateSeqRef = useRef(0)
   useEffect(() => {
-    if (createRequestSeq > 0 && canManage) {
+    if (createRequestSeq > handledCreateSeqRef.current && canManageEmployees) {
+      handledCreateSeqRef.current = createRequestSeq
       openCreateEmployee()
     }
-  }, [createRequestSeq, canManage, openCreateEmployee])
+  }, [createRequestSeq, canManageEmployees, openCreateEmployee])
 
   function openEditEmployee(e: HrEmployeeView) {
     setEditingEmp(e)
+    setTargetBranchId(e.branchId)
     setCode(e.code)
     setFullName(e.fullName)
     setPhone(e.phone ?? '')
@@ -1308,6 +1322,11 @@ function DirectoryTab({
     ev.preventDefault()
     if (savingEmp) return
     const resolvedPosition = selectedPosition === CUSTOM_ROLE_VALUE ? customPosition.trim() : selectedPosition.trim()
+    const resolvedBranchId = editingEmp ? editingEmp.branchId : (branchId ?? (typeof targetBranchId === 'number' ? targetBranchId : undefined))
+    if (!resolvedBranchId) {
+      setEmpFormErr('Vui lòng chọn chi nhánh làm việc cho nhân viên.')
+      return
+    }
     if (!fullName.trim()) {
       setEmpFormErr('Vui lòng nhập họ và tên nhân viên.')
       return
@@ -1356,7 +1375,7 @@ function DirectoryTab({
     setEmpFormErr('')
     try {
       const payload = {
-        branchId,
+        branchId: resolvedBranchId,
         code: editingEmp ? undefined : (code.trim() || undefined),
         fullName: fullName.trim(),
         phone: cleanPhone,
@@ -1384,6 +1403,52 @@ function DirectoryTab({
       setEmpFormErr(e instanceof ApiError ? e.message : 'Không lưu được hồ sơ nhân viên')
     } finally {
       setSavingEmp(false)
+    }
+  }
+
+  async function deleteEmployee(e: HrEmployeeView) {
+    const ok = await confirmDialog({
+      title: `Xóa hồ sơ ${e.fullName}?`,
+      message: `Xóa vĩnh viễn nhân viên ${e.code}. Nếu nhân viên đã có dữ liệu chấm công, hệ thống sẽ giữ lại lịch sử lương và gợi ý chuyển sang Đã nghỉ việc.`,
+      confirmLabel: 'Xóa hồ sơ',
+    })
+    if (!ok) return
+    try {
+      await del(`/hr/employees/${e.id}`)
+      toast(`Đã xóa hồ sơ nhân viên ${e.fullName}`)
+      await load()
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409 && (e.status !== 'TERMINATED' || e.portalEnabled)) {
+        const archive = await confirmDialog({
+          title: 'Không thể xóa vĩnh viễn nhân viên đã có chấm công',
+          message: `${err.message} Bạn có muốn chuyển ${e.fullName} sang trạng thái "Đã nghỉ việc" và tắt cổng tra cứu /nhan-vien ngay không?`,
+          confirmLabel: 'Chuyển sang Đã nghỉ việc',
+        })
+        if (!archive) return
+        try {
+          const today = todayIso()
+          await put(`/hr/employees/${e.id}`, {
+            branchId: e.branchId,
+            fullName: e.fullName,
+            phone: e.phone || undefined,
+            position: e.position,
+            payType: e.payType,
+            baseRate: e.baseRate,
+            overtimeMultiplier: e.overtimeMultiplier,
+            hireDate: e.hireDate,
+            terminatedAt: e.terminatedAt ?? (today >= e.hireDate ? today : e.hireDate),
+            status: 'TERMINATED',
+            portalEnabled: false,
+            notes: e.notes || undefined,
+          })
+          toast(`Đã chuyển ${e.fullName} sang Đã nghỉ việc và tắt cổng tra cứu`)
+          await load()
+        } catch (archiveErr) {
+          toast(archiveErr instanceof ApiError ? archiveErr.message : 'Không cập nhật được trạng thái nghỉ việc', true)
+        }
+        return
+      }
+      toast(err instanceof ApiError ? err.message : 'Không xóa được hồ sơ nhân viên', true)
     }
   }
 
@@ -1526,7 +1591,7 @@ function DirectoryTab({
                   <th className="account-th">NGÀY VÀO</th>
                   <th className="account-th">TRẠNG THÁI</th>
                   <th className="account-th">CỔNG /NHAN-VIEN</th>
-                  {canManage && <th className="account-th">THAO TÁC</th>}
+                  {canManageEmployees && <th className="account-th">THAO TÁC</th>}
                 </tr>
               </thead>
               <tbody className="account-tbody">
@@ -1591,7 +1656,7 @@ function DirectoryTab({
                           {e.lastLoginAt && <span className="account-contact-email">Xem: {dayTime(e.lastLoginAt)}</span>}
                         </div>
                       </td>
-                      {canManage && (
+                      {canManageEmployees && (
                         <td className="account-td">
                           <div className="account-actions">
                             <button
@@ -1617,6 +1682,15 @@ function DirectoryTab({
                               }}
                             >
                               <KeyRound size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="account-action-btn delete"
+                              title="Xóa hồ sơ nhân viên"
+                              aria-label={`Xóa ${e.fullName}`}
+                              onClick={() => void deleteEmployee(e)}
+                            >
+                              <Trash2 size={13} />
                             </button>
                           </div>
                         </td>
@@ -1651,7 +1725,7 @@ function DirectoryTab({
           }}
         >
           <strong style={{ fontSize: 13.5, color: '#0F172A' }}>Khung ca làm mẫu ({shifts.length})</strong>
-          {canManage && branchId && (
+          {canManageShifts && branchId && (
             <button
               type="button"
               className="account-btn-cancel"
@@ -1672,7 +1746,7 @@ function DirectoryTab({
                 <th className="account-th">GIỜ CHUẨN</th>
                 <th className="account-th">SỐ CÔNG CHUẨN</th>
                 <th className="account-th">TRẠNG THÁI</th>
-                {canManage && <th className="account-th">THAO TÁC</th>}
+                {canManageShifts && <th className="account-th">THAO TÁC</th>}
               </tr>
             </thead>
             <tbody className="account-tbody">
@@ -1688,7 +1762,7 @@ function DirectoryTab({
                       {s.active ? 'Đang dùng' : 'Đã ngưng'}
                     </span>
                   </td>
-                  {canManage && (
+                  {canManageShifts && (
                     <td className="account-td">
                       <button
                         type="button"
@@ -1749,6 +1823,25 @@ function DirectoryTab({
             )}
 
             <div className="account-form-row">
+              {!editingEmp && !branchId && (
+                <div className="account-form-group">
+                  <label className="account-form-label" htmlFor="hr-emp-branch">
+                    Chi nhánh làm việc <span className="account-form-label-required">*</span>
+                  </label>
+                  <select
+                    id="hr-emp-branch"
+                    aria-label="Chi nhánh làm việc"
+                    className="account-form-input"
+                    value={targetBranchId}
+                    onChange={(e) => setTargetBranchId(e.target.value ? Number(e.target.value) : '')}
+                  >
+                    <option value="">-- Chọn chi nhánh --</option>
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.id}>{b.code} · {b.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               {!editingEmp && (
                 <div className="account-form-group">
                   <label className="account-form-label" htmlFor="hr-emp-code">

@@ -124,15 +124,15 @@ export const ROLE_MATRIX: RoleMatrixRow[] = [
     label: 'Quản trị chuỗi',
     scope: 'Toàn chuỗi (CHAIN_SCOPE)',
     home: '/admin/overview',
-    capabilities: 'Tổng quan, Đơn hàng & Mang về (chỉ xem toàn chuỗi), Báo cáo doanh thu & lợi nhuận / Xuất CSV-Excel, Đối soát Hóa đơn & Ca thu ngân (chỉ đọc), Kho & Cung ứng (xem toàn chuỗi), Nhân sự & Chấm công (xem toàn chuỗi, xuất Excel, mở khóa kỳ công), Quản lý Chi nhánh, Thực đơn gốc & Giá, Mã khuyến mãi, Kiểm duyệt đánh giá, Khách hàng & Hội viên (quản lý toàn chuỗi & theo chi nhánh), Tài khoản & Phân quyền toàn chuỗi, Giờ mở cửa, Nhật ký, Cài đặt hệ thống (VAT, Phí dịch vụ, Ngân hàng/VietQR).',
-    restrictions: 'Chỉ xem ở cấp vận hành bàn/đơn mang về/bếp/thu ngân/điểm danh; không trực tiếp gọi món, xác nhận/từ chối mang về, thu tiền, mở ca thu ngân, chấm công hay duyệt yêu cầu chi nhánh.',
+    capabilities: 'Tổng quan, Đơn hàng & Mang về (chỉ xem toàn chuỗi), Báo cáo doanh thu & lợi nhuận / Xuất CSV-Excel, Đối soát Hóa đơn & Ca thu ngân (chỉ đọc), Kho & Cung ứng (xem toàn chuỗi), Nhân sự & Chấm công (quản lý hồ sơ nhân viên theo chi nhánh, xem bảng công toàn chuỗi, xuất Excel, mở khóa kỳ công), Quản lý Chi nhánh, Thực đơn gốc & Giá, Mã khuyến mãi, Kiểm duyệt đánh giá, Khách hàng & Hội viên (quản lý toàn chuỗi & theo chi nhánh), Tài khoản & Phân quyền toàn chuỗi, Giờ mở cửa, Nhật ký, Cài đặt hệ thống (VAT, Phí dịch vụ, Ngân hàng/VietQR).',
+    restrictions: 'Chỉ xem ở cấp vận hành bàn/đơn mang về/bếp/thu ngân/điểm danh/chốt kỳ công; không trực tiếp gọi món, xác nhận/từ chối mang về, thu tiền, mở ca thu ngân, chấm công hay duyệt yêu cầu chi nhánh.',
   },
   {
     role: 'BRANCH_MANAGER',
     label: 'Quản lý cơ sở',
     scope: 'Chi nhánh được giao',
     home: '/admin/overview',
-    capabilities: 'Tổng quan & Báo cáo CN, Quản lý & tiếp nhận Đơn hàng & Mang về, Đặt bàn & Hàng chờ, Sơ đồ bàn & Bố cục, Xem Bếp/Bar, Phê duyệt 2 cấp (hủy món, giảm giá vượt ngưỡng, hoàn tiền), Kho & Nhập hàng & Kiểm kho/Báo hủy, Nhân sự & Chấm công CN (hồ sơ NV, ca mẫu, điểm danh, chốt công tháng), Hỗ trợ KH, Bật/tắt món CN, Khách hàng, Giờ mở cửa CN, Tài khoản máy trạm CN (POS/KDS), Nhật ký CN.',
+    capabilities: 'Tổng quan & Báo cáo CN, Quản lý & tiếp nhận Đơn hàng & Mang về, Đặt bàn & Hàng chờ, Sơ đồ bàn & Bố cục, Xem Bếp/Bar, Phê duyệt 2 cấp (hủy món, giảm giá vượt ngưỡng, hoàn tiền), Kho & Nhập hàng & Kiểm kho/Báo hủy, Nhân sự & Chấm công CN (thêm/sửa/xóa hồ sơ NV, ca mẫu, điểm danh, chốt công tháng), Hỗ trợ KH, Bật/tắt món CN, Khách hàng, Giờ mở cửa CN, Tài khoản máy trạm CN (POS/KDS), Nhật ký CN.',
     restrictions: 'Không xem/sửa chi nhánh khác; không tạo/sửa thực đơn gốc, khuyến mãi, VAT, ngân hàng; không mở khóa kỳ công đã chốt; không tự duyệt yêu cầu của chính mình.',
   },
   {

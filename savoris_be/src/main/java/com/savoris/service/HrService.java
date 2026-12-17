@@ -247,6 +247,8 @@ public interface HrService {
 
     EmployeeView resetPortalPassword(Integer staffId, Integer employeeId, String newPassword, Boolean portalEnabled);
 
+    void deleteEmployee(Integer staffId, Integer employeeId);
+
     List<WorkShiftView> listShifts(Integer staffId, Integer branchId);
 
     WorkShiftView createShift(Integer staffId, CreateShiftCommand command);

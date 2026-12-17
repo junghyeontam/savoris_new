@@ -65,11 +65,42 @@ class HrAndEmployeePortalTest extends IntegrationTestSupport {
                 .andExpect(status().isForbidden());
         }
 
-        // Owner can READ chain-wide & per-branch, but CANNOT mutate employees, shifts, or lock periods
+        // Owner creates, updates, resets password, and deletes employee at a branch (missing branchId -> 400)
+        mockMvc.perform(post("/hr/employees").with(as(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"fullName\":\"No Branch\",\"position\":\"Phục vụ\",\"payType\":\"PER_SHIFT\",\"baseRate\":200000}"))
+            .andExpect(status().isBadRequest());
+
+        String ownerCreatedJson = mockMvc.perform(post("/hr/employees").with(as(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"branchId\":" + branchA.getId() + ",\"fullName\":\"Owner Created\",\"position\":\"Phục vụ\",\"payType\":\"PER_SHIFT\",\"baseRate\":200000}"))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        int ownerCreatedId = JsonPath.read(ownerCreatedJson, "$.id");
+
+        mockMvc.perform(put("/hr/employees/" + ownerCreatedId).with(as(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"fullName\":\"Owner Updated\",\"position\":\"Thu ngân\",\"payType\":\"PER_SHIFT\",\"baseRate\":230000,\"status\":\"ACTIVE\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.fullName").value("Owner Updated"));
+
+        mockMvc.perform(put("/hr/employees/" + ownerCreatedId + "/portal-password").with(as(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"newPassword\":\"OwnerSet99\",\"portalEnabled\":true}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.portalEnabled").value(true));
+
+        // Cross-branch / station isolation on delete
+        for (StaffEntity station : List.of(cashier, kitchen, managerB)) {
+            mockMvc.perform(delete("/hr/employees/" + ownerCreatedId).with(as(station))).andExpect(status().isForbidden());
+        }
+        mockMvc.perform(put("/hr/employees/" + ownerCreatedId).with(as(managerB)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"fullName\":\"Hack\",\"position\":\"Phục vụ\",\"payType\":\"PER_SHIFT\",\"baseRate\":200000}"))
+            .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/hr/employees/" + ownerCreatedId).with(as(owner))).andExpect(status().isNoContent());
+
+        // Owner still CANNOT mutate shifts, attendance, or lock periods
         mockMvc.perform(get("/hr/employees").with(as(owner))).andExpect(status().isOk());
         mockMvc.perform(get("/hr/timesheet").with(as(owner))).andExpect(status().isOk());
-        mockMvc.perform(post("/hr/employees").with(as(owner)).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"branchId\":" + branchA.getId() + ",\"fullName\":\"Owner Try\",\"position\":\"Phục vụ\",\"payType\":\"PER_SHIFT\",\"baseRate\":200000}"))
+        mockMvc.perform(post("/hr/shifts").with(as(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"branchId\":" + branchA.getId() + ",\"name\":\"Owner Shift\",\"startTime\":\"08:00\",\"endTime\":\"12:00\",\"standardHours\":4}"))
             .andExpect(status().isForbidden());
         mockMvc.perform(post("/hr/periods/lock").with(as(owner)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branchA.getId() + ",\"yearMonth\":\"" + YearMonth.now() + "\"}"))
@@ -508,5 +539,62 @@ class HrAndEmployeePortalTest extends IntegrationTestSupport {
                 .content("{\"fullName\":\"Nguyễn Thành Đạt Test\",\"phone\":\"" + phoneC + "\","
                     + "\"position\":\"Đầu bếp / Phụ bếp\",\"payType\":\"HOURLY\",\"baseRate\":30000,\"overtimeMultiplier\":1.5,\"hireDate\":\"" + hireDate + "\",\"status\":\"TERMINATED\",\"terminatedAt\":\"" + d2 + "\"}"))
             .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void ownerAndManagerCanDeleteEmployeeWithoutAttendance_whileRecordedEmployeeIsProtected() throws Exception {
+        String shiftJson = mockMvc.perform(post("/hr/shifts").with(as(managerA)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Ca Chiều Xóa\",\"startTime\":\"14:00\",\"endTime\":\"22:00\",\"standardHours\":8,\"workUnits\":1}"))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        int shiftId = JsonPath.read(shiftJson, "$.id");
+
+        String reusablePhone = "09" + String.format("%08d", unique());
+        String customCode = "NV-DEL-" + unique();
+        String unusedJson = mockMvc.perform(post("/hr/employees").with(as(managerA)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"" + customCode + "\",\"fullName\":\"Nhân Viên Thử Việc\",\"phone\":\"" + reusablePhone + "\","
+                    + "\"position\":\"Phục vụ\",\"payType\":\"PER_SHIFT\",\"baseRate\":200000}"))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        int unusedId = JsonPath.read(unusedJson, "$.id");
+
+        // Manager deletes unused employee -> 204 + audit log + phone/code can be reused
+        mockMvc.perform(delete("/hr/employees/" + unusedId).with(as(managerA)))
+            .andExpect(status().isNoContent());
+
+        assertThat(auditLogRepository.findAll().stream()
+            .filter(l -> "HR_EMPLOYEE_DELETED".equals(l.getAction()) && branchA.getId().equals(l.getBranchId())
+                && unusedId == l.getEntityId()))
+            .hasSize(1);
+
+        String recreatedJson = mockMvc.perform(post("/hr/employees").with(as(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"branchId\":" + branchA.getId() + ",\"code\":\"" + customCode + "\",\"fullName\":\"Nhân Viên Tái Sử Dụng\",\"phone\":\"" + reusablePhone + "\","
+                    + "\"position\":\"Phục vụ\",\"payType\":\"PER_SHIFT\",\"baseRate\":210000}"))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        int recreatedId = JsonPath.read(recreatedJson, "$.id");
+
+        // Before attendance, Owner can delete too -> 204
+        mockMvc.perform(delete("/hr/employees/" + recreatedId).with(as(owner)))
+            .andExpect(status().isNoContent());
+
+        // Employee with attendance record CANNOT be hard-deleted by either Manager or Owner (409 INVALID_STATE)
+        String recordedJson = mockMvc.perform(post("/hr/employees").with(as(managerA)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"fullName\":\"Nhân Viên Đã Chấm Công\",\"position\":\"Bếp\",\"payType\":\"PER_SHIFT\",\"baseRate\":250000,\"hireDate\":\"" + LocalDate.now().minusDays(2) + "\"}"))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        int recordedId = JsonPath.read(recordedJson, "$.id");
+
+        mockMvc.perform(put("/hr/attendance").with(as(managerA)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"employeeId\":" + recordedId + ",\"shiftId\":" + shiftId + ",\"workDate\":\"" + LocalDate.now() + "\",\"status\":\"PRESENT\"}"))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(delete("/hr/employees/" + recordedId).with(as(managerA)))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("INVALID_STATE"));
+        mockMvc.perform(delete("/hr/employees/" + recordedId).with(as(owner)))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("INVALID_STATE"));
+
+        // Profile and payroll history remain intact
+        mockMvc.perform(get("/hr/timesheet/employee/" + recordedId).with(as(owner)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.records.length()").value(1));
     }
 }

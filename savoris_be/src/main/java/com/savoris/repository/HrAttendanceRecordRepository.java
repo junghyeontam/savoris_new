@@ -27,4 +27,6 @@ public interface HrAttendanceRecordRepository extends JpaRepository<HrAttendance
     Optional<HrAttendanceRecordEntity> findFirstByEmployeeIdOrderByWorkDateAsc(Integer employeeId);
 
     Optional<HrAttendanceRecordEntity> findFirstByEmployeeIdOrderByWorkDateDesc(Integer employeeId);
+
+    long countByEmployeeId(Integer employeeId);
 }
