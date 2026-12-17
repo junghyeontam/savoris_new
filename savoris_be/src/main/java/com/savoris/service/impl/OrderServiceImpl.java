@@ -33,7 +33,6 @@ import com.savoris.exception.ErrorCode;
 import com.savoris.repository.ApprovalRequestRepository;
 import com.savoris.repository.BranchMenuItemRepository;
 import com.savoris.repository.BranchRepository;
-import com.savoris.repository.CashSessionRepository;
 import com.savoris.repository.CustomerRepository;
 import com.savoris.repository.DiningTableRepository;
 import com.savoris.repository.MenuItemRepository;
@@ -91,7 +90,6 @@ public class OrderServiceImpl implements OrderService {
     private final OrderCodeGenerator orderCodeGenerator;
     private final KitchenService kitchenService;
     private final PaymentRepository paymentRepository;
-    private final CashSessionRepository cashSessionRepository;
     private final DiningTableRepository diningTableRepository;
     private final CustomerRepository customerRepository;
     private final PromotionService promotionService;
@@ -120,11 +118,6 @@ public class OrderServiceImpl implements OrderService {
         StaffEntity staff = dineIn
             ? branchAccessGuard.check(staffId, branchId, Permission.ORDER_TAKE)
             : branchAccessGuard.checkAny(staffId, branchId, Permission.ORDER_TAKE, Permission.PAYMENT_TAKE);
-        // Require an open cash session at this branch before opening any dine-in or counter order
-        if (!cashSessionRepository.existsByBranchIdAndClosedAtIsNull(branchId)) {
-            throw new AppException(ErrorCode.INVALID_STATE,
-                "Vui lòng mở ca thu ngân tại chi nhánh trước khi tạo đơn hàng");
-        }
         // Takeaway & delivery lock the branch row so concurrent orders cannot all pass the "kitchen full?" check at once
         BranchEntity branch = (dineIn ? branchRepository.findById(branchId) : branchRepository.findByIdForUpdate(branchId))
             .orElseThrow(() -> new AppException(ErrorCode.BRANCH_NOT_FOUND));

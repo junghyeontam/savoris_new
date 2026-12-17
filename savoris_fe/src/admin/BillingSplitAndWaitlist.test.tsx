@@ -251,7 +251,7 @@ describe('V32 UI: split tender, service charge & waitlist', () => {
     })))
   })
 
-  it('hides counter order creation and disables payment button until cashier opens a cash session', async () => {
+  it('allows counter order creation and direct payment without an open cash session', async () => {
     vi.mocked(get).mockImplementation(async (path: string) => {
       if (path.startsWith('/orders/branch/4/refunds-due')) return [] as never
       if (path.startsWith('/orders/branch/4')) {
@@ -273,16 +273,15 @@ describe('V32 UI: split tender, service charge & waitlist', () => {
     })
 
     render(<BillingPage />)
-    expect(await screen.findByText(/Chưa mở ca thu ngân\. Vui lòng mở ca/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Tạo đơn mang về tại quầy/ })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Mở ca' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Mở ca thu ngân' })).toBeInTheDocument()
+    expect((await screen.findAllByRole('button', { name: /Tạo đơn mang về tại quầy/ })).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/Chưa mở ca thu ngân/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Mở ca thu ngân' })).not.toBeInTheDocument()
 
-    // Selecting an unpaid order disables the Thu button and prompts to open a cash session
+    // Selecting an unpaid order allows immediate payment collection without opening a cash session
     fireEvent.click(screen.getByRole('button', { name: /HD95/ }))
-    expect(await screen.findByText(/Hãy mở ca trước khi thu tiền hóa đơn này/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Vừa đủ' }))
-    expect(screen.getByRole('button', { name: /Thu 81\.000/ })).toBeDisabled()
+    fireEvent.click(await screen.findByRole('button', { name: 'Vừa đủ' }))
+    expect(screen.queryByText(/Hãy mở ca trước khi thu tiền hóa đơn này/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Thu 81\.000/ })).toBeEnabled()
   })
 
   it('displays dynamic VietQR on counter billing, updates split-tender amount, and opens customer QR modal', async () => {

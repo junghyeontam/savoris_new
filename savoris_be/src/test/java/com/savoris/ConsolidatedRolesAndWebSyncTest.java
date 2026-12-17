@@ -96,15 +96,7 @@ class ConsolidatedRolesAndWebSyncTest extends IntegrationTestSupport {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("SEATED"));
 
-        // Must fail before any cash session is opened in branch
-        mockMvc.perform(post("/orders").with(as(handheldPos))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(orderJson(branch, "DINE_IN", tableId, dish(food, 1), dish(drink, 1))))
-            .andExpect(status().isConflict());
-
-        ensureCashSessionOpen(cashier);
-
-        // 3. Handheld POS (same branch, no own cash session yet) opens dine-in order with 1 food (KITCHEN) + 1 drink (BAR)
+        // 3. Handheld POS opens dine-in order directly without needing an open cash session first
         String orderJson = mockMvc.perform(post("/orders").with(as(handheldPos))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branch, "DINE_IN", tableId, dish(food, 1), dish(drink, 1))))
@@ -164,12 +156,7 @@ class ConsolidatedRolesAndWebSyncTest extends IntegrationTestSupport {
             .andReturn().getResponse().getContentAsString();
         long finalTotal = ((Number) JsonPath.read(updatedOrder, "$.totalAmount")).longValue();
 
-        // 7. Handheld without its own cash session cannot collect payment (409), while Main POS collects -> OWNER reads reports
-        mockMvc.perform(post("/payments").with(as(handheldPos))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"CASH\",\"cashReceived\":" + finalTotal + "}"))
-            .andExpect(status().isConflict());
-        ensureCashSessionOpen(cashier);
+        // 7. Main POS collects payment directly -> OWNER reads reports
         mockMvc.perform(post("/payments").with(as(cashier))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"CASH\",\"cashReceived\":" + finalTotal + "}"))

@@ -42,7 +42,7 @@ public class OrderController {
 
     @PostMapping
     @PreAuthorize(Can.ORDER_CREATE)
-    @Operation(summary = "Tạo đơn hàng", description = "Máy POS Quầy tạo đơn tại bàn hoặc mang về tại quầy sau khi chi nhánh đã mở ca thu ngân. Khi bếp quá tải, đơn mang về bị từ chối với mã 503 BRANCH_BUSY")
+    @Operation(summary = "Tạo đơn hàng", description = "Máy POS Quầy tạo đơn tại bàn hoặc mang về tại quầy. Khi bếp quá tải, đơn mang về bị từ chối với mã 503 BRANCH_BUSY")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<OrderResponse> createOrder(@CurrentUser Integer staffId,
                                                      @Valid @RequestBody CreateOrderRequest request) {

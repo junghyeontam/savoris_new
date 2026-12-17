@@ -139,15 +139,8 @@ class TakeawayAndRoleFlowTest extends IntegrationTestSupport {
     }
 
     @Test
-    void cashierCanCreateCounterTakeawayAndDineInAfterCashSession_whileDeliveryRejected() throws Exception {
-        // Blocked before cash session opened
-        mockMvc.perform(post("/orders").with(as(cashier))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"branchId\":" + branch.getId() + ",\"orderType\":\"TAKEAWAY\",\"items\":[{\"menuItemId\":" + pho.getId() + ",\"quantity\":1}]}"))
-            .andExpect(status().isConflict());
-
-        ensureCashSessionOpen(cashier);
-        // Cashier creates a counter TAKEAWAY order
+    void cashierCanCreateCounterTakeawayAndDineInWithoutMandatoryCashSession_whileDeliveryRejected() throws Exception {
+        // Cashier creates a counter TAKEAWAY order directly
         String orderJson = mockMvc.perform(post("/orders").with(as(cashier))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId() + ",\"orderType\":\"TAKEAWAY\",\"notes\":\"Khách mua tại quầy\",\"items\":[{\"menuItemId\":" + pho.getId() + ",\"quantity\":1}]}"))
