@@ -89,4 +89,70 @@ describe('TakeawayTrack', () => {
     expect(await screen.findByText(/Khách yêu cầu hủy/)).toBeInTheDocument()
     expect(screen.queryByText(/Nếu bạn đã chuyển khoản/)).not.toBeInTheDocument()
   })
+
+  it('shows prepaid transfer prompt and VietQR section for unpaid BANK_TRANSFER order', async () => {
+    vi.mocked(get).mockResolvedValueOnce({
+      code: 'B1-261219-0005',
+      status: 'AWAITING_PAYMENT',
+      takeawayStage: 'PENDING',
+      branchName: 'Hoàn Kiếm',
+      branchAddress: 'Hoàn Kiếm',
+      guestName: 'Trần Minh',
+      payMethod: 'BANK_TRANSFER',
+      paid: false,
+      canCancel: true,
+      transferQrUrl: 'https://img.vietqr.io/sample.png',
+      bankAccount: { bank: 'MBBank', accountNumber: '0375572569', accountName: 'NGUYEN TRUNG TAM' },
+      subtotal: 95000,
+      vatAmount: 7600,
+      totalAmount: 102600,
+      items: [{ id: 1, itemName: 'Bún đậu mắm tôm', quantity: 1, amount: 95000, status: 'PENDING' }],
+    } as never)
+
+    render(
+      <MemoryRouter initialEntries={['/mang-ve/don/tok-bank']}>
+        <Routes>
+          <Route path="/mang-ve/don/:token" element={<TakeawayTrack />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Chờ chuyển khoản xác nhận')).toBeInTheDocument()
+    expect(screen.getByText('Chờ chuyển khoản')).toBeInTheDocument()
+    expect(screen.getByText('Đã xác nhận')).toBeInTheDocument()
+    expect(screen.getByText('Đang chế biến')).toBeInTheDocument()
+    expect(screen.getByText('Sẵn sàng nhận món')).toBeInTheDocument()
+    expect(screen.getByText('Hoàn thành')).toBeInTheDocument()
+    expect(screen.getByText('Chuyển khoản VietQR')).toBeInTheDocument()
+    expect(screen.getByText('0375572569')).toBeInTheDocument()
+  })
+
+  it('shows pickup or restaurant-booked shipper message when order is READY_FOR_PICKUP', async () => {
+    vi.mocked(get).mockResolvedValueOnce({
+      code: 'B1-261219-0006',
+      status: 'OPEN',
+      takeawayStage: 'READY_FOR_PICKUP',
+      branchName: 'Hoàn Kiếm',
+      branchAddress: 'Hoàn Kiếm',
+      guestName: 'Lê An',
+      payMethod: 'BANK_TRANSFER',
+      paid: true,
+      canCancel: false,
+      subtotal: 95000,
+      vatAmount: 7600,
+      totalAmount: 102600,
+      items: [{ id: 1, itemName: 'Bún đậu mắm tôm', quantity: 1, amount: 95000, status: 'READY' }],
+    } as never)
+
+    render(
+      <MemoryRouter initialEntries={['/mang-ve/don/tok-ready']}>
+        <Routes>
+          <Route path="/mang-ve/don/:token" element={<TakeawayTrack />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Món đã sẵn sàng!')).toBeInTheDocument()
+    expect(screen.getByText(/chờ quán bàn giao cho shipper/)).toBeInTheDocument()
+  })
 })

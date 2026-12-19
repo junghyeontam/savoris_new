@@ -97,24 +97,21 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
 
   async function step(t: Ticket) {
     if (!t.itemId || busy) return
-    const next = t.status === 'PENDING' ? 'start' : 'ready'
     setBusy(t.itemId)
     try {
-      await put(`/kitchen/items/${t.itemId}/${next}`)
-      if (next === 'ready') {
-        try {
-          const ch = new BroadcastChannel('savoris-kitchen')
-          ch.postMessage({
-            type: 'DISH_READY',
-            itemName: t.itemName,
-            orderType: t.orderType,
-            tableName: t.tableName,
-            orderCode: t.orderCode,
-            tableId: t.tableId,
-          })
-          ch.close()
-        } catch { /* BroadcastChannel unavailable */ }
-      }
+      await put(`/kitchen/items/${t.itemId}/ready`)
+      try {
+        const ch = new BroadcastChannel('savoris-kitchen')
+        ch.postMessage({
+          type: 'DISH_READY',
+          itemName: t.itemName,
+          orderType: t.orderType,
+          tableName: t.tableName,
+          orderCode: t.orderCode,
+          tableId: t.tableId,
+        })
+        ch.close()
+      } catch { /* BroadcastChannel unavailable */ }
       await refresh()
     } catch (e) { toast(e instanceof ApiError ? e.message : 'Không cập nhật được món', true); await refresh() }
     finally { setBusy(null) }
@@ -193,7 +190,7 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
     <header className="ad-kds-head">
       <div>
         <h1>{station === 'BAR' ? <><Martini size={22} /> Bar</> : station === 'KITCHEN' ? <><UtensilsCrossed size={22} /> Bếp</> : <><UtensilsCrossed size={22} /> Bếp &amp; Bar</>} <span>{branchName}</span>{!works && !soldOut && <ViewOnlyBadge />}</h1>
-        <p>{connected ? 'Đang đồng bộ trực tiếp' : 'Đang kết nối lại · tự làm mới'} · tải bếp {load?.loadPercent ?? 0}% · chờ nhận {pendingCount} · đang làm {cookingCount} · chờ mang {ready.length}</p>
+        <p>{connected ? 'Đang đồng bộ trực tiếp' : 'Đang kết nối lại · tự làm mới'} · tải bếp {load?.loadPercent ?? 0}% · chờ ra món {pendingCount + cookingCount} · chờ mang {ready.length}</p>
       </div>
       <div className="ad-kds-tools">
         <div className="ad-seg" role="radiogroup" aria-label="Trạm">{([['ALL', 'Tất cả'], ['KITCHEN', 'Bếp'], ['BAR', 'Bar']] as const).map(([s, label]) =>
@@ -285,17 +282,17 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
               {t.status === 'VOID_REQUESTED' && <em className="ad-void">Chờ quản lý duyệt hủy: {t.voidReason}</em>}
             </div>
             {works && t.status !== 'VOID_REQUESTED'
-              ? <button className={t.status === 'PENDING' ? 'ad-take' : 'ad-done'} disabled={busy === t.itemId} onClick={() => void step(t)}>
-                {t.status === 'PENDING' ? 'Nhận' : <><Check size={16} /> Xong</>}
+              ? <button type="button" className="ad-done" disabled={busy === t.itemId} onClick={() => void step(t)}>
+                <Check size={15} /> Ra món
               </button>
-              : <span className="ad-ticket-state">{t.status === 'PENDING' ? 'Chờ nhận' : t.status === 'COOKING' ? 'Đang làm' : ''}</span>}
+              : <span className="ad-ticket-state">{t.status === 'PENDING' || t.status === 'COOKING' ? 'Chờ ra món' : ''}</span>}
           </li>)}</ul>
         </article>
       })}
     </div>
 
     {ready.length > 0 && <section className="ad-kds-ready" aria-label="Đã xong, chờ mang ra">
-      <h2>Đã xong · chờ phục vụ mang ra ({ready.length})</h2>
+      <h2>Đã ra món ({ready.length})</h2>
       <div>{ready.map((t) => <span key={t.itemId}>{t.quantity} × {t.itemName} · {where(t)}</span>)}</div>
     </section>}
   </div>

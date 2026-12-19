@@ -63,7 +63,7 @@ export const ITEM_STATUS_LABEL: Record<string, string> = {
   PENDING: 'Chờ nấu',
   COOKING: 'Đang nấu',
   VOID_REQUESTED: 'Đang chờ bếp xử lý yêu cầu hủy',
-  READY: 'Có món ra',
+  READY: 'Đã ra món',
   SERVED: 'Đã phục vụ',
   CANCELLED: 'Đã hủy',
 }

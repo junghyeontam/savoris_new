@@ -150,11 +150,11 @@ class WebsiteEndToEndBusinessLogicTest extends IntegrationTestSupport {
     void postOrderRegisteredGuest_earnsPointsOnTakeawayHandover() throws Exception {
         String phone = uniquePhone();
 
-        // Guest places web takeaway before registering an account
+        // Guest places web takeaway before registering an account (prepaid BANK_TRANSFER)
         String placed = mockMvc.perform(post("/public/takeaway-orders")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId() + ",\"guestName\":\"Khách Mang Về\",\"guestPhone\":\"" + phone
-                    + "\",\"payMethod\":\"CASH\",\"items\":[{\"menuItemId\":" + dishA.getId() + ",\"quantity\":1}]}"))
+                    + "\",\"payMethod\":\"BANK_TRANSFER\",\"items\":[{\"menuItemId\":" + dishA.getId() + ",\"quantity\":1}]}"))
             .andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
         String code = JsonPath.read(placed, "$.code");
@@ -168,8 +168,8 @@ class WebsiteEndToEndBusinessLogicTest extends IntegrationTestSupport {
             .andReturn().getResponse().getContentAsString();
         Integer customerId = JsonPath.read(regJson, "$.customer.id");
 
-        // Staff pays -> kitchen prepares -> staff hands over -> links customer by phone and awards points
-        pay(cashier, orderId, 200000).andExpect(status().isCreated());
+        // Staff confirms transfer payment -> kitchen prepares -> staff hands over -> links customer by phone and awards points
+        payTransfer(cashier, orderId).andExpect(status().isCreated());
         String orderDetail = mockMvc.perform(get("/orders/" + orderId).with(as(cashier))).andReturn().getResponse().getContentAsString();
         Integer itemId = JsonPath.read(orderDetail, "$.items[0].id");
         mockMvc.perform(put("/kitchen/items/" + itemId + "/start").with(as(chef))).andExpect(status().isOk());
@@ -322,10 +322,12 @@ class WebsiteEndToEndBusinessLogicTest extends IntegrationTestSupport {
         // Guest claims transfer -> status AWAITING_PAYMENT, transferClaimedAt != null
         mockMvc.perform(post("/public/takeaway-orders/" + token + "/transferred")).andExpect(status().isOk());
 
-        // Staff confirms takeaway before payment -> status becomes OPEN
-        mockMvc.perform(put("/orders/" + orderId + "/takeaway/confirm").with(as(cashier))).andExpect(status().isOk());
+        // Staff cannot confirm unpaid web takeaway before cashier verifies bank transfer
+        mockMvc.perform(put("/orders/" + orderId + "/takeaway/confirm").with(as(cashier)))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("ORDER_NOT_PAID"));
 
-        // Staff cancels OPEN unpaid claimed-transfer order -> refundDueAt MUST be set
+        // Staff cancels unpaid claimed-transfer order -> refundDueAt MUST be set
         mockMvc.perform(put("/orders/" + orderId + "/cancel").with(as(cashier))).andExpect(status().isOk());
         OrderEntity cancelled = orderRepository.findById(orderId).orElseThrow();
         assertThat(cancelled.getRefundDueAt()).isNotNull();

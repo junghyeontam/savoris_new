@@ -26,6 +26,7 @@ import {
   X,
 } from 'lucide-react'
 import { ApiError, get, post } from '../api/client'
+import { mediaUrl } from '../api/site'
 import type {
   BranchMenuItemResponse,
   CustomerResponse,
@@ -83,15 +84,16 @@ function formatPosTime(d: Date): string {
 }
 
 function DishCardPhoto({ src, name }: { src?: string | null; name?: string }) {
-  const [broken, setBroken] = useState(false)
-  if (src && !broken) {
+  const resolved = mediaUrl(src ?? undefined)
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  if (resolved && failedSrc !== resolved) {
     return (
       <img
         className="posc-dish-img"
-        src={src}
+        src={resolved}
         alt=""
         loading="lazy"
-        onError={() => setBroken(true)}
+        onError={() => setFailedSrc(resolved)}
       />
     )
   }

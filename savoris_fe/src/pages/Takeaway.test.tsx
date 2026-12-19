@@ -12,7 +12,7 @@ vi.mock('../lib/geo', () => ({
   useMyLocation: () => ({ state: { status: 'idle' }, ask: vi.fn() }),
 }))
 
-const branches = [{ id: 1, code: 'CN01', name: 'Hoàn Kiếm', address: 'Số 1 phố Mẫu', acceptingTakeaway: true }]
+const branches = [{ id: 1, code: 'CN01', name: 'Hoàn Kiếm', address: 'Số 1 phố Mẫu', acceptingTakeaway: true, transferAvailable: true }]
 
 describe('Takeaway branch URL', () => {
   afterEach(cleanup)

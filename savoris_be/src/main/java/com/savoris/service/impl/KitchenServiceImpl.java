@@ -188,7 +188,84 @@ public class KitchenServiceImpl implements KitchenService {
     @Override
     @Transactional
     public KitchenTicketResponse markReady(Integer staffId, Integer itemId) {
-        return move(staffId, itemId, OrderItemStatus.COOKING, OrderItemStatus.READY);
+        return markReadyDirect(staffId, itemId);
+    }
+
+    private KitchenTicketResponse markReadyDirect(Integer staffId, Integer itemId) {
+        OrderItemEntity item = orderItemRepository.findById(itemId)
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Order item not found: " + itemId));
+        OrderEntity order = orderRepository.findByIdForUpdate(item.getOrderId())
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Order not found: " + item.getOrderId()));
+        branchAccessGuard.check(staffId, order.getBranchId(), Permission.KITCHEN_WORK);
+        if (order.getStatus() == OrderStatus.AWAITING_PAYMENT) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Order " + order.getCode() + " has not been paid yet");
+        }
+        if (order.getStatus() != OrderStatus.OPEN) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Order " + order.getCode() + " is already " + order.getStatus());
+        }
+        if (!Boolean.TRUE.equals(item.getNeedsKitchen())) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Món làm sẵn không qua quy trình nấu của bếp");
+        }
+        OrderItemStatus from = item.getStatus();
+        if (from != OrderItemStatus.PENDING && from != OrderItemStatus.COOKING) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Item " + itemId + " is not PENDING or COOKING anymore");
+        }
+
+        // Atomic check-and-update: when two cooks tap the same dish, exactly one wins
+        LocalDateTime now = LocalDateTime.now();
+        if (orderItemRepository.transition(itemId, from, OrderItemStatus.READY, now) == 0) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Item " + itemId + " is not " + from + " anymore");
+        }
+
+        OrderItemEntity updated = orderItemRepository.findById(itemId).orElseThrow();
+        if (from == OrderItemStatus.PENDING) {
+            updated.setCookedBy(staffId);
+            inventoryService.deductForDish(order.getBranchId(), updated, staffId);
+        }
+        updated.setReadyAt(now);
+        if (updated.getIssueType() != null && updated.getIssueResolvedAt() == null) {
+            updated.setIssueResolvedAt(now);
+        }
+        orderItemRepository.save(updated);
+        syncTakeawayStageAfterDishReady(order, staffId, now);
+        takeawayNotifier.notifyIfReady(order);
+
+        log.info("Order item {} of order {}: {} -> READY by staff {}", itemId, order.getCode(), from, staffId);
+        return withPriority(withTableName(KitchenTicketResponse.from(updated, order, now), order));
+    }
+
+    private void syncTakeawayStageAfterDishReady(OrderEntity order, Integer staffId, LocalDateTime now) {
+        if (order.getType() != com.savoris.constant.OrderType.TAKEAWAY
+            || order.getStatus() != com.savoris.constant.OrderStatus.OPEN) {
+            return;
+        }
+        String prevStage = order.getTakeawayStage() != null ? order.getTakeawayStage().name() : "";
+        List<OrderItemEntity> active = orderItemRepository.findByOrderId(order.getId()).stream()
+            .filter(i -> i.getStatus() != OrderItemStatus.CANCELLED)
+            .toList();
+        boolean allReady = !active.isEmpty() && active.stream()
+            .allMatch(i -> i.getStatus() == OrderItemStatus.READY || i.getStatus() == OrderItemStatus.SERVED);
+        if (allReady) {
+            if (order.getTakeawayStage() != com.savoris.constant.TakeawayStage.READY_FOR_PICKUP
+                && order.getTakeawayStage() != com.savoris.constant.TakeawayStage.COMPLETED) {
+                order.setTakeawayStage(com.savoris.constant.TakeawayStage.READY_FOR_PICKUP);
+                if (order.getReadyForPickupAt() == null) {
+                    order.setReadyForPickupAt(now);
+                }
+                orderRepository.save(order);
+                auditLogger.log(staffId, order.getBranchId(), "TAKEAWAY_READY_FOR_PICKUP", "ORDER", order.getId(),
+                    auditLogger.json(Map.of("stage", prevStage)),
+                    auditLogger.json(Map.of("code", order.getCode(), "stage", com.savoris.constant.TakeawayStage.READY_FOR_PICKUP.name())));
+            }
+        } else if (order.getTakeawayStage() == null
+            || order.getTakeawayStage() == com.savoris.constant.TakeawayStage.PENDING
+            || order.getTakeawayStage() == com.savoris.constant.TakeawayStage.CONFIRMED) {
+            order.setTakeawayStage(com.savoris.constant.TakeawayStage.PREPARING);
+            orderRepository.save(order);
+            auditLogger.log(staffId, order.getBranchId(), "TAKEAWAY_PREPARING", "ORDER", order.getId(),
+                auditLogger.json(Map.of("stage", prevStage)),
+                auditLogger.json(Map.of("code", order.getCode(), "stage", com.savoris.constant.TakeawayStage.PREPARING.name())));
+        }
     }
 
     @Override
@@ -261,6 +338,7 @@ public class KitchenServiceImpl implements KitchenService {
         }
         orderItemRepository.save(updated);
         if (to == OrderItemStatus.READY) {
+            syncTakeawayStageAfterDishReady(order, staffId, now);
             takeawayNotifier.notifyIfReady(order);
         }
 

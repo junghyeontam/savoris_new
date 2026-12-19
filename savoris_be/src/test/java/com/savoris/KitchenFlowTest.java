@@ -2,12 +2,21 @@ package com.savoris;
 
 import com.savoris.constant.StaffRole;
 import com.savoris.entity.BranchEntity;
+import com.savoris.entity.BranchInventoryEntity;
+import com.savoris.entity.IngredientEntity;
 import com.savoris.entity.MenuItemEntity;
+import com.savoris.entity.RecipeEntity;
 import com.savoris.entity.StaffEntity;
+import com.savoris.repository.BranchInventoryRepository;
+import com.savoris.repository.IngredientRepository;
+import com.savoris.repository.RecipeRepository;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+
+import java.math.BigDecimal;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +34,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class KitchenFlowTest extends IntegrationTestSupport {
+
+    @Autowired private IngredientRepository ingredientRepository;
+    @Autowired private BranchInventoryRepository branchInventoryRepository;
+    @Autowired private RecipeRepository recipeRepository;
 
     private BranchEntity branch;
     private StaffEntity pos;
@@ -137,5 +150,51 @@ class KitchenFlowTest extends IntegrationTestSupport {
             .andExpect(status().isForbidden());
         mockMvc.perform(put("/kitchen/items/" + itemId + "/start").with(as(outsider)))
             .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void kitchenCanMarkPendingDishReadyDirectly_deductingStockOnce_andServingCleanly() throws Exception {
+        IngredientEntity ing = new IngredientEntity();
+        ing.setCode("KDR" + unique());
+        ing.setName("Thịt bò " + unique());
+        ing.setUnit("g");
+        ing.setMinStock(BigDecimal.ZERO);
+        ing = ingredientRepository.save(ing);
+
+        BranchInventoryEntity stock = new BranchInventoryEntity();
+        stock.setBranchId(branch.getId());
+        stock.setIngredientId(ing.getId());
+        stock.setQuantity(BigDecimal.valueOf(1000));
+        branchInventoryRepository.save(stock);
+
+        RecipeEntity recipe = new RecipeEntity();
+        recipe.setMenuItemId(pho.getId());
+        recipe.setIngredientId(ing.getId());
+        recipe.setQuantity(BigDecimal.valueOf(200));
+        recipeRepository.save(recipe);
+
+        // Order 2 portions of Pho (PENDING, no /start call)
+        int itemId = JsonPath.read(order("DINE_IN", table(branch, 4), dish(pho, 2)), "$.items[0].id");
+        assertThat(branchInventoryRepository.findByBranchIdAndIngredientId(branch.getId(), ing.getId())
+            .orElseThrow().getQuantity()).isEqualByComparingTo(BigDecimal.valueOf(1000));
+
+        // Direct PENDING -> READY deducts 2 * 200 = 400g once
+        mockMvc.perform(put("/kitchen/items/" + itemId + "/ready").with(as(chef)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("READY"))
+            .andExpect(jsonPath("$.cookedBy").value(chef.getId()));
+        assertThat(branchInventoryRepository.findByBranchIdAndIngredientId(branch.getId(), ing.getId())
+            .orElseThrow().getQuantity()).isEqualByComparingTo(BigDecimal.valueOf(600));
+
+        // Second /ready call fails cleanly with 409 and never double-deducts
+        mockMvc.perform(put("/kitchen/items/" + itemId + "/ready").with(as(chef)))
+            .andExpect(status().isConflict());
+        assertThat(branchInventoryRepository.findByBranchIdAndIngredientId(branch.getId(), ing.getId())
+            .orElseThrow().getQuantity()).isEqualByComparingTo(BigDecimal.valueOf(600));
+
+        // POS serves READY dish cleanly
+        mockMvc.perform(put("/kitchen/items/" + itemId + "/served").with(as(pos)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("SERVED"));
     }
 }

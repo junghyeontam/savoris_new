@@ -41,6 +41,7 @@ class OrderManageFilterTest extends IntegrationTestSupport {
     @BeforeEach
     void setUp() {
         branch = createBranch(null);
+        enableBranchTransfer(branch);
         manager = createStaff(StaffRole.BRANCH_MANAGER, branch);
         cashier = createStaff(StaffRole.CASHIER, branch);
         ensureCashSessionOpen(cashier);
@@ -77,7 +78,7 @@ class OrderManageFilterTest extends IntegrationTestSupport {
         String webTakeawayJson = mockMvc.perform(post("/public/takeaway-orders")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId()
-                    + ",\"guestName\":\"Trần Minh Anh\",\"guestPhone\":\"0912345678\",\"payMethod\":\"CASH\""
+                    + ",\"guestName\":\"Trần Minh Anh\",\"guestPhone\":\"0912345678\",\"payMethod\":\"BANK_TRANSFER\""
                     + ",\"items\":[{\"menuItemId\":" + drink.getId() + ",\"quantity\":2}]}"))
             .andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
@@ -87,7 +88,7 @@ class OrderManageFilterTest extends IntegrationTestSupport {
         String cancelTakeawayJson = mockMvc.perform(post("/public/takeaway-orders")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId()
-                    + ",\"guestName\":\"Khách Đã Hủy\",\"guestPhone\":\"0919998887\",\"payMethod\":\"CASH\""
+                    + ",\"guestName\":\"Khách Đã Hủy\",\"guestPhone\":\"0919998887\",\"payMethod\":\"BANK_TRANSFER\""
                     + ",\"items\":[{\"menuItemId\":" + drink.getId() + ",\"quantity\":1}]}"))
             .andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();

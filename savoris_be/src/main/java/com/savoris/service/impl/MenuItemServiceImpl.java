@@ -1,8 +1,10 @@
 package com.savoris.service.impl;
 
+import com.savoris.constant.KitchenStation;
 import com.savoris.dto.request.CreateMenuItemRequest;
 import com.savoris.dto.request.UpdateMenuItemRequest;
 import com.savoris.dto.response.MenuItemResponse;
+import com.savoris.entity.MenuCategoryEntity;
 import com.savoris.entity.MenuItemEntity;
 import com.savoris.repository.MenuCategoryRepository;
 import com.savoris.repository.MenuItemRepository;
@@ -14,8 +16,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.text.Normalizer;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 
 @Slf4j
 @Service
@@ -31,7 +35,10 @@ public class MenuItemServiceImpl implements MenuItemService {
         if (itemRepository.findByCode(request.getCode()).isPresent()) {
             throw new AppException(ErrorCode.DUPLICATE_CODE, "Item code already exists: " + request.getCode());
         }
-        requireActiveCategory(request.getCategoryId());
+        MenuCategoryEntity category = requireActiveCategory(request.getCategoryId());
+        KitchenStation resolvedStation = request.getStation() != null
+            ? request.getStation()
+            : inferStationFromCategory(category.getName());
 
         MenuItemEntity item = MenuItemEntity.builder()
             .code(request.getCode())
@@ -39,12 +46,12 @@ public class MenuItemServiceImpl implements MenuItemService {
             .description(request.getDescription())
             .categoryId(request.getCategoryId())
             .basePrice(request.getBasePrice())
-            .imageUrl(request.getImageUrl())
+            .imageUrl(normalizeImageUrl(request.getImageUrl()))
             .unit(request.getUnit() != null ? request.getUnit() : "phần")
             .isActive(request.getIsActive() != null ? request.getIsActive() : true)
             .needsKitchen(request.getNeedsKitchen() != null ? request.getNeedsKitchen() : true)
             .takeawayAvailable(request.getTakeawayAvailable() != null ? request.getTakeawayAvailable() : true)
-            .station(request.getStation() != null ? request.getStation() : com.savoris.constant.KitchenStation.KITCHEN)
+            .station(resolvedStation)
             .build();
 
         MenuItemEntity saved = itemRepository.save(item);
@@ -75,7 +82,7 @@ public class MenuItemServiceImpl implements MenuItemService {
             item.setBasePrice(request.getBasePrice());
         }
         if (request.getImageUrl() != null) {
-            item.setImageUrl(request.getImageUrl());
+            item.setImageUrl(normalizeImageUrl(request.getImageUrl()));
         }
         if (request.getUnit() != null) {
             item.setUnit(request.getUnit());
@@ -111,10 +118,38 @@ public class MenuItemServiceImpl implements MenuItemService {
         log.info("Soft-deleted menu item: {} ({})", item.getName(), item.getCode());
     }
 
-    private void requireActiveCategory(Integer categoryId) {
-        categoryRepository.findById(categoryId)
+    private MenuCategoryEntity requireActiveCategory(Integer categoryId) {
+        return categoryRepository.findById(categoryId)
             .filter(c -> Boolean.TRUE.equals(c.getIsActive()))
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Active menu category not found: " + categoryId));
+    }
+
+    private static String normalizeImageUrl(String url) {
+        if (url == null) {
+            return null;
+        }
+        String trimmed = url.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private static KitchenStation inferStationFromCategory(String categoryName) {
+        if (categoryName == null || categoryName.isBlank()) {
+            return KitchenStation.KITCHEN;
+        }
+        String normalized = Normalizer.normalize(categoryName, Normalizer.Form.NFD)
+            .replaceAll("\\p{M}+", "")
+            .replace('đ', 'd')
+            .replace('Đ', 'D')
+            .toLowerCase(Locale.ROOT)
+            .trim();
+        if (normalized.contains("do uong")
+            || normalized.contains("thuc uong")
+            || normalized.contains("nuoc uong")
+            || normalized.contains("pha che")
+            || normalized.matches(".*\\bbar\\b.*")) {
+            return KitchenStation.BAR;
+        }
+        return KitchenStation.KITCHEN;
     }
 
     @Override

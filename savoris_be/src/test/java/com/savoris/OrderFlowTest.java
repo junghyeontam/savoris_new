@@ -12,6 +12,7 @@ import org.springframework.http.MediaType;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -167,25 +168,54 @@ class OrderFlowTest extends IntegrationTestSupport {
     }
 
     @Test
+    void paidDineInOrderWithReadyItemsCompletesDirectlyWithoutManualServedStep() throws Exception {
+        StaffEntity chef = createStaff(StaffRole.KITCHEN, branch);
+        String created = mockMvc.perform(post("/orders").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
+                .content(orderJson(branch, "DINE_IN", table(branch, 4), dish(pho, 1))))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        int orderId = JsonPath.read(created, "$.id");
+        int itemId = JsonPath.read(created, "$.items[0].id");
+
+        StaffEntity till = cashierOf(branch.getId());
+        mockMvc.perform(put("/kitchen/items/" + itemId + "/ready").with(as(chef)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("READY"));
+
+        pay(till, orderId, 55000).andExpect(status().isCreated());
+        mockMvc.perform(put("/orders/" + orderId + "/complete").with(as(till)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("COMPLETED"))
+            .andExpect(jsonPath("$.items[0].status").value("SERVED"));
+    }
+
+    @Test
     void cancellingAnOrderRemovesItsDishesFromTheKitchenQueue() throws Exception {
         String createdDineIn = mockMvc.perform(post("/orders").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branch, "DINE_IN", table(branch, 3), dish(pho, 1))))
             .andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
         int dineInId = JsonPath.read(createdDineIn, "$.id");
-        // Dine-in order with kitchen items cannot be dropped in whole (even by CASHIER): needs void request per item
+        int dineInTable = table(branch, 3);
+        StaffEntity chef = createStaff(StaffRole.KITCHEN, branch);
+        mockMvc.perform(get("/kitchen/branches/" + branch.getId() + "/queue").with(as(chef)))
+            .andExpect(jsonPath("$", hasSize(1)));
+
+        // Unpaid dine-in order with unserved kitchen items can now be cancelled directly without manager approval
         mockMvc.perform(put("/orders/" + dineInId + "/cancel").with(as(cashier)))
-            .andExpect(status().isConflict())
-            .andExpect(jsonPath("$.code").value("APPROVAL_REQUIRED"));
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("CANCELLED"))
+            .andExpect(jsonPath("$.items[0].status").value("CANCELLED"));
+        mockMvc.perform(get("/branches/" + branch.getId() + "/tables").with(as(cashier)))
+            .andExpect(jsonPath("$[?(@.id == " + dineInTable + ")].status", hasItem("AVAILABLE")));
 
         String created = mockMvc.perform(post("/orders").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branch, "TAKEAWAY", null, dish(pho, 2), dish(tea, 1))))
             .andReturn().getResponse().getContentAsString();
         int orderId = JsonPath.read(created, "$.id");
 
-        StaffEntity chef = createStaff(StaffRole.KITCHEN, branch);
         mockMvc.perform(get("/kitchen/branches/" + branch.getId() + "/queue").with(as(chef)))
-            .andExpect(jsonPath("$", hasSize(3)));
+            .andExpect(jsonPath("$", hasSize(2)));
 
         // The cashier closes an unpaid PENDING takeaway before cooking starts
         mockMvc.perform(put("/orders/" + orderId + "/cancel").with(as(cashierOf(branch.getId()))))
@@ -194,7 +224,7 @@ class OrderFlowTest extends IntegrationTestSupport {
             .andExpect(jsonPath("$.items[0].status").value("CANCELLED"));
 
         mockMvc.perform(get("/kitchen/branches/" + branch.getId() + "/queue").with(as(chef)))
-            .andExpect(jsonPath("$", hasSize(1)));
+            .andExpect(jsonPath("$", hasSize(0)));
     }
 
     @Test

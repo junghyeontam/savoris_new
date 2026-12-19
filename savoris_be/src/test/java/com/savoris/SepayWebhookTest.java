@@ -118,12 +118,9 @@ class SepayWebhookTest extends IntegrationTestSupport {
         mockMvc.perform(post("/public/takeaway-orders/" + claimedToken + "/transferred")).andExpect(status().is2xxSuccessful());
         mockMvc.perform(put("/orders/" + claimedId + "/cancel").with(as(cashier))).andExpect(status().isOk());
 
-        // A plain cancelled cash order owes nothing
-        String cash = mockMvc.perform(post("/public/takeaway-orders").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"branchId\":" + branch.getId() + ",\"guestName\":\"Lan\",\"guestPhone\":\"0912345678\","
-                    + "\"payMethod\":\"CASH\",\"items\":[{\"menuItemId\":" + pho.getId() + ",\"quantity\":1}]}"))
-            .andReturn().getResponse().getContentAsString();
-        mockMvc.perform(put("/orders/" + orderId(JsonPath.read(cash, "$.code")) + "/cancel").with(as(cashier))).andExpect(status().isOk());
+        // An unclaimed cancelled transfer order owes nothing until money actually arrives
+        String unclaimed = order().andReturn().getResponse().getContentAsString();
+        mockMvc.perform(put("/orders/" + orderId(JsonPath.read(unclaimed, "$.code")) + "/cancel").with(as(cashier))).andExpect(status().isOk());
 
         mockMvc.perform(get("/orders/branch/" + branch.getId() + "/refunds-due").with(as(cashier)))
             .andExpect(jsonPath("$", hasSize(2)))
@@ -239,7 +236,7 @@ class SepayWebhookTest extends IntegrationTestSupport {
             .andExpect(jsonPath("$.status").value("OPEN"))
             .andExpect(jsonPath("$.items[0].status").value("COOKING"));
 
-        // 2. Web takeaway already confirmed by cashier (status = OPEN, unpaid) still shows QR & auto-confirms via SePay
+        // 2. Unpaid web takeaway cannot be confirmed to kitchen before payment; stays AWAITING_PAYMENT with QR & auto-confirms via SePay
         String placed = order().andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         String token = JsonPath.read(placed, "$.token");
         String takeawayCode = JsonPath.read(placed, "$.code");
@@ -247,12 +244,13 @@ class SepayWebhookTest extends IntegrationTestSupport {
         long takeawayTotal = ((Number) JsonPath.read(placed, "$.totalAmount")).longValue();
 
         mockMvc.perform(put("/orders/" + takeawayId + "/takeaway/confirm").with(as(cashier)))
-            .andExpect(status().isOk());
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("ORDER_NOT_PAID"));
 
-        // Customer still sees VietQR on tracking page after branch confirmed before payment
+        // Customer still sees VietQR on tracking page while waiting for bank transfer confirmation
         mockMvc.perform(get("/public/takeaway-orders/" + token))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("OPEN"))
+            .andExpect(jsonPath("$.status").value("AWAITING_PAYMENT"))
             .andExpect(jsonPath("$.paid").value(false))
             .andExpect(jsonPath("$.transferQrUrl", containsString("acc=" + ACCOUNT)));
 
@@ -262,6 +260,7 @@ class SepayWebhookTest extends IntegrationTestSupport {
 
         mockMvc.perform(get("/public/takeaway-orders/" + token))
             .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("OPEN"))
             .andExpect(jsonPath("$.paid").value(true));
     }
 

@@ -87,7 +87,7 @@ public class KitchenController {
 
     @PutMapping("/items/{itemId}/ready")
     @PreAuthorize(Can.KITCHEN_WORK)
-    @Operation(summary = "Món đã xong", description = "COOKING → READY")
+    @Operation(summary = "Ra món (đã xong)", description = "PENDING hoặc COOKING → READY (ra món trực tiếp không cần bấm nhận)")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<KitchenTicketResponse> markReady(@CurrentUser Integer staffId, @PathVariable Integer itemId) {
         return ResponseEntity.ok(kitchenService.markReady(staffId, itemId));

@@ -166,28 +166,33 @@ describe('Pos', () => {
     })))
   })
 
-  it('allows a paid ready item to be served and keeps completion blocked until served', async () => {
+  it('shows ready status without manual serve button and lets paid dine-in orders complete directly', async () => {
     const paidReady: OrderResponse = { ...openOrder, items: [{ id: 501, itemName: 'Phở bò', menuItemId: 7, quantity: 1, amount: 85000, status: 'READY' }] }
     setupApi(paidReady, { paidStatus: 'PAID' })
     renderPos()
     fireEvent.click(await screen.findByRole('button', { name: /Bàn B01/ }))
-    expect(await screen.findByRole('button', { name: /Bưng ra/ })).toBeEnabled()
-    expect(screen.getByRole('button', { name: /Còn 1 món chưa bưng/ })).toBeDisabled()
-    fireEvent.click(screen.getByRole('button', { name: /Bưng ra/ }))
-    await waitFor(() => expect(put).toHaveBeenCalledWith('/kitchen/items/501/served'))
+    expect((await screen.findAllByText('Đã ra món')).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: /Bưng ra/ })).not.toBeInTheDocument()
+    const completeBtn = screen.getByRole('button', { name: /Hoàn tất đơn, trả bàn/ })
+    expect(completeBtn).toBeEnabled()
+    fireEvent.click(completeBtn)
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/orders/99/complete'))
   })
 
-  it('warns about dine-in dishes that have been ready and unserved for ten minutes', async () => {
-    const staleReady: OrderResponse = {
+  it('keeps completion blocked while kitchen still has pending dishes and does not show overdue serve warnings', async () => {
+    const mixedOrder: OrderResponse = {
       ...openOrder,
-      items: [{ id: 501, itemName: 'Phở bò', quantity: 1, status: 'READY', readyAt: new Date(Date.now() - 11 * 60_000).toISOString() }],
+      items: [
+        { id: 501, itemName: 'Phở bò', quantity: 1, status: 'READY', readyAt: new Date(Date.now() - 11 * 60_000).toISOString() },
+        { id: 502, itemName: 'Bún chả', quantity: 1, status: 'PENDING' },
+      ],
     }
-    setupApi(staleReady)
+    setupApi(mixedOrder, { paidStatus: 'PAID' })
     renderPos()
 
-    expect(await screen.findByRole('region', { name: /Món chờ bưng quá lâu/ })).toHaveTextContent('Phở bò')
-    expect(screen.getByRole('region', { name: /Món chờ bưng quá lâu/ })).toHaveTextContent('Bàn B01')
-    expect(screen.getByRole('region', { name: /Món chờ bưng quá lâu/ })).toHaveTextContent('11 phút')
+    fireEvent.click(await screen.findByRole('button', { name: /Bàn B01/ }))
+    expect(screen.queryByRole('region', { name: /Món chờ bưng quá lâu/ })).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Còn 1 món bếp đang làm/ })).toBeDisabled()
   })
 
   it('routes to unified BillingPage (/admin/billing?order=99) for payment, discounts, and bill splitting', async () => {
@@ -205,8 +210,9 @@ describe('Pos', () => {
     renderPos()
     fireEvent.click(screen.getByRole('button', { name: /Mang về/ }))
     fireEvent.click(await screen.findByRole('button', { name: /SV-100/ }))
-    expect(await screen.findByText(/Đang chờ SePay xác nhận giao dịch/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Đã nhận chuyển khoản/ })).not.toBeInTheDocument()
+    expect(await screen.findByText(/Thu ngân cần xác nhận tiền về/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Xác nhận & gửi bếp/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Xác nhận đã nhận chuyển khoản/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Gọi thêm món/ })).toBeDisabled()
     expect(post).not.toHaveBeenCalled()
   })
@@ -230,15 +236,16 @@ describe('Pos', () => {
     expect(screen.queryByRole('button', { name: /Yêu cầu thanh toán/ })).not.toBeInTheDocument()
   })
 
-  it('lets staff request a kitchen void for a cooking item with a reason', async () => {
+  it('lets staff cancel a cooking kitchen item directly without manager approval', async () => {
     const cookingOrder = { ...openOrder, items: [{ id: 501, itemName: 'Phở bò', menuItemId: 7, quantity: 1, amount: 85000, status: 'COOKING' as const }] }
     setupApi(cookingOrder)
     renderPos()
     fireEvent.click(await screen.findByRole('button', { name: /Bàn B01/ }))
-    fireEvent.click(await screen.findByRole('button', { name: /Báo bếp hủy/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Huỷ món/ }))
     fireEvent.change(screen.getByPlaceholderText(/Lý do hủy/), { target: { value: 'Khách đổi ý' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Gửi bếp' }))
-    await waitFor(() => expect(put).toHaveBeenCalledWith('/orders/99/items/501/void-request', { reason: 'Khách đổi ý' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận hủy' }))
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/orders/99/items/501/cancel', { reason: 'Khách đổi ý' }))
+    expect(put).not.toHaveBeenCalledWith('/orders/99/items/501/void-request', expect.anything())
   })
 
   it('completes an order only after payment and all live items are served', async () => {
@@ -259,7 +266,7 @@ describe('Pos', () => {
     setupApi(readyDrinkOrder)
     const { unmount } = renderPos()
     fireEvent.click(await screen.findByRole('button', { name: /Bàn B01/ }))
-    expect(screen.queryByRole('button', { name: /Báo bếp hủy/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Huỷ món/ })).not.toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: 'Huỷ Trà đào' }))
     await waitFor(() => expect(put).toHaveBeenCalledWith('/orders/99/items/601/cancel', { reason: 'Huỷ tại quầy' }))
     unmount()
@@ -343,5 +350,26 @@ describe('Pos', () => {
       const afterMenuCalls = vi.mocked(get).mock.calls.filter(([path]) => path === '/branches/2/menu').length
       expect(afterMenuCalls).toBeGreaterThan(beforeMenuCalls)
     })
+  })
+
+  it('cancels Bar-routed beverage items directly without manager approval and shows branch sold-out count on Hết hàng button', async () => {
+    const barOrder: OrderResponse = {
+      ...openOrder,
+      items: [{ id: 701, itemName: 'Bia tươi Hà Nội', menuItemId: 8, quantity: 1, amount: 35000, status: 'PENDING', needsKitchen: true }],
+    }
+    setupApi(barOrder)
+    renderPos()
+
+    const outBtn = await screen.findByRole('button', { name: /Hết hàng/ })
+    expect(outBtn).toHaveTextContent('1')
+    fireEvent.click(outBtn)
+    expect(await screen.findByRole('region', { name: 'Món hết hàng & có sẵn' })).toHaveTextContent('Trà đào')
+
+    fireEvent.click(screen.getByRole('button', { name: /Bàn B01/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Huỷ món/ }))
+    fireEvent.change(screen.getByPlaceholderText(/Lý do hủy/), { target: { value: 'Đổi đồ uống' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận hủy' }))
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/orders/99/items/701/cancel', { reason: 'Đổi đồ uống' }))
+    expect(put).not.toHaveBeenCalledWith('/orders/99/items/701/void-request', expect.anything())
   })
 })

@@ -120,10 +120,13 @@ describe('OrdersAdminPage compact master-detail and filters', () => {
     expect(buttons[0].textContent?.trim()).toBe('B1-261213-0003')
     expect(buttons[1].textContent?.trim()).toBe('B1-261213-0001')
 
-    // First order details visible initially
+    // First order details visible initially (unpaid AWAITING_PAYMENT -> must confirm transfer before sending to kitchen)
     const firstDetail = screen.getByRole('region', { name: 'Chi tiết đơn B1-261213-0003' })
     expect(firstDetail.textContent).toContain('Nguyễn Minh')
     expect(firstDetail.textContent).toContain('Gỏi cuốn tôm thịt')
+    expect(within(firstDetail).getByRole('button', { name: /Xác nhận đã chuyển khoản/ })).toBeInTheDocument()
+    expect(within(firstDetail).getByRole('button', { name: /Từ chối đơn/ })).toBeInTheDocument()
+    expect(within(firstDetail).queryByRole('button', { name: /Xác nhận & gửi bếp/ })).not.toBeInTheDocument()
 
     // Click second order code -> switches right detail panel
     fireEvent.click(buttons[1])

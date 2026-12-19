@@ -70,6 +70,8 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
     void setUp() {
         branchA = createBranch(null);
         branchB = createBranch(null);
+        enableBranchTransfer(branchA);
+        enableBranchTransfer(branchB);
         owner = createStaff(StaffRole.OWNER, null);
         managerA = createStaff(StaffRole.BRANCH_MANAGER, branchA);
         managerB = createStaff(StaffRole.BRANCH_MANAGER, branchB);
@@ -93,7 +95,7 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
         mockMvc.perform(post("/public/takeaway-orders")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branchA.getId() + ",\"guestName\":\"Khách A\",\"guestPhone\":\"0911223344\","
-                    + "\"payMethod\":\"CASH\",\"items\":[{\"menuItemId\":" + soldOutDish.getId() + ",\"quantity\":1}]}"))
+                    + "\"payMethod\":\"BANK_TRANSFER\",\"items\":[{\"menuItemId\":" + soldOutDish.getId() + ",\"quantity\":1}]}"))
             .andExpect(status().isConflict());
 
         // Register two customers (customer1 owns the order, customer2 tries unauthorized access)
@@ -111,7 +113,7 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
         // TC11 + TC13 + TC39: Place web takeaway with Idempotency-Key and tampered price fields (backend must ignore client prices and use 105,000 * 2 = 210,000)
         String idemKey = "idem-tw-" + unique();
         String placePayload = "{\"branchId\":" + branchA.getId()
-            + ",\"guestName\":\"Nguyễn Minh\",\"guestPhone\":\"" + phone1 + "\",\"payMethod\":\"CASH\""
+            + ",\"guestName\":\"Nguyễn Minh\",\"guestPhone\":\"" + phone1 + "\",\"payMethod\":\"BANK_TRANSFER\""
             + ",\"notes\":\"Để riêng mắm tôm\",\"totalAmount\":1,\"subtotal\":1"
             + ",\"items\":[{\"menuItemId\":" + bunDau.getId() + ",\"quantity\":2,\"notes\":\"Ít hành\",\"unitPrice\":1}]}";
 
@@ -187,12 +189,23 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
                 .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"CASH\",\"cashReceived\":" + totalAmount + "}"))
             .andExpect(status().isForbidden());
 
-        // CASHIER confirms takeaway -> status=OPEN, takeawayStage=CONFIRMED, still paid=false
-        String confirmed = mockMvc.perform(put("/orders/" + orderId + "/takeaway/confirm").with(as(cashierA)))
+        // Unpaid web takeaway cannot be sent to kitchen before transfer payment is confirmed
+        mockMvc.perform(put("/orders/" + orderId + "/takeaway/confirm").with(as(cashierA)))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("ORDER_NOT_PAID"));
+
+        // Cashier confirms bank transfer payment -> PAID, status=OPEN, takeawayStage=PREPARING, sent to kitchen; duplicate payment rejected (409)
+        payTransfer(cashierA, orderId).andExpect(status().isCreated());
+        mockMvc.perform(post("/payments").with(as(cashierA))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"BANK_TRANSFER\"}"))
+            .andExpect(status().isConflict());
+
+        String confirmed = mockMvc.perform(get("/orders/" + orderId).with(as(cashierA)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("OPEN"))
-            .andExpect(jsonPath("$.takeawayStage").value("CONFIRMED"))
-            .andExpect(jsonPath("$.paid").value(false))
+            .andExpect(jsonPath("$.takeawayStage").value("PREPARING"))
+            .andExpect(jsonPath("$.paid").value(true))
             .andReturn().getResponse().getContentAsString();
         int itemId = JsonPath.read(confirmed, "$.items[0].id");
 
@@ -216,51 +229,35 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
         mockMvc.perform(get("/public/takeaway-orders/" + publicToken))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.takeawayStage").value("PREPARING"))
-            .andExpect(jsonPath("$.paid").value(false));
+            .andExpect(jsonPath("$.paid").value(true));
 
         mockMvc.perform(put("/kitchen/items/" + itemId + "/ready").with(as(kitchenA)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("READY"));
 
-        // TC18 + TC22 + TC23 + TC24: POS sees confirmed branch takeaway, packs it, marks READY_FOR_PICKUP
+        // TC18 + TC22 + TC23 + TC24: POS sees confirmed branch takeaway automatically at READY_FOR_PICKUP
         mockMvc.perform(get("/orders/branch/" + branchA.getId()).with(as(cashierA)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[*].code", hasItem(orderCode)));
 
-        mockMvc.perform(put("/orders/" + orderId + "/takeaway/pack").with(as(cashierA)))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.takeawayStage").value("PACKING"))
-            .andExpect(jsonPath("$.confirmedByName").value(cashierA.getFullName()))
-            .andExpect(jsonPath("$.packedByName").value(cashierA.getFullName()));
-
-        mockMvc.perform(put("/orders/" + orderId + "/takeaway/ready").with(as(cashierA)))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.takeawayStage").value("READY_FOR_PICKUP"));
-
-        // Cannot regress from READY_FOR_PICKUP back to PACKING
+        // Cannot regress from auto-advanced READY_FOR_PICKUP back to PACKING
         mockMvc.perform(put("/orders/" + orderId + "/takeaway/pack").with(as(cashierA)))
             .andExpect(status().isConflict());
 
-        // Customer sees READY_FOR_PICKUP on tracking endpoint
+        // Customer sees READY_FOR_PICKUP on tracking endpoint (already prepaid)
         mockMvc.perform(get("/public/takeaway-orders/" + publicToken))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.takeawayStage").value("READY_FOR_PICKUP"))
-            .andExpect(jsonPath("$.paid").value(false));
+            .andExpect(jsonPath("$.paid").value(true));
 
-        // TC28: Handover before payment is rejected (ORDER_NOT_PAID 409)
-        mockMvc.perform(put("/orders/" + orderId + "/takeaway/handover").with(as(cashierA)))
-            .andExpect(status().isConflict());
-
-        // TC25 + TC26 + TC27: Cashier pays at counter; duplicate payment rejected (409)
-        ensureCashSessionOpen(cashierA);
-        mockMvc.perform(post("/payments").with(as(cashierA))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"CASH\",\"cashReceived\":" + totalAmount + "}"))
-            .andExpect(status().isCreated());
-
-        mockMvc.perform(post("/payments").with(as(cashierA))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"CASH\",\"cashReceived\":" + totalAmount + "}"))
+        // Counter POS takeaway handover before payment is rejected (ORDER_NOT_PAID 409)
+        String posUnpaidJson = mockMvc.perform(post("/orders").with(as(cashierA)).contentType(MediaType.APPLICATION_JSON)
+                .content(orderJson(branchA, "TAKEAWAY", null, dish(bunDau, 1))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        int posUnpaidId = JsonPath.read(posUnpaidJson, "$.id");
+        int posUnpaidItemId = JsonPath.read(posUnpaidJson, "$.items[0].id");
+        mockMvc.perform(put("/kitchen/items/" + posUnpaidItemId + "/ready").with(as(kitchenA))).andExpect(status().isOk());
+        mockMvc.perform(put("/orders/" + posUnpaidId + "/takeaway/handover").with(as(cashierA)))
             .andExpect(status().isConflict());
 
         // TC29: Handover now completes the takeaway order
@@ -298,7 +295,7 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
                 .header("Authorization", "Bearer " + custToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branchA.getId() + ",\"guestName\":\"Khách Hủy\",\"guestPhone\":\"" + phone
-                    + "\",\"payMethod\":\"CASH\",\"items\":[{\"menuItemId\":" + bunDau.getId() + ",\"quantity\":1}]}"))
+                    + "\",\"payMethod\":\"BANK_TRANSFER\",\"items\":[{\"menuItemId\":" + bunDau.getId() + ",\"quantity\":1}]}"))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         int order1Id = JsonPath.read(order1Body, "$.orderId");
 
@@ -314,7 +311,7 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
         String order2Body = mockMvc.perform(post("/public/takeaway-orders")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branchA.getId() + ",\"guestName\":\"Khách B\",\"guestPhone\":\"0988776655\","
-                    + "\"payMethod\":\"CASH\",\"items\":[{\"menuItemId\":" + bunDau.getId() + ",\"quantity\":1}]}"))
+                    + "\"payMethod\":\"BANK_TRANSFER\",\"items\":[{\"menuItemId\":" + bunDau.getId() + ",\"quantity\":1}]}"))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         int order2Id = JsonPath.read(order2Body, "$.orderId");
 
@@ -336,7 +333,7 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
         mockMvc.perform(post("/public/takeaway-orders")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branchA.getId() + ",\"guestName\":\"Khách Sáng Sớm\",\"guestPhone\":\"0911223399\","
-                    + "\"payMethod\":\"CASH\",\"pickupAt\":\"" + badPickup + "\","
+                    + "\"payMethod\":\"BANK_TRANSFER\",\"pickupAt\":\"" + badPickup + "\","
                     + "\"items\":[{\"menuItemId\":" + bunDau.getId() + ",\"quantity\":1}]}"))
             .andExpect(status().isBadRequest());
 
@@ -358,37 +355,59 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
         inv.setQuantity(BigDecimal.valueOf(1000));
         branchInventoryRepository.save(inv);
 
-        // Place & confirm a 2-portion takeaway -> start cooking deducts 400g ONCE (1000 -> 600)
-        String cookBody = mockMvc.perform(post("/public/takeaway-orders")
+        // Place & pay a 2-portion counter takeaway -> start cooking deducts 400g ONCE (1000 -> 600)
+        ensureCashSessionOpen(cashierA);
+        String cookBody = mockMvc.perform(post("/orders").with(as(cashierA))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"branchId\":" + branchA.getId() + ",\"guestName\":\"Khách Kho\",\"guestPhone\":\"0911223388\","
-                    + "\"payMethod\":\"CASH\",\"items\":[{\"menuItemId\":" + bunDau.getId() + ",\"quantity\":2}]}"))
+                .content(orderJson(branchA, "TAKEAWAY", null, dish(bunDau, 2))))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        int cookOrderId = JsonPath.read(cookBody, "$.orderId");
+        int cookOrderId = JsonPath.read(cookBody, "$.id");
         int cookTotal = ((Number) JsonPath.read(cookBody, "$.totalAmount")).intValue();
-
-        String confBody = mockMvc.perform(put("/orders/" + cookOrderId + "/takeaway/confirm").with(as(cashierA)))
-            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        int cookItemId = JsonPath.read(confBody, "$.items[0].id");
+        int cookItemId = JsonPath.read(cookBody, "$.items[0].id");
 
         mockMvc.perform(put("/kitchen/items/" + cookItemId + "/start").with(as(kitchenA)))
             .andExpect(status().isOk());
 
-        // Direct cancellation while COOKING must be blocked (409 APPROVAL_REQUIRED), even for cashier
-        mockMvc.perform(put("/orders/" + cookOrderId + "/cancel").with(as(cashierA)))
-            .andExpect(status().isConflict())
-            .andExpect(jsonPath("$.code").value("APPROVAL_REQUIRED"));
-
-        // Finish ready -> pack -> readyForPickup -> pay -> handover: stock must STILL be 600g (never deducted twice)
+        // Finish ready (auto READY_FOR_PICKUP) -> pay -> handover: stock must STILL be 600g (never deducted twice)
         mockMvc.perform(put("/kitchen/items/" + cookItemId + "/ready").with(as(kitchenA))).andExpect(status().isOk());
-        mockMvc.perform(put("/orders/" + cookOrderId + "/takeaway/pack").with(as(cashierA))).andExpect(status().isOk());
-        mockMvc.perform(put("/orders/" + cookOrderId + "/takeaway/ready").with(as(cashierA))).andExpect(status().isOk());
         pay(cashierA, cookOrderId, cookTotal).andExpect(status().isCreated());
         mockMvc.perform(put("/orders/" + cookOrderId + "/takeaway/handover").with(as(cashierA))).andExpect(status().isOk());
 
         BigDecimal remaining = branchInventoryRepository.findByBranchIdAndIngredientId(branchA.getId(), ing.getId())
             .orElseThrow().getQuantity();
         assertThat(remaining).isEqualByComparingTo(BigDecimal.valueOf(600));
+
+        // Direct cancellation while COOKING succeeds without manager approval AND accurately restocks (600 -> 400 -> 600)
+        String cookCancelBody = mockMvc.perform(post("/orders").with(as(cashierA))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(orderJson(branchA, "TAKEAWAY", null, dish(bunDau, 1))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        int cookCancelOrderId = JsonPath.read(cookCancelBody, "$.id");
+        int cookCancelItemId = JsonPath.read(cookCancelBody, "$.items[0].id");
+        mockMvc.perform(put("/kitchen/items/" + cookCancelItemId + "/start").with(as(kitchenA)))
+            .andExpect(status().isOk());
+        assertThat(branchInventoryRepository.findByBranchIdAndIngredientId(branchA.getId(), ing.getId())
+            .orElseThrow().getQuantity()).isEqualByComparingTo(BigDecimal.valueOf(400));
+
+        mockMvc.perform(put("/orders/" + cookCancelOrderId + "/cancel").with(as(cashierA)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("CANCELLED"));
+        assertThat(branchInventoryRepository.findByBranchIdAndIngredientId(branchA.getId(), ing.getId())
+            .orElseThrow().getQuantity()).isEqualByComparingTo(BigDecimal.valueOf(600));
+
+        // Cancelling a PENDING kitchen item directly succeeds and does NOT phantom-restock (stays 600g)
+        String pendingCancelBody = mockMvc.perform(post("/orders").with(as(cashierA))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(orderJson(branchA, "TAKEAWAY", null, dish(bunDau, 1))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        int pendingCancelOrderId = JsonPath.read(pendingCancelBody, "$.id");
+        int pendingCancelItemId = JsonPath.read(pendingCancelBody, "$.items[0].id");
+        mockMvc.perform(put("/orders/" + pendingCancelOrderId + "/items/" + pendingCancelItemId + "/cancel").with(as(cashierA))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Hủy trước khi nấu\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].status").value("CANCELLED"));
+        assertThat(branchInventoryRepository.findByBranchIdAndIngredientId(branchA.getId(), ing.getId())
+            .orElseThrow().getQuantity()).isEqualByComparingTo(BigDecimal.valueOf(600));
 
         // 3. Unpaid web takeaway expiry releases promotion usage AND refunds spent loyalty points
         String promoCode = "TWEXP" + unique();
@@ -418,7 +437,7 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
                 .header("Authorization", "Bearer " + expToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branchA.getId() + ",\"guestName\":\"Khách Hết Hạn\",\"guestPhone\":\"" + expPhone
-                    + "\",\"payMethod\":\"CASH\",\"promotionCode\":\"" + promoCode + "\",\"pointsToUse\":20,"
+                    + "\",\"payMethod\":\"BANK_TRANSFER\",\"promotionCode\":\"" + promoCode + "\",\"pointsToUse\":20,"
                     + "\"items\":[{\"menuItemId\":" + bunDau.getId() + ",\"quantity\":1}]}"))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         int expOrderId = JsonPath.read(expOrder, "$.orderId");

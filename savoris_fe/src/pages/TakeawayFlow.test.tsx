@@ -257,5 +257,43 @@ describe('Takeaway Menu Modal & Persistent Cart Flow (TC01-TC09, TC36)', () => {
     expect(screen.queryByText(/Giảm giá mã SALE10/)).not.toBeInTheDocument()
     expect(getTakeawayCart().promotionCode).toBe('')
   })
+
+  it('shows only online VietQR bank transfer payment and locks submit when branch lacks transfer account', async () => {
+    addItemToCart(
+      { id: 1, code: 'CN01', slug: 'hoan-kiem', name: 'Hoàn Kiếm', transferAvailable: true, acceptingTakeaway: true },
+      { menuItemId: 10, name: 'Bún đậu mắm tôm', price: 99000, quantity: 1, notes: '' },
+    )
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/mang-ve/cn01']}>
+        <Routes>
+          <Route path="/mang-ve/:branchSlug" element={<Takeaway />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Chuyển khoản trực tuyến (VietQR)')).toBeInTheDocument()
+    expect(screen.queryByText(/Thanh toán tại quầy/)).not.toBeInTheDocument()
+    unmount()
+
+    const baseGet = vi.mocked(get).getMockImplementation()!
+    vi.mocked(get).mockImplementation(async (path: string) => {
+      if (path === '/public/branches') {
+        return [{ id: 1, code: 'CN01', name: 'Hoàn Kiếm', address: 'Hoàn Kiếm', acceptingTakeaway: false, transferAvailable: false }] as never
+      }
+      return baseGet(path)
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/mang-ve/cn01']}>
+        <Routes>
+          <Route path="/mang-ve/:branchSlug" element={<Takeaway />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText(/tạm khóa đặt mang về trực tuyến/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Xác nhận đặt món mang về/i })).toBeDisabled()
+  })
 })
 

@@ -291,8 +291,7 @@ class CashierAuditBusinessLogicTest extends IntegrationTestSupport {
 
         mockMvc.perform(put("/kitchen/items/" + tkItemId + "/start").with(as(kitchenA))).andExpect(status().isOk());
         mockMvc.perform(put("/kitchen/items/" + tkItemId + "/ready").with(as(kitchenA))).andExpect(status().isOk());
-        mockMvc.perform(put("/orders/" + tkId + "/takeaway/pack").with(as(cashierA))).andExpect(status().isOk());
-        mockMvc.perform(put("/orders/" + tkId + "/takeaway/ready").with(as(cashierA))).andExpect(status().isOk());
+        // Already auto-advanced to READY_FOR_PICKUP; markReady endpoint remains idempotent
         mockMvc.perform(put("/orders/" + tkId + "/takeaway/ready").with(as(cashierA)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.takeawayStage").value("READY_FOR_PICKUP"));

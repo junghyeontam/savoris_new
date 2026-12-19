@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type ClipboardEvent, type DragEvent, type FormEvent } from 'react'
 import { ImagePlus, Layers, Plus, Save, Trash2, UtensilsCrossed, X } from 'lucide-react'
 import { ApiError, del, get, post, put, upload } from '../api/client'
+import { mediaUrl } from '../api/site'
 import type { BranchMenuItemResponse, BranchResponse, MenuCategoryResponse, MenuItemResponse } from '../api/types'
 import { useOptionalAuth } from '../auth'
 import { useLiveBranch } from '../admin/shared'
@@ -16,6 +17,40 @@ type ItemDraft = {
   station: 'KITCHEN' | 'BAR'
 }
 const emptyItem = (): ItemDraft => ({ code: '', name: '', description: '', categoryId: 0, basePrice: '', branchPrice: '', imageUrl: '', unit: 'phần', isActive: true, needsKitchen: true, takeawayAvailable: true, station: 'KITCHEN' })
+
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+
+function MenuRowThumb({ src }: { src?: string }) {
+  const resolved = mediaUrl(src)
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  if (resolved && failedSrc !== resolved) {
+    return <img src={resolved} alt="" loading="lazy" onError={() => setFailedSrc(resolved)} />
+  }
+  return <span className="menu-no-image">Ảnh</span>
+}
+
+function inferStationFromCategory(categoryName?: string): 'KITCHEN' | 'BAR' {
+  if (!categoryName) return 'KITCHEN'
+  const norm = categoryName
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+  if (
+    norm.includes('do uong') ||
+    norm.includes('thuc uong') ||
+    norm.includes('nuoc uong') ||
+    norm.includes('pha che') ||
+    norm.includes('tra ') ||
+    norm.includes('ca phe') ||
+    norm.includes('sinh to') ||
+    norm.includes('bia') ||
+    /\bbar\b/.test(norm)
+  ) {
+    return 'BAR'
+  }
+  return 'KITCHEN'
+}
 
 export function MenuManagementPage() {
   const auth = useOptionalAuth()
@@ -34,6 +69,7 @@ export function MenuManagementPage() {
   const [offeredBranchIds, setOfferedBranchIds] = useState<number[]>([])
   const [imageUploading, setImageUploading] = useState(false)
   const [previewFailed, setPreviewFailed] = useState(false)
+  const [dragOver, setDragOver] = useState(false)
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -105,7 +141,7 @@ export function MenuManagementPage() {
     const url = draft.imageUrl.trim()
     if (url) {
       if (url.length > 500) err.imageUrl = 'Link ảnh tối đa 500 ký tự'
-      else if (!/^(https?:\/\/|\/)/i.test(url)) err.imageUrl = 'Link ảnh phải bắt đầu bằng https://, http:// hoặc /images/...'
+      else if (!/^(https?:\/\/|\/)/i.test(url)) err.imageUrl = 'Hãy bấm "Tải ảnh từ máy" hoặc dán link ảnh bắt đầu bằng https://'
     }
     return err
   }
@@ -130,15 +166,16 @@ export function MenuManagementPage() {
         const next = branchPrice.trim() === '' ? null : Number(branchPrice)
         if (next !== (before ?? null)) await put(`/branches/${branchId}/menu/${itemId}/price`, { price: next })
       }
-      setItemDraft(null); setModalError(''); await load(); await refreshBranchMenu()
+      setItemDraft(null); setModalError(''); setDragOver(false); await load(); await refreshBranchMenu()
     } catch (e) { setModalError(e instanceof ApiError ? e.message : 'Không lưu được món') }
     finally { setBusy(false) }
   }
 
   async function editItem(item: MenuItemResponse) {
     if (!item.id) return
-    setError(''); setModalError('')
+    setError(''); setModalError(''); setErrors({})
     setPreviewFailed(false)
+    setDragOver(false)
     try {
       const offered = item.isActive !== false
         ? await get<{ branchId: number; offered: boolean }[]>(`/menu-items/${item.id}/branches`)
@@ -185,19 +222,50 @@ export function MenuManagementPage() {
 
   async function uploadPhoto(file?: File) {
     if (!file) return
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setModalError('Dung lượng ảnh vượt quá 5 MB — vui lòng chọn ảnh nhỏ hơn 5 MB.')
+      return
+    }
     setImageUploading(true); setModalError('')
     try {
       const response = await upload<{ url: string }>('/images', file, 'POST')
       setPreviewFailed(false)
+      setErrors((prev) => {
+        if (!prev.imageUrl) return prev
+        const { imageUrl: _, ...rest } = prev
+        return rest
+      })
       setItemDraft((draft) => draft ? { ...draft, imageUrl: response.url } : draft)
     } catch (e) { setModalError(e instanceof ApiError ? e.message : 'Tải ảnh lên thất bại') }
     finally { setImageUploading(false) }
   }
 
+  function handlePhotoDrop(event: DragEvent<HTMLElement>) {
+    event.preventDefault()
+    setDragOver(false)
+    if (imageUploading) return
+    void uploadPhoto(event.dataTransfer.files?.[0])
+  }
+
+  function handlePhotoPaste(event: ClipboardEvent<HTMLElement>) {
+    const items = event.clipboardData?.items
+    if (!items) return
+    for (const entry of Array.from(items)) {
+      if (entry.type.startsWith('image/')) {
+        const file = entry.getAsFile()
+        if (file) {
+          event.preventDefault()
+          if (!imageUploading) void uploadPhoto(file)
+        }
+        break
+      }
+    }
+  }
+
   if (loading) return <div className="ap-page"><div className="ap-empty">Đang tải thực đơn…</div></div>
   const visibleItems = canManageChain ? items : items.filter((item) => branchMenu.some((row) => row.menuItemId === item.id))
   return <div className="ap-page menu-page">
-      <div className="ap-heading"><div><span className="ap-kicker">SAVORIS · QUẢN LÝ SẢN PHẨM</span><h1>Thực đơn</h1><p>{canManageChain ? 'Một giá chuẩn cho toàn chuỗi; đổi giá chỉ áp dụng cho đơn mới. Chọn chi nhánh để cài món được bán tại điểm đó.' : 'Bật hoặc tắt tình trạng còn món / hết món ngay tại chi nhánh; thay đổi áp dụng tức thì cho khách đặt online và POS.'}</p></div><div className="menu-head-actions">{tab === 'items' && canManageChain && <label className="menu-branch-scope"><span>Chi nhánh đang chỉnh</span><select aria-label="Chi nhánh đang chỉnh thực đơn" value={branchId ?? ''} onChange={(e) => setBranchId(Number(e.target.value) || null)}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.code} · {branch.name}</option>)}</select></label>}{canManageChain && (tab === 'items' ? <button className="ap-primary" onClick={() => { setPreviewFailed(false); setModalError(''); setErrors({}); setItemDraft(emptyItem()); setOfferedBranchIds(branchId ? [branchId] : []) }}><Plus size={16}/> Thêm món</button> : <button className="ap-primary" onClick={() => setEditingCategory({ name: '', sortOrder: String(categories.length + 1), isActive: true })}><Plus size={16}/> Thêm danh mục</button>)}</div></div>
+      <div className="ap-heading"><div><span className="ap-kicker">SAVORIS · QUẢN LÝ SẢN PHẨM</span><h1>Thực đơn</h1><p>{canManageChain ? 'Một giá chuẩn cho toàn chuỗi; đổi giá chỉ áp dụng cho đơn mới. Chọn chi nhánh để cài món được bán tại điểm đó.' : 'Bật hoặc tắt tình trạng còn món / hết món ngay tại chi nhánh; thay đổi áp dụng tức thì cho khách đặt online và POS.'}</p></div><div className="menu-head-actions">{tab === 'items' && canManageChain && <label className="menu-branch-scope"><span>Chi nhánh đang chỉnh</span><select aria-label="Chi nhánh đang chỉnh thực đơn" value={branchId ?? ''} onChange={(e) => setBranchId(Number(e.target.value) || null)}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.code} · {branch.name}</option>)}</select></label>}{canManageChain && (tab === 'items' ? <button className="ap-primary" onClick={() => { setPreviewFailed(false); setDragOver(false); setModalError(''); setErrors({}); setItemDraft(emptyItem()); setOfferedBranchIds(branchId ? [branchId] : []) }}><Plus size={16}/> Thêm món</button> : <button className="ap-primary" onClick={() => setEditingCategory({ name: '', sortOrder: String(categories.length + 1), isActive: true })}><Plus size={16}/> Thêm danh mục</button>)}</div></div>
 
     {canManageChain && (
       <div className="ad-tabs menu-tabs" role="tablist" aria-label="Phân mục quản lý thực đơn">
@@ -219,24 +287,60 @@ export function MenuManagementPage() {
       </section>
     ) : (
       <section className="menu-panel"><div className="menu-section-head"><div><h2>Món ăn</h2><p>{visibleItems.length} món đang hoạt động; {canManageChain ? 'trạng thái bán được cài riêng theo chi nhánh.' : 'chạm nút Còn món / Hết món để báo hết hàng tức thì.'}</p></div></div>
-        <div className="menu-table-wrap"><table className="menu-table"><thead><tr><th>Món</th><th>Danh mục</th><th>Giá</th>{canManageChain && <th>Bán tại</th>}<th>Tình trạng</th>{canManageChain && <th className="menu-col-actions">Thao tác</th>}</tr></thead><tbody>{visibleItems.map((item) => { const branchItem = branchMenu.find((row) => row.menuItemId === item.id); return <tr key={item.id}><td><div className="menu-dish-cell">{item.imageUrl ? <img src={item.imageUrl} alt=""/> : <span className="menu-no-image">Ảnh</span>}<div><strong>{item.name}</strong><small>{item.code} · {item.description || 'Chưa có mô tả'}</small></div></div></td><td>{categoryName(item.categoryId)}</td><td className="menu-col-price">{new Intl.NumberFormat('vi-VN').format(branchItem?.price ?? item.basePrice ?? 0)} ₫{branchItem?.branchPrice != null && branchItem.branchPrice !== item.basePrice && <small className="menu-price-override" style={{display:'block'}}>Giá riêng · chuỗi {new Intl.NumberFormat('vi-VN').format(item.basePrice ?? 0)} ₫</small>}</td>{canManageChain && <td><label className="menu-inline-check"><input type="checkbox" checked={!!branchItem} disabled={busy || !branchId} onChange={(e) => void toggleOffered(item, e.target.checked)}/> {branchItem ? 'Đang bán' : 'Không bán'}</label></td>}<td>{branchItem ? (branchItem.outOfStock ? <button type="button" disabled className="menu-stock is-off" title="Món đã hết tồn kho tại chi nhánh — cần nhập thêm ở Kho & Cung ứng">Hết tồn kho</button> : canToggleAvailability ? <button type="button" disabled={busy} className={`menu-stock ${branchItem.available ? 'is-on' : 'is-off'}`} onClick={() => void toggleAvailability(item, !branchItem.available)} title="Bấm để đổi trạng thái còn món / hết món">{branchItem.available ? 'Còn món' : 'Hết món'}</button> : <span className={`menu-stock ${branchItem.available ? 'is-on' : 'is-off'}`} title="Chi nhánh tự báo hết món">{branchItem.available ? 'Còn món' : 'Hết món'}</span>) : <span className="menu-muted">—</span>}</td>{canManageChain && <td className="menu-col-actions"><div className="menu-row-actions"><button onClick={() => void editItem(item)}>Sửa</button><button className="menu-danger" onClick={() => void removeItem(item)} aria-label={`Ẩn món ${item.name}`}><Trash2 size={15}/></button></div></td>}</tr> })}</tbody></table>{visibleItems.length === 0 && <div className="ap-empty">Chưa có món. Hãy thêm danh mục và món đầu tiên.</div>}</div>
+        <div className="menu-table-wrap"><table className="menu-table"><thead><tr><th>Món</th><th>Danh mục</th><th>Giá</th>{canManageChain && <th>Bán tại</th>}<th>Tình trạng</th>{canManageChain && <th className="menu-col-actions">Thao tác</th>}</tr></thead><tbody>{visibleItems.map((item) => { const branchItem = branchMenu.find((row) => row.menuItemId === item.id); const stationLabel = item.needsKitchen === false ? 'Lấy sẵn tại quầy' : item.station === 'BAR' ? 'Trạm Bar' : 'Trạm Bếp'; return <tr key={item.id}><td><div className="menu-dish-cell"><MenuRowThumb src={item.imageUrl} /><div><strong>{item.name}</strong><small>{item.code} · {stationLabel} · {item.description || 'Chưa có mô tả'}</small></div></div></td><td>{categoryName(item.categoryId)}</td><td className="menu-col-price">{new Intl.NumberFormat('vi-VN').format(branchItem?.price ?? item.basePrice ?? 0)} ₫{branchItem?.branchPrice != null && branchItem.branchPrice !== item.basePrice && <small className="menu-price-override" style={{display:'block'}}>Giá riêng · chuỗi {new Intl.NumberFormat('vi-VN').format(item.basePrice ?? 0)} ₫</small>}</td>{canManageChain && <td><label className="menu-inline-check"><input type="checkbox" checked={!!branchItem} disabled={busy || !branchId} onChange={(e) => void toggleOffered(item, e.target.checked)}/> {branchItem ? 'Đang bán' : 'Không bán'}</label></td>}<td>{branchItem ? (branchItem.outOfStock ? <button type="button" disabled className="menu-stock is-off" title="Món đã hết tồn kho tại chi nhánh — cần nhập thêm ở Kho & Cung ứng">Hết tồn kho</button> : canToggleAvailability ? <button type="button" disabled={busy} className={`menu-stock ${branchItem.available ? 'is-on' : 'is-off'}`} onClick={() => void toggleAvailability(item, !branchItem.available)} title="Bấm để đổi trạng thái còn món / hết món">{branchItem.available ? 'Còn món' : 'Hết món'}</button> : <span className={`menu-stock ${branchItem.available ? 'is-on' : 'is-off'}`} title="Chi nhánh tự báo hết món">{branchItem.available ? 'Còn món' : 'Hết món'}</span>) : <span className="menu-muted">—</span>}</td>{canManageChain && <td className="menu-col-actions"><div className="menu-row-actions"><button onClick={() => void editItem(item)}>Sửa</button><button className="menu-danger" onClick={() => void removeItem(item)} aria-label={`Ẩn món ${item.name}`}><Trash2 size={15}/></button></div></td>}</tr> })}</tbody></table>{visibleItems.length === 0 && <div className="ap-empty">Chưa có món. Hãy thêm danh mục và món đầu tiên.</div>}</div>
       </section>
     )}
 
-    {itemDraft && <div className="menu-modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) { setItemDraft(null); setModalError(''); setErrors({}) } }}><section className="menu-modal" role="dialog" aria-modal="true" aria-labelledby="menu-item-title"><div className="menu-modal-head"><h2 id="menu-item-title">{itemDraft.id ? 'Sửa món' : 'Thêm món'}</h2><button className="menu-icon-button" aria-label="Đóng" onClick={() => { setItemDraft(null); setModalError(''); setErrors({}) }}><X size={18}/></button></div><form onSubmit={saveItem}>
+    {itemDraft && <div className="menu-modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) { setItemDraft(null); setModalError(''); setErrors({}); setDragOver(false) } }}><section className="menu-modal" role="dialog" aria-modal="true" aria-labelledby="menu-item-title"><div className="menu-modal-head"><h2 id="menu-item-title">{itemDraft.id ? 'Sửa món' : 'Thêm món'}</h2><button className="menu-icon-button" aria-label="Đóng" onClick={() => { setItemDraft(null); setModalError(''); setErrors({}); setDragOver(false) }}><X size={18}/></button></div><form onSubmit={saveItem}>
       {modalError && <div className="menu-message is-error" role="alert">{modalError}</div>}
-      <div className="menu-form-grid"><label>Mã món<input disabled={!!itemDraft.id} value={itemDraft.code} onChange={(e) => setItemDraft({ ...itemDraft, code: e.target.value.trim().toUpperCase() })}/>{errors.code && <span className="menu-field-error">{errors.code}</span>}</label><label>Tên món<input value={itemDraft.name} onChange={(e) => setItemDraft({ ...itemDraft, name: e.target.value })}/>{errors.name && <span className="menu-field-error">{errors.name}</span>}</label><label>Danh mục<select value={itemDraft.categoryId || ''} onChange={(e) => setItemDraft({ ...itemDraft, categoryId: Number(e.target.value) })}><option value="" disabled>Chọn danh mục</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select>{errors.categoryId && <span className="menu-field-error">{errors.categoryId}</span>}</label><label>Giá (VND)<input type="number" min="0" step="1000" value={itemDraft.basePrice} onChange={(e) => setItemDraft({ ...itemDraft, basePrice: readIntInput(e) })}/>{errors.basePrice && <span className="menu-field-error">{errors.basePrice}</span>}</label>{itemDraft.id && branchId != null && offeredBranchIds.includes(branchId) && <label>Giá tại chi nhánh {branches.find((b) => b.id === branchId)?.code} (VND)<input type="number" min="0" step="1000" placeholder="Để trống = giá chuỗi" value={itemDraft.branchPrice} onChange={(e) => setItemDraft({ ...itemDraft, branchPrice: readIntInput(e) })}/>{errors.branchPrice && <span className="menu-field-error">{errors.branchPrice}</span>}</label>}<label>Đơn vị<input value={itemDraft.unit} onChange={(e) => setItemDraft({ ...itemDraft, unit: e.target.value })}/></label><label className="menu-span-2">Mô tả<textarea rows={3} value={itemDraft.description} onChange={(e) => setItemDraft({ ...itemDraft, description: e.target.value })}/></label></div>
-      <div className="menu-photo-field">
+      <div className="menu-form-grid"><label>Mã món<input disabled={!!itemDraft.id} value={itemDraft.code} onChange={(e) => setItemDraft({ ...itemDraft, code: e.target.value.trim().toUpperCase() })}/>{errors.code && <span className="menu-field-error">{errors.code}</span>}</label><label>Tên món<input value={itemDraft.name} onChange={(e) => setItemDraft({ ...itemDraft, name: e.target.value })}/>{errors.name && <span className="menu-field-error">{errors.name}</span>}</label><label>Danh mục<select value={itemDraft.categoryId || ''} onChange={(e) => {
+        const nextCatId = Number(e.target.value)
+        const cat = categories.find((c) => c.id === nextCatId)
+        setItemDraft({
+          ...itemDraft,
+          categoryId: nextCatId,
+          ...(!itemDraft.id ? { station: inferStationFromCategory(cat?.name), needsKitchen: true } : {}),
+        })
+      }}><option value="" disabled>Chọn danh mục</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select>{errors.categoryId && <span className="menu-field-error">{errors.categoryId}</span>}</label><label>Giá (VND)<input type="number" min="0" step="1000" value={itemDraft.basePrice} onChange={(e) => setItemDraft({ ...itemDraft, basePrice: readIntInput(e) })}/>{errors.basePrice && <span className="menu-field-error">{errors.basePrice}</span>}</label>{itemDraft.id && branchId != null && offeredBranchIds.includes(branchId) && <label>Giá tại chi nhánh {branches.find((b) => b.id === branchId)?.code} (VND)<input type="number" min="0" step="1000" placeholder="Để trống = giá chuỗi" value={itemDraft.branchPrice} onChange={(e) => setItemDraft({ ...itemDraft, branchPrice: readIntInput(e) })}/>{errors.branchPrice && <span className="menu-field-error">{errors.branchPrice}</span>}</label>}<label>Đơn vị<input value={itemDraft.unit} onChange={(e) => setItemDraft({ ...itemDraft, unit: e.target.value })}/></label><label className="menu-span-2">Mô tả<textarea rows={3} value={itemDraft.description} onChange={(e) => setItemDraft({ ...itemDraft, description: e.target.value })}/></label></div>
+      <div className="menu-photo-field" onPaste={handlePhotoPaste}>
         <span>Ảnh món</span>
+        <label
+          className={`menu-photo-dropzone${dragOver ? ' is-dragover' : ''}`}
+          onDragOver={(e) => { e.preventDefault(); if (!dragOver) setDragOver(true) }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={handlePhotoDrop}
+        >
+          <ImagePlus size={18} />
+          <span className="menu-photo-dropzone-copy">
+            <strong>{imageUploading ? 'Đang tải lên…' : itemDraft.imageUrl ? 'Tải ảnh khác' : 'Tải ảnh từ máy'}</strong>
+            <small>JPG, PNG, WebP, GIF tối đa 5 MB — bấm chọn, kéo-thả hoặc Ctrl+V dán ảnh</small>
+          </span>
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            disabled={imageUploading}
+            onChange={(e) => {
+              void uploadPhoto(e.target.files?.[0])
+              e.target.value = ''
+            }}
+          />
+        </label>
         {itemDraft.imageUrl.trim() && !previewFailed && (
           <img
-            src={itemDraft.imageUrl.trim()}
+            src={mediaUrl(itemDraft.imageUrl.trim())}
             alt="Ảnh xem trước món"
             onError={() => setPreviewFailed(true)}
           />
         )}
+        {itemDraft.imageUrl.trim().startsWith('/api/v1/public/images/menu/') && !previewFailed && (
+          <small className="menu-photo-ok">Đã tải ảnh lên hệ thống.</small>
+        )}
         {itemDraft.imageUrl.trim() && previewFailed && (
-          <div className="menu-photo-warn">Không tải được ảnh xem trước từ link này — hãy kiểm tra lại đường dẫn ảnh trực tiếp (.jpg, .png, .webp).</div>
+          <div className="menu-photo-warn">
+            {/^\/images\//i.test(itemDraft.imageUrl.trim())
+              ? `Đường dẫn nội bộ "${itemDraft.imageUrl.trim()}" không tồn tại trên máy chủ. Để dùng ảnh trong máy tính, hãy bấm "Tải ảnh từ máy" (hoặc kéo-thả file ảnh vào khung trên) thay vì tự gõ tên file.`
+              : 'Không tải được ảnh xem trước từ link này — hãy bấm "Tải ảnh từ máy" để tải file ảnh trực tiếp, hoặc dán link ảnh công khai (.jpg, .png, .webp, .gif).'}
+          </div>
         )}
         <div className="menu-photo-url-row">
           <label className="menu-photo-url-label">
@@ -244,7 +348,7 @@ export function MenuManagementPage() {
             <input
               type="text"
               maxLength={500}
-              placeholder="Dán link ảnh https://... hoặc /images/menu/ten-anh.jpg"
+              placeholder="Hoặc dán link ảnh trực tiếp https://..."
               value={itemDraft.imageUrl}
               onChange={(e) => {
                 setPreviewFailed(false)
@@ -266,12 +370,10 @@ export function MenuManagementPage() {
           )}
         </div>
         {errors.imageUrl && <span className="menu-field-error menu-span-2">{errors.imageUrl}</span>}
-        <label className="menu-photo-upload"><ImagePlus size={16}/>{imageUploading ? 'Đang tải lên…' : itemDraft.imageUrl ? 'Tải ảnh khác' : 'Tải ảnh từ máy'}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={imageUploading} onChange={(e) => { void uploadPhoto(e.target.files?.[0]); e.target.value = '' }}/></label>
-        <small>Dán trực tiếp link ảnh ở trên, hoặc tải file JPG/PNG/WebP tối đa 5 MB từ máy.</small>
       </div>
-      <div className="menu-options"><label><input type="checkbox" checked={itemDraft.takeawayAvailable} onChange={(e) => setItemDraft({ ...itemDraft, takeawayAvailable: e.target.checked })}/> Bán mang về</label><label><input type="checkbox" checked={itemDraft.needsKitchen} onChange={(e) => setItemDraft({ ...itemDraft, needsKitchen: e.target.checked })}/> Cần chế biến (bỏ chọn cho đồ làm sẵn)</label><label>Trạm <select value={itemDraft.station} onChange={(e) => setItemDraft({ ...itemDraft, station: e.target.value as 'KITCHEN' | 'BAR' })}><option value="KITCHEN">Bếp</option><option value="BAR">Bar</option></select></label><label><input type="checkbox" checked={itemDraft.isActive} onChange={(e) => setItemDraft({ ...itemDraft, isActive: e.target.checked })}/> Đang hoạt động</label></div>
+      <div className="menu-options"><label><input type="checkbox" checked={itemDraft.takeawayAvailable} onChange={(e) => setItemDraft({ ...itemDraft, takeawayAvailable: e.target.checked })}/> Bán mang về</label><label><input type="checkbox" checked={itemDraft.needsKitchen} onChange={(e) => setItemDraft({ ...itemDraft, needsKitchen: e.target.checked })}/> Qua màn hình Bếp / Bar (bỏ chọn nếu lấy sẵn tại quầy)</label><label>Trạm <select disabled={!itemDraft.needsKitchen} value={itemDraft.station} onChange={(e) => setItemDraft({ ...itemDraft, station: e.target.value as 'KITCHEN' | 'BAR' })}><option value="KITCHEN">Bếp</option><option value="BAR">Bar</option></select></label><label><input type="checkbox" checked={itemDraft.isActive} onChange={(e) => setItemDraft({ ...itemDraft, isActive: e.target.checked })}/> Đang hoạt động</label></div>
       <fieldset className="menu-branches"><legend>Chi nhánh bán món</legend>{branches.map((branch) => <label key={branch.id}><input type="checkbox" checked={offeredBranchIds.includes(branch.id!)} onChange={(e) => setOfferedBranchIds((ids) => e.target.checked ? [...ids, branch.id!] : ids.filter((id) => id !== branch.id))}/>{branch.code} · {branch.name}</label>)}<small>{itemDraft.id ? 'Bật thêm chi nhánh bán món này.' : 'Chọn chi nhánh sẽ bán món này.'}</small></fieldset>
-      <div className="menu-modal-actions"><button type="button" className="menu-secondary" onClick={() => { setItemDraft(null); setModalError(''); setErrors({}) }}>Hủy</button><button disabled={busy || imageUploading || categories.length === 0}><Save size={15}/>{busy ? 'Đang lưu…' : 'Lưu món'}</button></div>
+      <div className="menu-modal-actions"><button type="button" className="menu-secondary" onClick={() => { setItemDraft(null); setModalError(''); setErrors({}); setDragOver(false) }}>Hủy</button><button disabled={busy || imageUploading || categories.length === 0}><Save size={15}/>{busy ? 'Đang lưu…' : 'Lưu món'}</button></div>
     </form></section></div>}
   </div>
 }

@@ -47,6 +47,7 @@ class KitchenAuditBusinessLogicTest extends IntegrationTestSupport {
     @BeforeEach
     void setUp() throws Exception {
         branch = createBranch(20);
+        enableBranchTransfer(branch);
         otherBranch = createBranch(20);
         owner = createStaff(StaffRole.OWNER, null);
         manager = createStaff(StaffRole.BRANCH_MANAGER, branch);
@@ -123,7 +124,7 @@ class KitchenAuditBusinessLogicTest extends IntegrationTestSupport {
         // Web takeaway still AWAITING_PAYMENT cannot be started or issued by kitchen
         String webJson = mockMvc.perform(post("/public/takeaway-orders").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId() + ",\"guestName\":\"Web\",\"guestPhone\":\"0911222333\","
-                    + "\"payMethod\":\"CASH\",\"items\":[{\"menuItemId\":" + pho.getId() + ",\"quantity\":1}]}"))
+                    + "\"payMethod\":\"BANK_TRANSFER\",\"items\":[{\"menuItemId\":" + pho.getId() + ",\"quantity\":1}]}"))
             .andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
         OrderEntity webOrder = orderRepository.findByCode(JsonPath.read(webJson, "$.code")).orElseThrow();
@@ -282,7 +283,7 @@ class KitchenAuditBusinessLogicTest extends IntegrationTestSupport {
 
         mockMvc.perform(post("/public/takeaway-orders").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId() + ",\"guestName\":\"Khách A\",\"guestPhone\":\"0911223344\","
-                    + "\"payMethod\":\"CASH\",\"items\":[{\"menuItemId\":" + pho.getId() + ",\"quantity\":1}]}"))
+                    + "\"payMethod\":\"BANK_TRANSFER\",\"items\":[{\"menuItemId\":" + pho.getId() + ",\"quantity\":1}]}"))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("MENU_ITEM_UNAVAILABLE"));
 

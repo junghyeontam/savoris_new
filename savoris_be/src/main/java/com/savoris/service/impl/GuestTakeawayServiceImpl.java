@@ -85,10 +85,11 @@ public class GuestTakeawayServiceImpl implements GuestTakeawayService {
         return branches.stream()
             .map(b -> {
                 BranchLoadResponse load = loads.get(b.getId());
-                boolean accepting = Boolean.TRUE.equals(b.getTakeawayEnabled()) && load != null && load.isAcceptingTakeaway();
+                boolean transferReady = settingService.transferAvailable(b.getId());
+                boolean accepting = Boolean.TRUE.equals(b.getTakeawayEnabled()) && transferReady && load != null && load.isAcceptingTakeaway();
                 return new PublicBranchResponse(b.getId(), b.getCode(), b.getName(), b.getAddress(),
                     accepting, load != null ? load.getEstimatedWaitMinutes() : null,
-                    settingService.transferAvailable(b.getId()),
+                    transferReady,
                     b.getCity(), b.getLatitude(), b.getLongitude(),
                     Boolean.TRUE.equals(b.getOnlineBookingEnabled()),
                     b.getReservationSlotMinutes(),
@@ -120,6 +121,10 @@ public class GuestTakeawayServiceImpl implements GuestTakeawayService {
             .orElseThrow(() -> new AppException(ErrorCode.BRANCH_NOT_FOUND));
         if (!Boolean.TRUE.equals(branch.getTakeawayEnabled())) {
             return new EstimateResponse(0, null, null, false, "Chi nhánh tạm không nhận đơn mang về trực tuyến.");
+        }
+        if (!settingService.transferAvailable(branch.getId())) {
+            return new EstimateResponse(0, null, null, false,
+                "Chi nhánh chưa cấu hình tài khoản chuyển khoản trực tuyến (VietQR), tạm khóa đặt mang về online.");
         }
         BranchLoadResponse load = kitchenService.computeLoad(branch);
         if (!load.isAcceptingTakeaway()) {

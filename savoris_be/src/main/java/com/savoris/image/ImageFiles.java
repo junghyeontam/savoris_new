@@ -11,17 +11,17 @@ public final class ImageFiles {
     private ImageFiles() {
     }
 
-    // Returns the real content type of a PNG, JPEG or WebP image, or refuses the file
+    // Returns the real content type of a PNG, JPEG, WebP or GIF image, or refuses the file
     public static String check(byte[] data, int maxBytes) {
         if (data == null || data.length == 0) {
-            throw new AppException(ErrorCode.INVALID_REQUEST, "Choose an image file");
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Vui lòng chọn file ảnh để tải lên");
         }
         if (data.length > maxBytes) {
-            throw new AppException(ErrorCode.INVALID_REQUEST, "Image must be at most " + maxBytes / (1024 * 1024) + " MB");
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Dung lượng ảnh tối đa là " + (maxBytes / (1024 * 1024)) + " MB");
         }
         String type = sniff(data);
         if (type == null) {
-            throw new AppException(ErrorCode.INVALID_REQUEST, "Only PNG, JPEG or WebP images are accepted");
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Chỉ chấp nhận file ảnh PNG, JPG/JPEG, WebP hoặc GIF");
         }
         return type;
     }
@@ -31,6 +31,8 @@ public final class ImageFiles {
         if (d.length > 3 && (d[0] & 0xff) == 0xff && (d[1] & 0xff) == 0xd8 && (d[2] & 0xff) == 0xff) return "image/jpeg";
         if (d.length > 12 && d[0] == 'R' && d[1] == 'I' && d[2] == 'F' && d[3] == 'F'
             && d[8] == 'W' && d[9] == 'E' && d[10] == 'B' && d[11] == 'P') return "image/webp";
+        if (d.length > 6 && d[0] == 'G' && d[1] == 'I' && d[2] == 'F' && d[3] == '8'
+            && (d[4] == '7' || d[4] == '9') && d[5] == 'a') return "image/gif";
         return null;
     }
 }

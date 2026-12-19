@@ -86,7 +86,7 @@ export function WebsiteHeader({ branch }: WebsiteProps) {
 }
 
 export function WebsiteFooter() {
-  return <footer className="sv-footer"><div className="sv-footer-top"><Link to="/" className="sv-wordmark">SAVORIS<span>VIETNAMESE CUISINE</span></Link><p>Hương vị Việt.<br/>Tinh tế trong từng khoảnh khắc.</p><nav aria-label="Liên kết cuối trang"><Link to="/dat-ban">Đặt bàn</Link><Link to="/thuc-don">Thực đơn</Link><Link to="/mang-ve">Đặt món mang về</Link><Link to="/tai-khoan">Tài khoản hội viên</Link><Link to="/ho-tro">Chăm sóc khách hàng</Link><Link to="/nhan-vien">Cổng nhân viên (HR)</Link><Link to="/nha-hang/dang-nhap">Khu vực nhân viên</Link></nav></div><div className="sv-footer-bottom"><span>© {new Date().getFullYear()} Savoris.</span><span>HÀ NỘI, VIỆT NAM</span><a href="#sv-main">Về đầu trang</a></div></footer>
+  return <footer className="sv-footer"><div className="sv-footer-top"><Link to="/" className="sv-wordmark">SAVORIS<span>VIETNAMESE CUISINE</span></Link><p>Hương vị Việt.<br/>Tinh tế trong từng khoảnh khắc.</p><nav aria-label="Liên kết cuối trang"><Link to="/dat-ban">Đặt bàn</Link><Link to="/thuc-don">Thực đơn</Link><Link to="/mang-ve">Đặt món mang về</Link><Link to="/tai-khoan">Tài khoản hội viên</Link><Link to="/ho-tro">Chăm sóc khách hàng</Link></nav></div><div className="sv-footer-bottom"><span>© {new Date().getFullYear()} Savoris.</span><span>HÀ NỘI, VIỆT NAM</span><a href="#sv-main">Về đầu trang</a></div></footer>
 }
 
 function PhotoGallery() {

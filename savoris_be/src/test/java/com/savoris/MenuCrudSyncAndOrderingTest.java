@@ -32,6 +32,7 @@ class MenuCrudSyncAndOrderingTest extends IntegrationTestSupport {
     @BeforeEach
     void setUp() {
         branch = createBranch(null);
+        enableBranchTransfer(branch);
         owner = createStaff(StaffRole.OWNER, null);
         manager = createStaff(StaffRole.BRANCH_MANAGER, branch);
         cashier = createStaff(StaffRole.CASHIER, branch);
@@ -95,7 +96,7 @@ class MenuCrudSyncAndOrderingTest extends IntegrationTestSupport {
         mockMvc.perform(post("/public/takeaway-orders")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId() + ",\"guestName\":\"Khách\",\"guestPhone\":\"0911223344\""
-                    + ",\"payMethod\":\"CASH\",\"items\":[{\"menuItemId\":" + itemId + ",\"quantity\":1}]}"))
+                    + ",\"payMethod\":\"BANK_TRANSFER\",\"items\":[{\"menuItemId\":" + itemId + ",\"quantity\":1}]}"))
             .andExpect(status().isConflict());
 
         // Dine-in order succeeds at the NEW price (95,000) and keeps snapshot after further edits/deletion
@@ -169,7 +170,7 @@ class MenuCrudSyncAndOrderingTest extends IntegrationTestSupport {
         mockMvc.perform(post("/public/takeaway-orders")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId() + ",\"guestName\":\"Khách\",\"guestPhone\":\"0911223355\""
-                    + ",\"payMethod\":\"CASH\",\"items\":[{\"menuItemId\":" + dish.getId() + ",\"quantity\":1}]}"))
+                    + ",\"payMethod\":\"BANK_TRANSFER\",\"items\":[{\"menuItemId\":" + dish.getId() + ",\"quantity\":1}]}"))
             .andExpect(status().isConflict());
     }
 }

@@ -10,6 +10,7 @@ import com.savoris.entity.BranchMenuItemEntity;
 import com.savoris.entity.CashSessionEntity;
 import com.savoris.entity.MenuCategoryEntity;
 import com.savoris.entity.MenuItemEntity;
+import com.savoris.entity.SettingEntity;
 import com.savoris.entity.StaffEntity;
 import com.savoris.repository.AreaRepository;
 import com.savoris.repository.BranchMenuItemRepository;
@@ -18,6 +19,7 @@ import com.savoris.repository.CashSessionRepository;
 import com.savoris.repository.DiningTableRepository;
 import com.savoris.repository.MenuCategoryRepository;
 import com.savoris.repository.MenuItemRepository;
+import com.savoris.repository.SettingRepository;
 import com.savoris.repository.StaffRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -59,6 +61,7 @@ public abstract class IntegrationTestSupport {
     @Autowired protected CashSessionRepository cashSessionRepository;
     @Autowired protected AreaRepository areaRepository;
     @Autowired protected DiningTableRepository diningTableRepository;
+    @Autowired protected SettingRepository settingRepository;
 
     @DynamicPropertySource
     static void jwtKeys(DynamicPropertyRegistry registry) throws Exception {
@@ -119,6 +122,36 @@ public abstract class IntegrationTestSupport {
         ensureCashSessionOpen(cashier);
         return mockMvc.perform(post("/payments").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
             .content("{\"orderId\":" + orderId + ",\"cashReceived\":" + cash + "}"));
+    }
+
+    protected ResultActions payTransfer(StaffEntity anyone, int orderId) throws Exception {
+        StaffEntity cashier = anyone.getRole() == StaffRole.CASHIER ? anyone : cashierOf(anyone.getBranchId());
+        ensureCashSessionOpen(cashier);
+        return mockMvc.perform(post("/payments").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"BANK_TRANSFER\"}"));
+    }
+
+    // Configures a branch's own VietQR bank account so online prepaid takeaway is unlocked
+    protected void enableBranchTransfer(BranchEntity branch) {
+        saveBranchSetting(branch.getId(), "BANK_CODE", "MBBank");
+        saveBranchSetting(branch.getId(), "BANK_ACCOUNT", "090000" + branch.getId());
+        saveBranchSetting(branch.getId(), "BANK_ACCOUNT_NAME", "SAVORIS BRANCH " + branch.getCode());
+    }
+
+    private void saveBranchSetting(Integer branchId, String key, String value) {
+        SettingEntity setting = settingRepository.findByScopeKeyAndSettingKey(branchId, key)
+            .orElseGet(() -> {
+                SettingEntity s = new SettingEntity();
+                s.setScopeKey(branchId);
+                s.setBranchId(branchId);
+                s.setSettingKey(key);
+                s.setDescription("Test branch transfer setting " + key);
+                return s;
+            });
+        setting.setBranchId(branchId);
+        setting.setSettingValue(value);
+        setting.setUpdatedAt(java.time.LocalDateTime.now());
+        settingRepository.save(setting);
     }
 
     protected MenuItemEntity createMenuItem(String name, long price) {

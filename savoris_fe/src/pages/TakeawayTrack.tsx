@@ -1,4 +1,4 @@
-import { ArrowLeft, BellRing, Check, Clock, Copy, ExternalLink, Landmark, MapPin, PackageCheck, PartyPopper, ShoppingBag, Wallet, XCircle } from 'lucide-react'
+import { ArrowLeft, BellRing, Check, Clock, Copy, ExternalLink, Landmark, MapPin, PartyPopper, ShoppingBag, Wallet, XCircle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError, get, post } from '../api/client'
@@ -37,13 +37,12 @@ const STAGE_LABEL: Record<TakeawayStage, string> = {
 function stageStepIndex(o: WebTakeawayResponse): number {
   const stage = o.takeawayStage
   if (stage === 'COMPLETED' || o.status === 'COMPLETED') return 5
-  if (stage === 'READY_FOR_PICKUP') return 4
-  if (stage === 'PACKING') return 3
+  if (stage === 'READY_FOR_PICKUP' || stage === 'PACKING') return 3
   if (stage === 'PREPARING') return 2
   if (stage === 'CONFIRMED') return 1
   if (o.status === 'OPEN') {
     const live = (o.items ?? []).filter((i) => i.status !== 'CANCELLED')
-    if (live.length > 0 && live.every((i) => i.status === 'READY' || i.status === 'SERVED')) return 4
+    if (live.length > 0 && live.every((i) => i.status === 'READY' || i.status === 'SERVED')) return 3
     if (live.some((i) => i.status === 'COOKING' || i.status === 'READY')) return 2
     return 1
   }
@@ -175,7 +174,8 @@ export function TakeawayTrack() {
     }
   }
 
-  const steps = ['Chờ xác nhận', 'Đã xác nhận', 'Đang chế biến', 'Đóng gói', 'Sẵn sàng nhận']
+  const isLegacyCash = o.payMethod === 'CASH'
+  const steps = [isLegacyCash ? 'Chờ xác nhận' : 'Chờ chuyển khoản', 'Đã xác nhận', 'Đang chế biến', 'Sẵn sàng nhận món', 'Hoàn thành']
   const totalCount = liveItems.reduce((sum, i) => sum + (i.quantity ?? 0), 0)
 
   return (
@@ -248,7 +248,9 @@ export function TakeawayTrack() {
                     <div>
                       <small>Trạng thái chế biến &amp; nhận món</small>
                       <div className="trk-stage-title">
-                        {o.takeawayStage ? STAGE_LABEL[o.takeawayStage] : o.status}
+                        {o.takeawayStage === 'PENDING' && !isLegacyCash
+                          ? 'Chờ chuyển khoản xác nhận'
+                          : o.takeawayStage ? STAGE_LABEL[o.takeawayStage] : o.status}
                       </div>
                     </div>
                     <span className={`trk-pill ${o.paid ? 'trk-pill--ok' : 'trk-pill--warn'}`}>
@@ -269,19 +271,10 @@ export function TakeawayTrack() {
 
               {step === 3 && !cancelled && (
                 <section className="trk-banner">
-                  <PackageCheck size={22} aria-hidden="true" />
-                  <div>
-                    <strong>Đang đóng gói!</strong>
-                    Nhân viên đang hoàn tất đóng gói cho đơn <span>{o.code}</span>.
-                  </div>
-                </section>
-              )}
-              {step === 4 && !cancelled && (
-                <section className="trk-banner">
                   <PartyPopper size={22} aria-hidden="true" />
                   <div>
-                    <strong>Món đã sẵn sàng nhận!</strong>
-                    Mời {o.guestName} nhận tại quầy {branchDisplay}, đọc mã <span>{o.code}</span>.
+                    <strong>Món đã sẵn sàng!</strong>
+                    Bạn có thể đến quầy {branchDisplay} nhận bằng mã <span>{o.code}</span> hoặc chờ quán bàn giao cho shipper.
                   </div>
                 </section>
               )}
@@ -305,7 +298,7 @@ export function TakeawayTrack() {
                       <img src={mediaUrl(o.transferQrUrl) ?? o.transferQrUrl} alt="Mã QR chuyển khoản của quán" />
                     </div>
                   ) : (
-                    <p className="trk-transfer-note">Quán chưa cài mã QR, vui lòng trả tiền mặt hoặc thẻ tại quầy.</p>
+                    <p className="trk-transfer-note">Chi nhánh chưa cập nhật ảnh mã QR, vui lòng chuyển khoản theo thông tin tài khoản bên dưới hoặc liên hệ chi nhánh.</p>
                   )}
                   <div className="trk-facts">
                     {o.bankAccount && (

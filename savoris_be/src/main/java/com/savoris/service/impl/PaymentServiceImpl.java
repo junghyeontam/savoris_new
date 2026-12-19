@@ -359,19 +359,33 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     private void sendToKitchen(OrderEntity order, Integer staffId) {
+        LocalDateTime now = LocalDateTime.now();
         order.setStatus(OrderStatus.OPEN);
         if (order.getType() == com.savoris.constant.OrderType.TAKEAWAY
             && (order.getTakeawayStage() == null || order.getTakeawayStage() == com.savoris.constant.TakeawayStage.PENDING)) {
-            order.setTakeawayStage(com.savoris.constant.TakeawayStage.CONFIRMED);
             if (staffId != null && order.getConfirmedBy() == null) {
                 order.setConfirmedBy(staffId);
             }
             if (order.getConfirmedAt() == null) {
-                order.setConfirmedAt(LocalDateTime.now());
+                order.setConfirmedAt(now);
+            }
+            List<com.savoris.entity.OrderItemEntity> activeItems = orderItemRepository.findByOrderId(order.getId()).stream()
+                .filter(i -> i.getStatus() != com.savoris.constant.OrderItemStatus.CANCELLED)
+                .toList();
+            boolean allReady = !activeItems.isEmpty() && activeItems.stream().allMatch(i ->
+                i.getStatus() == com.savoris.constant.OrderItemStatus.READY
+                    || i.getStatus() == com.savoris.constant.OrderItemStatus.SERVED);
+            if (allReady) {
+                order.setTakeawayStage(com.savoris.constant.TakeawayStage.READY_FOR_PICKUP);
+                if (order.getReadyForPickupAt() == null) {
+                    order.setReadyForPickupAt(now);
+                }
+            } else {
+                order.setTakeawayStage(com.savoris.constant.TakeawayStage.PREPARING);
             }
         }
         orderRepository.save(order);
-        orderItemRepository.requeue(order.getId(), LocalDateTime.now());
+        orderItemRepository.requeue(order.getId(), now);
         log.info("Web takeaway {} paid: sent to the kitchen", order.getCode());
         // Only ready-made dishes: nothing to cook, the guest can come now
         takeawayNotifier.notifyIfReady(order);

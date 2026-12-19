@@ -2,6 +2,7 @@ package com.savoris.notification;
 
 import com.savoris.constant.OrderItemStatus;
 import com.savoris.constant.OrderStatus;
+import com.savoris.constant.TakeawayStage;
 import com.savoris.entity.OrderEntity;
 import com.savoris.entity.PushSubscriptionEntity;
 import com.savoris.repository.OrderItemRepository;
@@ -25,16 +26,18 @@ import java.util.concurrent.Executors;
 @RequiredArgsConstructor
 public class TakeawayNotifier {
 
-    private static final List<OrderItemStatus> STILL_COOKING = List.of(OrderItemStatus.PENDING, OrderItemStatus.COOKING);
+    private static final List<OrderItemStatus> STILL_COOKING =
+        List.of(OrderItemStatus.PENDING, OrderItemStatus.COOKING, OrderItemStatus.VOID_REQUESTED);
 
     private final OrderItemRepository orderItemRepository;
     private final PushSubscriptionRepository pushSubscriptionRepository;
     private final WebPushSender webPushSender;
     private final ExecutorService executor = Executors.newFixedThreadPool(2);
 
-    // Call when a dish of the order became ready or the order was just paid: pushes once nothing is left to cook
+    // Call when a takeaway order reaches READY_FOR_PICKUP with no unfinished items left
     public void notifyIfReady(OrderEntity order) {
         if (order.getPublicToken() == null || order.getStatus() != OrderStatus.OPEN
+            || (order.getTakeawayStage() != null && order.getTakeawayStage() != TakeawayStage.READY_FOR_PICKUP)
             || orderItemRepository.countByOrderIdAndStatusIn(order.getId(), STILL_COOKING) > 0) {
             return;
         }

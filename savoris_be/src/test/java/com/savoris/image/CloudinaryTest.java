@@ -84,8 +84,17 @@ class CloudinaryTest {
 
     @Test
     void onlyRealImagesPass() {
+        byte[] jpeg = {(byte) 0xff, (byte) 0xd8, (byte) 0xff, (byte) 0xe0, 0, 16};
+        byte[] webp = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'E', 'B', 'P', 'V'};
+        byte[] gif = {'G', 'I', 'F', '8', '9', 'a', 1, 0};
+
         assertThat(ImageFiles.check(PNG, 1024)).isEqualTo("image/png");
+        assertThat(ImageFiles.check(jpeg, 1024)).isEqualTo("image/jpeg");
+        assertThat(ImageFiles.check(webp, 1024)).isEqualTo("image/webp");
+        assertThat(ImageFiles.check(gif, 1024)).isEqualTo("image/gif");
+
         assertThatThrownBy(() -> ImageFiles.check("not an image".getBytes(), 1024)).isInstanceOf(AppException.class);
+        assertThatThrownBy(() -> ImageFiles.check("<svg></svg>".getBytes(), 1024)).isInstanceOf(AppException.class);
         assertThatThrownBy(() -> ImageFiles.check(PNG, 4)).isInstanceOf(AppException.class);
     }
 

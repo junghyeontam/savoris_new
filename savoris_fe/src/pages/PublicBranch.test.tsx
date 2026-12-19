@@ -102,4 +102,18 @@ describe('Public website without a backend', () => {
     render(<MemoryRouter initialEntries={['/chi-nhanh/cn5/thuc-don']}><AuthProvider><Routes><Route path="/chi-nhanh/:slug/thuc-don" element={<BranchMenu/>}/></Routes></AuthProvider></MemoryRouter>)
     expect(await screen.findByRole('button', { name: /Súp lươn xứ Nghệ/ })).toBeInTheDocument()
   })
+
+  it('keeps customer links in the website footer and omits internal staff portal links', () => {
+    render(<MemoryRouter><AuthProvider><Home/></AuthProvider></MemoryRouter>)
+    const footerNav = screen.getByRole('navigation', { name: 'Liên kết cuối trang' })
+    expect(footerNav).toHaveTextContent('Đặt bàn')
+    expect(footerNav).toHaveTextContent('Thực đơn')
+    expect(footerNav).toHaveTextContent('Đặt món mang về')
+    expect(footerNav).toHaveTextContent('Tài khoản hội viên')
+    expect(footerNav).toHaveTextContent('Chăm sóc khách hàng')
+    expect(screen.queryByRole('link', { name: /Cổng nhân viên/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Khu vực nhân viên/i })).not.toBeInTheDocument()
+    expect(footerNav.querySelector('a[href="/nhan-vien"]')).toBeNull()
+    expect(footerNav.querySelector('a[href="/nha-hang/dang-nhap"]')).toBeNull()
+  })
 })

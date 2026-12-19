@@ -48,6 +48,7 @@ class ConsolidatedRolesAndWebSyncTest extends IntegrationTestSupport {
     @BeforeEach
     void setUp() {
         branch = createBranch(null);
+        enableBranchTransfer(branch);
         owner = createStaff(StaffRole.OWNER, null);
         manager = createStaff(StaffRole.BRANCH_MANAGER, branch);
         cashier = createStaff(StaffRole.CASHIER, branch);
@@ -194,7 +195,7 @@ class ConsolidatedRolesAndWebSyncTest extends IntegrationTestSupport {
         String placeJson = mockMvc.perform(post("/public/takeaway-orders")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId() + ",\"guestName\":\"Chị Lan\",\"guestPhone\":\"" + phone
-                    + "\",\"payMethod\":\"CASH\",\"items\":["
+                    + "\",\"payMethod\":\"BANK_TRANSFER\",\"items\":["
                     + "{\"menuItemId\":" + food.getId() + ",\"quantity\":1},"
                     + "{\"menuItemId\":" + drink.getId() + ",\"quantity\":1}]}"))
             .andExpect(status().isCreated())
@@ -202,7 +203,6 @@ class ConsolidatedRolesAndWebSyncTest extends IntegrationTestSupport {
         int orderId = JsonPath.read(placeJson, "$.orderId");
         String code = JsonPath.read(placeJson, "$.code");
         String token = JsonPath.read(placeJson, "$.token");
-        long total = ((Number) JsonPath.read(placeJson, "$.totalAmount")).longValue();
 
         // Visible on admin order management for CASHIER, BRANCH_MANAGER, and OWNER
         mockMvc.perform(get("/orders/manage?orderType=TAKEAWAY").with(as(cashier)))
@@ -215,27 +215,27 @@ class ConsolidatedRolesAndWebSyncTest extends IntegrationTestSupport {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.orders[*].code", hasItem(code)));
 
-        // OWNER cannot mutate takeaway (view-only); CASHIER confirms and takes payment
+        // OWNER cannot mutate takeaway (view-only); CASHIER cannot send unpaid transfer order to kitchen before confirming payment
         mockMvc.perform(put("/orders/" + orderId + "/takeaway/confirm").with(as(owner)))
             .andExpect(status().isForbidden());
-        String confirmedJson = mockMvc.perform(put("/orders/" + orderId + "/takeaway/confirm").with(as(cashier)))
+        mockMvc.perform(put("/orders/" + orderId + "/takeaway/confirm").with(as(cashier)))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("ORDER_NOT_PAID"));
+
+        payTransfer(cashier, orderId).andExpect(status().isCreated());
+        String confirmedJson = mockMvc.perform(get("/orders/" + orderId).with(as(cashier)))
             .andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         List<Integer> itemIds = JsonPath.read(confirmedJson, "$.items[*].id");
 
-        ensureCashSessionOpen(cashier);
-        mockMvc.perform(post("/payments").with(as(cashier))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"CASH\",\"cashReceived\":" + total + "}"))
-            .andExpect(status().isCreated());
-
-        // KITCHEN prepares both food & drink items
+        // KITCHEN prepares both food & drink items -> auto-advances to READY_FOR_PICKUP
         for (Integer id : itemIds) {
             mockMvc.perform(put("/kitchen/items/" + id + "/start").with(as(kitchen))).andExpect(status().isOk());
             mockMvc.perform(put("/kitchen/items/" + id + "/ready").with(as(kitchen))).andExpect(status().isOk());
         }
-        mockMvc.perform(put("/orders/" + orderId + "/takeaway/pack").with(as(cashier))).andExpect(status().isOk());
-        mockMvc.perform(put("/orders/" + orderId + "/takeaway/ready").with(as(cashier))).andExpect(status().isOk());
+        mockMvc.perform(get("/public/takeaway-orders/" + token))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.takeawayStage").value("READY_FOR_PICKUP"));
         mockMvc.perform(put("/orders/" + orderId + "/takeaway/handover").with(as(cashier)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("COMPLETED"));
@@ -255,7 +255,7 @@ class ConsolidatedRolesAndWebSyncTest extends IntegrationTestSupport {
         mockMvc.perform(post("/public/takeaway-orders")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId() + ",\"guestName\":\"Khách\",\"guestPhone\":\"0911223344\","
-                    + "\"payMethod\":\"CASH\",\"items\":[{\"menuItemId\":" + drink.getId() + ",\"quantity\":1}]}"))
+                    + "\"payMethod\":\"BANK_TRANSFER\",\"items\":[{\"menuItemId\":" + drink.getId() + ",\"quantity\":1}]}"))
             .andExpect(status().isConflict());
 
         // 3. Public support ticket <-> CASHIER inbox sync

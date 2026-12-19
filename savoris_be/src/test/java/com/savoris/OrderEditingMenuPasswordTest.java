@@ -106,66 +106,30 @@ class OrderEditingMenuPasswordTest extends IntegrationTestSupport {
     // ---------------------------------------------------------------- cancel one dish
 
     @Test
-    void dishSentToTheKitchenIsOnlyVoidedOnceTheManagerApproves_servedNever() throws Exception {
+    void dishSentToTheKitchenCanBeCancelledDirectlyWithoutManagerApproval_servedNever() throws Exception {
         String created = createOrder(orderJson(branch, "DINE_IN", table(branch, 1), dish(pho, 1), dish(tea, 2)));
         int orderId = JsonPath.read(created, "$.id");
         int phoItem = JsonPath.read(created, "$.items[0].id");
         int teaItem = JsonPath.read(created, "$.items[1].id");
 
-        // Both dishes are in the kitchen already: POS cannot drop them alone
+        // Kitchen PENDING dish can be cancelled directly without manager approval
         mockMvc.perform(put("/orders/" + orderId + "/items/" + teaItem + "/cancel").with(as(pos))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"khach doi y\"}"))
-            .andExpect(status().isConflict())
-            .andExpect(jsonPath("$.code").value("APPROVAL_REQUIRED"));
-        // A void request needs a reason
-        mockMvc.perform(put("/orders/" + orderId + "/items/" + teaItem + "/void-request").with(as(pos))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\" \"}"))
-            .andExpect(status().isBadRequest());
-        mockMvc.perform(put("/orders/" + orderId + "/items/" + teaItem + "/void-request").with(as(pos))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"khach doi y\"}"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.items[1].status").value("VOID_REQUESTED"))
-            .andExpect(jsonPath("$.pendingApprovals[0]").value("VOID_ITEM"))
-            .andExpect(jsonPath("$.totalAmount").value(60000));
+            .andExpect(jsonPath("$.items[1].status").value("CANCELLED"))
+            .andExpect(jsonPath("$.totalAmount").value(50000));
 
         String queue = mockMvc.perform(get("/approvals").with(as(manager)))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        int teaRequest = JsonPath.<List<Integer>>read(queue, "$[?(@.orderItemId == " + teaItem + ")].id").get(0);
-        // Nobody but the branch manager decides (requester pos and cashier are forbidden)
-        mockMvc.perform(put("/approvals/" + teaRequest + "/approve").with(as(pos))).andExpect(status().isForbidden());
-        mockMvc.perform(put("/approvals/" + teaRequest + "/approve").with(as(cashier))).andExpect(status().isForbidden());
-        mockMvc.perform(put("/approvals/" + teaRequest + "/approve").with(as(manager)))
-            .andExpect(status().isOk())
-            // Approved and carried out: the dish is voided, the request ends EXECUTED
-            .andExpect(jsonPath("$.status").value("EXECUTED"))
-            .andExpect(jsonPath("$.decidedBy").value(manager.getId()));
-        mockMvc.perform(get("/orders/" + orderId).with(as(pos)))
-            .andExpect(jsonPath("$.items[1].status").value("CANCELLED"))
-            .andExpect(jsonPath("$.totalAmount").value(50000));
-        // Decided once
-        mockMvc.perform(put("/approvals/" + teaRequest + "/approve").with(as(manager))).andExpect(status().isConflict());
+        assertThat(JsonPath.<List<Integer>>read(queue, "$[?(@.orderItemId == " + teaItem + ")].id")).isEmpty();
 
-        // Rejected: the dish goes back to where it was in the kitchen
+        // Kitchen COOKING dish can also be cancelled directly without manager approval
         mockMvc.perform(put("/kitchen/items/" + phoItem + "/start").with(as(chef))).andExpect(status().isOk());
-        mockMvc.perform(put("/orders/" + orderId + "/items/" + phoItem + "/void-request").with(as(pos))
+        mockMvc.perform(put("/orders/" + orderId + "/items/" + phoItem + "/cancel").with(as(pos))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"nau nham\"}"))
-            .andExpect(status().isOk());
-        String again = mockMvc.perform(get("/approvals").with(as(manager))).andReturn().getResponse().getContentAsString();
-        int phoRequest = JsonPath.<List<Integer>>read(again, "$[?(@.orderItemId == " + phoItem + ")].id").get(0);
-        mockMvc.perform(put("/approvals/" + phoRequest + "/reject").with(as(manager))
-                .contentType(MediaType.APPLICATION_JSON).content("{}"))
-            .andExpect(status().isBadRequest());
-        mockMvc.perform(put("/approvals/" + phoRequest + "/reject").with(as(manager))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"note\":\"Mon da nau gan xong\"}"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("REJECTED"));
-        mockMvc.perform(get("/orders/" + orderId).with(as(pos)))
-            .andExpect(jsonPath("$.items[0].status").value("COOKING"))
-            .andExpect(jsonPath("$.totalAmount").value(50000));
-        // POS sees what became of its requests
-        mockMvc.perform(get("/approvals/mine").with(as(pos)))
-            .andExpect(jsonPath("$[?(@.id == " + teaRequest + ")].status").value("EXECUTED"))
-            .andExpect(jsonPath("$[?(@.id == " + phoRequest + ")].status").value("REJECTED"));
+            .andExpect(jsonPath("$.items[0].status").value("CANCELLED"))
+            .andExpect(jsonPath("$.totalAmount").value(0));
 
         // A served dish stays on the bill
         String second = createOrder(orderJson(branch, "DINE_IN", table(branch, 2), dish(tea, 1)));
@@ -174,14 +138,21 @@ class OrderEditingMenuPasswordTest extends IntegrationTestSupport {
         mockMvc.perform(put("/kitchen/items/" + servedItem + "/start").with(as(chef))).andExpect(status().isOk());
         mockMvc.perform(put("/kitchen/items/" + servedItem + "/ready").with(as(chef))).andExpect(status().isOk());
         mockMvc.perform(put("/kitchen/items/" + servedItem + "/served").with(as(pos))).andExpect(status().isOk());
-        mockMvc.perform(put("/orders/" + secondId + "/items/" + servedItem + "/void-request").with(as(pos))
+        mockMvc.perform(put("/orders/" + secondId + "/items/" + servedItem + "/cancel").with(as(pos))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"x\"}"))
             .andExpect(status().isConflict());
 
         // A dish of another order
-        mockMvc.perform(put("/orders/" + orderId + "/items/" + servedItem + "/void-request").with(as(pos))
+        mockMvc.perform(put("/orders/" + orderId + "/items/" + servedItem + "/cancel").with(as(pos))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"x\"}"))
             .andExpect(status().isNotFound());
+
+        // A paid order cannot have its dish cancelled directly
+        long secondTotal = ((Number) JsonPath.read(second, "$.totalAmount")).longValue();
+        pay(cashier, secondId, secondTotal).andExpect(status().isCreated());
+        mockMvc.perform(put("/orders/" + secondId + "/items/" + servedItem + "/cancel").with(as(pos))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"x\"}"))
+            .andExpect(status().isConflict());
     }
 
     @Test
@@ -208,14 +179,12 @@ class OrderEditingMenuPasswordTest extends IntegrationTestSupport {
         assertThat((Integer) JsonPath.read(created, "$.totalAmount")).isEqualTo(10000);
         int orderId = JsonPath.read(created, "$.id");
 
-        // Customer changes their mind: one bowl instead of two -> 50.000, promo no longer applies, at most 50 points fit
+        // Customer changes their mind: cancel the 2-bowl line directly without manager approval
         int phoItem = JsonPath.read(created, "$.items[0].id");
-        mockMvc.perform(put("/orders/" + orderId + "/items/" + phoItem + "/void-request").with(as(pos))
+        mockMvc.perform(put("/orders/" + orderId + "/items/" + phoItem + "/cancel").with(as(pos))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"doi y\"}"))
-            .andExpect(status().isOk());
-        String queue = mockMvc.perform(get("/approvals").with(as(manager))).andReturn().getResponse().getContentAsString();
-        int request = JsonPath.<List<Integer>>read(queue, "$[?(@.orderItemId == " + phoItem + ")].id").get(0);
-        mockMvc.perform(put("/approvals/" + request + "/approve").with(as(manager))).andExpect(status().isOk());
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].status").value("CANCELLED"));
         mockMvc.perform(post("/orders/" + orderId + "/items").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
                 .content(addJson(pho, 1)))
             .andExpect(status().isOk())

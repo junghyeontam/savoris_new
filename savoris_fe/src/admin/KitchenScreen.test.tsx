@@ -49,7 +49,7 @@ describe('KitchenScreen unified KDS station filter, issues & sold-out controls',
     await waitFor(() => expect(get).toHaveBeenCalledWith('/kitchen/branches/1/queue?station=BAR'))
   })
 
-  it('broadcasts DISH_READY via BroadcastChannel when marking COOKING item READY and renders waitDuration cleanly', async () => {
+  it('broadcasts DISH_READY via BroadcastChannel when clicking Ra món on COOKING item and renders waitDuration cleanly', async () => {
     const postMessage = vi.fn()
     const close = vi.fn()
     vi.stubGlobal('BroadcastChannel', class {
@@ -79,14 +79,58 @@ describe('KitchenScreen unified KDS station filter, issues & sold-out controls',
     render(<KitchenScreen />)
     expect(await screen.findByText(/Bàn B04/)).toBeInTheDocument()
     expect(screen.getByText(/2g 15p/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Nhận' })).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /Xong/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Ra món/ }))
     await waitFor(() => expect(put).toHaveBeenCalledWith('/kitchen/items/55/ready'))
     expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
       type: 'DISH_READY',
       itemName: 'Phở bò',
       tableName: 'B04',
       tableId: 4,
+    }))
+    expect(close).toHaveBeenCalled()
+  })
+
+  it('marks PENDING item READY directly via Ra món without showing Nhận or calling /start', async () => {
+    const postMessage = vi.fn()
+    const close = vi.fn()
+    vi.stubGlobal('BroadcastChannel', class {
+      postMessage = postMessage
+      close = close
+    })
+    vi.mocked(get).mockImplementation(async (path: string) => {
+      if (path.includes('/queue')) {
+        return [{
+          itemId: 88,
+          orderId: 12,
+          orderCode: 'B1-TEST-0012',
+          orderType: 'DINE_IN',
+          tableId: 5,
+          tableName: 'S4',
+          itemName: 'Bún đậu mắm tôm',
+          quantity: 1,
+          status: 'PENDING',
+          station: 'KITCHEN',
+          orderedAt: new Date().toISOString(),
+        }] as never
+      }
+      return { loadPercent: 5, status: 'NORMAL' } as never
+    })
+
+    render(<KitchenScreen />)
+    expect(await screen.findByText(/Bàn S4/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Nhận' })).not.toBeInTheDocument()
+    expect(screen.getByText(/chờ ra món 1/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Ra món/ }))
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/kitchen/items/88/ready'))
+    expect(put).not.toHaveBeenCalledWith('/kitchen/items/88/start')
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'DISH_READY',
+      itemName: 'Bún đậu mắm tôm',
+      tableName: 'S4',
+      tableId: 5,
     }))
     expect(close).toHaveBeenCalled()
   })

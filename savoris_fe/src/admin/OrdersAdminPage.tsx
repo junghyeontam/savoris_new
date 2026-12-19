@@ -249,9 +249,7 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
   const activeItems = (selected?.items ?? []).filter((i) => i.status !== 'CANCELLED')
   const allDishesReady =
     activeItems.length > 0 && activeItems.every((i) => i.status === 'READY' || i.status === 'SERVED')
-  const kitchenAlreadyCooking = activeItems.some(
-    (i) => i.needsKitchen !== false && (i.status === 'COOKING' || i.status === 'READY' || i.status === 'SERVED' || i.status === 'VOID_REQUESTED'),
-  )
+  const hasServedItems = activeItems.some((i) => i.status === 'SERVED')
   const isTakeaway = selected?.orderType === 'TAKEAWAY'
   const stage = selected?.takeawayStage as TakeawayStage | undefined
   const paymentLabelOf = (o: OrderResponse) =>
@@ -589,13 +587,15 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
               <div className="ad-actions" style={{ marginTop: 6, flexWrap: 'wrap' }}>
                 {canManageTakeaway && (selected.status === 'AWAITING_PAYMENT' || stage === 'PENDING') && (
                   <>
-                    <button
-                      type="button"
-                      disabled={busyAction !== null}
-                      onClick={() => void confirmOrder(selected)}
-                    >
-                      <Check size={15} /> Xác nhận &amp; gửi bếp
-                    </button>
+                    {selected.paid ? (
+                      <button
+                        type="button"
+                        disabled={busyAction !== null}
+                        onClick={() => void confirmOrder(selected)}
+                      >
+                        <Check size={15} /> Xác nhận &amp; gửi bếp
+                      </button>
+                    ) : null}
                     {!selected.paid && (
                       <button type="button" className="ap-secondary" disabled={busyAction !== null} onClick={() => void rejectOrder(selected)}>
                         <Ban size={15} /> Từ chối đơn
@@ -604,30 +604,9 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
                   </>
                 )}
 
-                {canFulfill && selected.status === 'OPEN' && allDishesReady && stage !== 'PACKING' && stage !== 'READY_FOR_PICKUP' && (
-                  <button
-                    type="button"
-                    className="ap-secondary"
-                    disabled={busyAction !== null}
-                    onClick={() => void runAction('pack', `Đơn ${selected.code} đang đóng gói`, () => put(`/orders/${selected.id}/takeaway/pack`))}
-                  >
-                    <Package size={15} /> Bắt đầu đóng gói
-                  </button>
-                )}
-
-                {canFulfill && selected.status === 'OPEN' && allDishesReady && stage !== 'READY_FOR_PICKUP' && (
-                  <button
-                    type="button"
-                    disabled={busyAction !== null}
-                    onClick={() => void runAction('ready', `Đơn ${selected.code} đã sẵn sàng nhận món`, () => put(`/orders/${selected.id}/takeaway/ready`))}
-                  >
-                    <PackageCheck size={15} /> Sẵn sàng nhận món
-                  </button>
-                )}
-
                 {canTakePayment && !selected.paid && (
                   <button type="button" onClick={() => navigate(`/admin/billing?order=${selected.id}`)}>
-                    <Wallet size={15} /> Thu tiền tại quầy
+                    <Wallet size={15} /> {selected.status === 'AWAITING_PAYMENT' ? 'Xác nhận đã chuyển khoản' : 'Thu tiền tại quầy'}
                   </button>
                 )}
 
@@ -641,14 +620,18 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
                   </button>
                 )}
 
-                {canTakePayment && !selected.paid && selected.status === 'OPEN' && !kitchenAlreadyCooking && (
+                {canTakePayment && !selected.paid && selected.status === 'OPEN' && !hasServedItems && (
                   <button type="button" className="ap-secondary" disabled={busyAction !== null} onClick={() => void cancelOrder(selected)}>
                     <Ban size={15} /> Hủy đơn
                   </button>
                 )}
 
+                {selected.status === 'AWAITING_PAYMENT' && !selected.paid && (
+                  <span className="ad-muted" style={{ fontSize: 12.5 }}>Chờ thu ngân xác nhận đã nhận chuyển khoản trước khi gửi bếp.</span>
+                )}
+
                 {selected.status === 'OPEN' && !allDishesReady && (
-                  <span className="ad-muted" style={{ fontSize: 12.5 }}>Đang chờ bếp/bar hoàn thành tất cả món trước khi đóng gói &amp; bàn giao.</span>
+                  <span className="ad-muted" style={{ fontSize: 12.5 }}>Đang chờ bếp/bar hoàn thành tất cả món để sẵn sàng bàn giao.</span>
                 )}
                 {selected.status === 'OPEN' && allDishesReady && !selected.paid && (
                   <span className="ad-muted" style={{ fontSize: 12.5 }}>Món đã xong — cần thu ngân xác nhận thanh toán trước khi bàn giao hoàn tất.</span>
@@ -661,6 +644,11 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
                 <button type="button" onClick={() => navigate(`/admin/billing?order=${selected.id}`)}>
                   <Wallet size={15} /> Thu tiền tại quầy
                 </button>
+                {selected.status === 'OPEN' && !hasServedItems && (
+                  <button type="button" className="ap-secondary" disabled={busyAction !== null} onClick={() => void cancelOrder(selected)}>
+                    <Ban size={15} /> Hủy đơn
+                  </button>
+                )}
               </div>
             )}
             {!viewOnly && selected.status === 'CANCELLED' && selected.refundDueAt && canTakePayment && (

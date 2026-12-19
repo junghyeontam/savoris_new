@@ -33,6 +33,7 @@ class TakeawayAndRoleFlowTest extends IntegrationTestSupport {
     @BeforeEach
     void setUp() {
         branch = createBranch(null);
+        enableBranchTransfer(branch);
         cashier = createStaff(StaffRole.CASHIER, branch);
         kitchen = createStaff(StaffRole.KITCHEN, branch);
         handheldPos = createStaff(StaffRole.CASHIER, branch);
@@ -61,17 +62,17 @@ class TakeawayAndRoleFlowTest extends IntegrationTestSupport {
             .andExpect(jsonPath("$.estimatedMinutes", greaterThan(0)))
             .andExpect(jsonPath("$.pickupAt", notNullValue()));
 
-        // 3. Customer places web takeaway order (CASH at counter)
+        // 3. Customer places web takeaway order (prepaid BANK_TRANSFER)
         String placeBody = mockMvc.perform(post("/public/takeaway-orders")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId() + ",\"guestName\":\"Khách Mang Về\",\"guestPhone\":\"" + phone
-                    + "\",\"payMethod\":\"CASH\",\"items\":[{\"menuItemId\":" + pho.getId() + ",\"quantity\":2}]}"))
+                    + "\",\"payMethod\":\"BANK_TRANSFER\",\"items\":[{\"menuItemId\":" + pho.getId() + ",\"quantity\":2}]}"))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.status").value("AWAITING_PAYMENT"))
             .andReturn().getResponse().getContentAsString();
         String code = JsonPath.read(placeBody, "$.code");
 
-        // 4. Cashier sees the unpaid order (paid=false) and collects payment -> sent to kitchen
+        // 4. Cashier sees the unpaid order (paid=false) and confirms transfer payment -> sent to kitchen
         String listBefore = mockMvc.perform(get("/orders/branch/" + branch.getId()).with(as(cashier)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].code").value(code))
@@ -80,13 +81,8 @@ class TakeawayAndRoleFlowTest extends IntegrationTestSupport {
             .andReturn().getResponse().getContentAsString();
         int orderId = JsonPath.read(listBefore, "$[0].id");
         int itemId = JsonPath.read(listBefore, "$[0].items[0].id");
-        int totalAmount = ((Number) JsonPath.read(listBefore, "$[0].totalAmount")).intValue();
 
-        ensureCashSessionOpen(cashier);
-        mockMvc.perform(post("/payments").with(as(cashier))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"orderId\":" + orderId + ",\"paymentMethod\":\"CASH\",\"cashReceived\":" + totalAmount + "}"))
-            .andExpect(status().isCreated());
+        payTransfer(cashier, orderId).andExpect(status().isCreated());
 
         // Cashier reloads open orders: paid=true is persisted from server
         mockMvc.perform(get("/orders/branch/" + branch.getId()).with(as(cashier)))

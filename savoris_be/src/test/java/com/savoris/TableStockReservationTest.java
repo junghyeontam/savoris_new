@@ -376,16 +376,18 @@ class TableStockReservationTest extends IntegrationTestSupport {
         int sodaItemId = JsonPath.read(order1Json, "$.items[1].id");
         assertThat(tableStatus(tNewId)).isEqualTo(TableStatus.OCCUPIED);
 
-        // Ready-made READY soda can be cancelled directly by POS (200); kitchen PENDING pho requires approval (409 APPROVAL_REQUIRED)
+        // Both ready-made READY soda and kitchen PENDING pho can be cancelled directly by POS (200) without manager approval
         mockMvc.perform(put("/orders/" + order1Id + "/items/" + sodaItemId + "/cancel").with(as(cashier))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Khách đổi đồ uống\"}"))
             .andExpect(status().isOk());
         mockMvc.perform(put("/orders/" + order1Id + "/items/" + phoItemId + "/cancel").with(as(cashier))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Thử hủy trực tiếp\"}"))
-            .andExpect(status().isConflict())
-            .andExpect(jsonPath("$.code").value("APPROVAL_REQUIRED"));
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Hủy trực tiếp món bếp\"}"))
+            .andExpect(status().isOk());
 
-        // Add 2nd round of Pho -> split into 2 orders -> move 2nd order -> merge back -> pay & complete
+        // Add 2 separate lines of Pho -> split into 2 orders -> move 2nd order -> merge back -> pay & complete
+        mockMvc.perform(post("/orders/" + order1Id + "/items").with(as(cashier))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"items\":[{\"menuItemId\":" + pho.getId() + ",\"quantity\":1}]}"))
+            .andExpect(status().isOk());
         String addedJson = mockMvc.perform(post("/orders/" + order1Id + "/items").with(as(cashier))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"items\":[{\"menuItemId\":" + pho.getId() + ",\"quantity\":1}]}"))
             .andExpect(status().isOk())
@@ -419,8 +421,8 @@ class TableStockReservationTest extends IntegrationTestSupport {
             .andExpect(status().isOk());
         assertThat(tableStatus(spareTableId)).isEqualTo(TableStatus.AVAILABLE);
 
-        // Kitchen prepares and POS serves both Pho dishes -> pay -> complete -> SV01 moves to CLEANING -> AVAILABLE
-        for (int dishId : List.of(phoItemId, secondPhoItemId)) {
+        // Kitchen prepares and POS serves both active Pho dishes -> pay -> complete -> SV01 moves to CLEANING -> AVAILABLE
+        for (int dishId : List.of(phoIds.get(0), secondPhoItemId)) {
             mockMvc.perform(put("/kitchen/items/" + dishId + "/start").with(as(chef))).andExpect(status().isOk());
             mockMvc.perform(put("/kitchen/items/" + dishId + "/ready").with(as(chef))).andExpect(status().isOk());
             mockMvc.perform(put("/kitchen/items/" + dishId + "/served").with(as(cashier))).andExpect(status().isOk());

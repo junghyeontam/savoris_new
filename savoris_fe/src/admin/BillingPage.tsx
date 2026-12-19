@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Ban, Check, CheckCircle2, Copy, Download, FileSpreadsheet, Landmark, Maximize2, Package, PackageCheck, Printer, QrCode, RefreshCw, Scissors, ShoppingBag, Undo2, Wallet, X } from 'lucide-react'
+import { AlertTriangle, Ban, Check, CheckCircle2, Copy, Download, FileSpreadsheet, Landmark, Maximize2, Printer, QrCode, RefreshCw, Scissors, ShoppingBag, Undo2, Wallet, X } from 'lucide-react'
 import { ApiError, get, post, postWithHeaders, put, subscribeEvents } from '../api/client'
 import { mediaUrl } from '../api/site'
 import type { OrderResponse } from '../api/types'
@@ -223,6 +223,7 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
   const [percent, setPercent] = useState('')
   const [reason, setReason] = useState('')
   const [method, setMethod] = useState<'CASH' | 'CARD' | 'BANK_TRANSFER'>(order.payMethod === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : 'CASH')
+  useEffect(() => { setMethod(order.payMethod === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : 'CASH') }, [order.id, order.payMethod])
   const [splitMode, setSplitMode] = useState(false)
   const [splitMethod2, setSplitMethod2] = useState<'CASH' | 'CARD' | 'BANK_TRANSFER'>('CARD')
   const [splitAmount1, setSplitAmount1] = useState('')
@@ -246,7 +247,7 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
   const items = (order.items ?? []).filter((i) => i.status !== 'CANCELLED')
   const splittableItems = items.filter((i) => i.status !== 'VOID_REQUESTED' && i.id != null)
   const readyItems = items.filter((i) => i.status === 'READY' && i.id != null)
-  const unfinished = items.some((i) => i.status !== 'SERVED')
+  const unfinished = items.some((i) => i.status !== 'READY' && i.status !== 'SERVED')
   const allPrepared = items.length > 0 && items.every((i) => i.status === 'READY' || i.status === 'SERVED')
   const canHandover = order.orderType !== 'DINE_IN' && order.status === 'OPEN' && readyItems.length > 0
   const isTakeaway = order.orderType === 'TAKEAWAY'
@@ -355,7 +356,7 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
         await postWithHeaders('/payments', body, { 'Idempotency-Key': idempotencyKey })
         setJustPaid(true)
         toast(change && change > 0 ? `Đã thu tiền · trả lại ${vnd(change)}` : 'Đã thu tiền')
-        if (!unfinished) await put(`/orders/${order.id}/complete`)
+        if (!unfinished && !isTakeaway) await put(`/orders/${order.id}/complete`)
       })
     } finally {
       setPayBusy(false)
@@ -655,16 +656,6 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
         : unfinished
           ? (canHandover ? ' Đã có món xong — có thể giao trước phần đã ra.' : ' Còn món chưa ra: hoàn tất khi bếp làm xong và bàn giao đủ món.')
           : ' Tất cả món đã giao, sẵn sàng hoàn tất.'}</p>
-      {canCompleteTakeawayHandover && order.takeawayStage !== 'PACKING' && order.takeawayStage !== 'READY_FOR_PICKUP' && (
-        <button type="button" className="ap-secondary" onClick={() => void run('Đã chuyển sang Đang đóng gói', () => put(`/orders/${order.id}/takeaway/pack`))}>
-          <Package size={15} /> Đóng gói
-        </button>
-      )}
-      {canCompleteTakeawayHandover && order.takeawayStage !== 'READY_FOR_PICKUP' && (
-        <button type="button" className="ap-secondary" onClick={() => void run('Đơn đã sẵn sàng nhận món', () => put(`/orders/${order.id}/takeaway/ready`))}>
-          <PackageCheck size={15} /> Sẵn sàng nhận
-        </button>
-      )}
       {canHandover && !canCompleteTakeawayHandover && (
         <button disabled={handoverBusy} onClick={() => void handoverReadyItems()}>Đã giao món cho khách ({readyItems.length})</button>
       )}
