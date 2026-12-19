@@ -30,7 +30,6 @@ export function FloorPage({ branchId: forBranch, viewOnly: forcedView }: { branc
   const seeOrders = can('ORDER_VIEW')
   const [areas, setAreas] = useState<AreaResponse[]>([])
   const [tables, setTables] = useState<TableView[]>([])
-  const [walkInGuests, setWalkInGuests] = useState('')
   const [orders, setOrders] = useState<OrderResponse[]>([])
   const [error, setError] = useState('')
   const [selected, setSelected] = useState<number | null>(null)
@@ -46,7 +45,6 @@ export function FloorPage({ branchId: forBranch, viewOnly: forcedView }: { branc
   }, [branchId])
 
   useEffect(() => {
-    setWalkInGuests('')
     setEditingTable(false)
   }, [selected])
 
@@ -166,7 +164,11 @@ export function FloorPage({ branchId: forBranch, viewOnly: forcedView }: { branc
 
     {table && <aside className="ad-drawer" aria-label={`Bàn ${table.name}`}>
       <header><h2>Bàn {table.name}</h2><button type="button" aria-label="Đóng" onClick={() => setSelected(null)}><X size={18} /></button></header>
-      <p><span className={`ad-dot is-${(table.status ?? 'AVAILABLE').toLowerCase()}`}>{TABLE_STATUS_LABEL[table.status ?? 'AVAILABLE']}</span> · {table.capacity} chỗ</p>
+      <p>
+        <span className={`ad-dot is-${table.reservedNow && table.status === 'AVAILABLE' ? 'reserved' : (table.status ?? 'AVAILABLE').toLowerCase()}`}>
+          {table.reservedNow && table.status === 'AVAILABLE' ? 'Đang giữ cho lịch đặt' : TABLE_STATUS_LABEL[table.status ?? 'AVAILABLE']}
+        </span> · {table.capacity} chỗ
+      </p>
       {table.upcomingReservationAt && <p className="ad-hint">Giữ cho lịch đặt {table.upcomingReservationAt.slice(11, 16)} · {table.upcomingReservationName} · {table.upcomingReservationGuests} khách. Xếp khách của lịch đặt ở trang Đặt bàn.</p>}
 
       {(orderOf.get(table.id!) ?? []).map((o) => <div key={o.id} className="ad-bill">
@@ -177,18 +179,36 @@ export function FloorPage({ branchId: forBranch, viewOnly: forcedView }: { branc
       </div>)}
 
       {manage && <div className="ad-actions">
-        {(table.status === 'AVAILABLE' || table.status === 'CLEANING') && !table.activeSessionId && !table.reservedNow && <label className="ad-field">Nhận khách vãng lai
-          <span><input type="number" min={1} max={table.capacity ?? 100} placeholder="Số khách" aria-label="Số khách vãng lai" value={walkInGuests} onChange={(e) => setWalkInGuests(readIntInput(e, { max: table.capacity ?? 100 }))} />
-            <button type="button" onClick={() => void act('Đã xếp khách vãng lai', () => post(`/tables/${table.id}/dining-session`, { guestCount: walkInGuests ? Number(walkInGuests) : null })).then((ok) => { if (ok) setWalkInGuests('') })}>Xếp khách</button></span>
-        </label>}
-        {(table.status === 'CLEANING' || (table.status === 'OCCUPIED' && !(orderOf.get(table.id!)?.length))) &&
-          <button type="button" className="ap-secondary" onClick={() => void act('Bàn đã trống', () => put(`/tables/${table.id}/status`, { status: 'AVAILABLE' }))}>Đánh dấu trống</button>}
-        {table.status === 'OCCUPIED' && !(orderOf.get(table.id!)?.length) &&
-          <button type="button" className="ap-secondary" onClick={() => void act('Bàn cần dọn', () => put(`/tables/${table.id}/status`, { status: 'CLEANING' }))}>Khách đã rời · cần dọn</button>}
-        {(table.status === 'AVAILABLE' || table.status === 'CLEANING') && !table.activeSessionId && !table.reservedNow &&
-          <button type="button" className="ap-secondary" onClick={() => void act('Bàn chuyển sang bảo trì', () => put(`/tables/${table.id}/status`, { status: 'MAINTENANCE' }))}>Bảo trì</button>}
-        {table.status === 'MAINTENANCE' &&
-          <button type="button" onClick={() => void act('Bàn đã sẵn sàng', () => put(`/tables/${table.id}/status`, { status: 'AVAILABLE' }))}>Hết bảo trì</button>}
+        {table.status === 'AVAILABLE' && !table.activeSessionId && !table.reservedNow && (
+          <button type="button" onClick={() => void act('Đã nhận khách', () => post(`/tables/${table.id}/dining-session`, { guestCount: null }))}>
+            Nhận khách
+          </button>
+        )}
+        {table.status === 'CLEANING' && !table.activeSessionId && (
+          <button type="button" onClick={() => void act('Bàn đã trống', () => put(`/tables/${table.id}/status`, { status: 'AVAILABLE' }))}>
+            Đã dọn (Trống)
+          </button>
+        )}
+        {table.status === 'OCCUPIED' && !(orderOf.get(table.id!)?.length) && (
+          <>
+            <button type="button" className="ap-secondary" onClick={() => void act('Bàn cần dọn', () => put(`/tables/${table.id}/status`, { status: 'CLEANING' }))}>
+              Khách đã rời · cần dọn
+            </button>
+            <button type="button" className="ap-secondary" onClick={() => void act('Bàn đã trống', () => put(`/tables/${table.id}/status`, { status: 'AVAILABLE' }))}>
+              Đánh dấu trống
+            </button>
+          </>
+        )}
+        {(table.status === 'AVAILABLE' || table.status === 'CLEANING') && !table.activeSessionId && !table.reservedNow && (
+          <button type="button" className="ap-secondary" onClick={() => void act('Bàn chuyển sang bảo trì', () => put(`/tables/${table.id}/status`, { status: 'MAINTENANCE' }))}>
+            Bảo trì
+          </button>
+        )}
+        {table.status === 'MAINTENANCE' && (
+          <button type="button" onClick={() => void act('Bàn đã sẵn sàng', () => put(`/tables/${table.id}/status`, { status: 'AVAILABLE' }))}>
+            Hết bảo trì
+          </button>
+        )}
       </div>}
 
       {layout && (

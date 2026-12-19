@@ -70,12 +70,12 @@ describe('FloorPage floor plan and layout editing', () => {
     const drawer = await screen.findByRole('complementary', { name: 'Bàn A01' })
     expect(screen.queryByText('Chưa phân công')).not.toBeInTheDocument()
     expect(within(drawer).queryByLabelText('Phân công phục vụ')).not.toBeInTheDocument()
+    expect(within(drawer).queryByLabelText('Số khách vãng lai')).not.toBeInTheDocument()
 
-    fireEvent.change(within(drawer).getByLabelText('Số khách vãng lai'), { target: { value: '3' } })
-    fireEvent.click(within(drawer).getByRole('button', { name: 'Xếp khách' }))
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Nhận khách' }))
 
     await waitFor(() => {
-      expect(post).toHaveBeenCalledWith('/tables/101/dining-session', { guestCount: 3 })
+      expect(post).toHaveBeenCalledWith('/tables/101/dining-session', { guestCount: null })
     })
 
     // Edit table name & capacity from drawer
@@ -181,5 +181,51 @@ describe('FloorPage floor plan and layout editing', () => {
     await waitFor(() => {
       expect(del).toHaveBeenCalledWith('/areas/11')
     })
+  })
+
+  it('shows accurate status actions for CLEANING, MAINTENANCE, OCCUPIED, and reservedNow tables without guest count input', async () => {
+    vi.mocked(get).mockImplementation(async (url: string) => {
+      if (url === '/branches/1/areas') return AREAS as never
+      if (url === '/branches/1/tables') {
+        return [
+          { id: 201, areaId: 10, name: 'S1', capacity: 4, status: 'CLEANING' },
+          { id: 202, areaId: 10, name: 'S2', capacity: 4, status: 'MAINTENANCE' },
+          { id: 203, areaId: 10, name: 'S3', capacity: 4, status: 'OCCUPIED' },
+          { id: 204, areaId: 10, name: 'S4', capacity: 4, status: 'AVAILABLE', reservedNow: true, upcomingReservationAt: '2026-12-19T19:00:00', upcomingReservationName: 'Lan', upcomingReservationGuests: 4 },
+        ] as never
+      }
+      if (url === '/orders/branch/1') return [] as never
+      return [] as never
+    })
+
+    render(<FloorPage />)
+
+    // CLEANING -> Đã dọn (Trống) & Bảo trì, NO Nhận khách / Số khách
+    fireEvent.click(await screen.findByRole('button', { name: /Bàn S1/ }))
+    let drawer = await screen.findByRole('complementary', { name: 'Bàn S1' })
+    expect(within(drawer).queryByRole('button', { name: 'Nhận khách' })).not.toBeInTheDocument()
+    expect(within(drawer).queryByLabelText('Số khách vãng lai')).not.toBeInTheDocument()
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Đã dọn (Trống)' }))
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/tables/201/status', { status: 'AVAILABLE' }))
+
+    // MAINTENANCE -> Hết bảo trì
+    fireEvent.click(screen.getByRole('button', { name: /Bàn S2/ }))
+    drawer = await screen.findByRole('complementary', { name: 'Bàn S2' })
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Hết bảo trì' }))
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/tables/202/status', { status: 'AVAILABLE' }))
+
+    // OCCUPIED without bills -> Khách đã rời · cần dọn & Đánh dấu trống
+    fireEvent.click(screen.getByRole('button', { name: /Bàn S3/ }))
+    drawer = await screen.findByRole('complementary', { name: 'Bàn S3' })
+    expect(within(drawer).getByRole('button', { name: 'Đánh dấu trống' })).toBeInTheDocument()
+    fireEvent.click(within(drawer).getByRole('button', { name: /Khách đã rời/ }))
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/tables/203/status', { status: 'CLEANING' }))
+
+    // AVAILABLE + reservedNow -> shows Đang giữ cho lịch đặt, hides Nhận khách & Bảo trì
+    fireEvent.click(screen.getByRole('button', { name: /Bàn S4/ }))
+    drawer = await screen.findByRole('complementary', { name: 'Bàn S4' })
+    expect(within(drawer).getByText('Đang giữ cho lịch đặt')).toBeInTheDocument()
+    expect(within(drawer).queryByRole('button', { name: 'Nhận khách' })).not.toBeInTheDocument()
+    expect(within(drawer).queryByRole('button', { name: 'Bảo trì' })).not.toBeInTheDocument()
   })
 })
