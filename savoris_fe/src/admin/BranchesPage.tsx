@@ -382,15 +382,15 @@ export function BranchesPage() {
               <h2>{editingBranch.id ? `Chỉnh sửa chi nhánh ${editingBranch.code}` : 'Thêm chi nhánh mới'}</h2>
               {error && <p role="alert" style={{ color: '#dc2626', margin: 0, fontSize: '0.88rem' }}>{error}</p>}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '0.75rem' }}>
-                <label>Mã chi nhánh<input required maxLength={50} disabled={Boolean(editingBranch.id)} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="VD: CN05" /></label>
+                <label>Mã chi nhánh<input required maxLength={50} disabled={Boolean(editingBranch.id)} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Nhập mã chi nhánh" /></label>
                 <label>Tên chi nhánh<input required maxLength={150} value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên chi nhánh" /></label>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '0.75rem' }}>
                 <label>Địa chỉ<input required maxLength={500} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Địa chỉ cụ thể" /></label>
-                <label>Thành phố / Tỉnh<input required maxLength={100} value={city} onChange={(e) => setCity(e.target.value)} placeholder="VD: Hà Nội" /></label>
+                <label>Thành phố / Tỉnh<input required maxLength={100} value={city} onChange={(e) => setCity(e.target.value)} placeholder="Nhập thành phố / tỉnh" /></label>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-                <label>Số điện thoại<input type="tel" maxLength={15} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0912345678" /></label>
+                <label>Số điện thoại<input type="tel" maxLength={15} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Nhập số điện thoại" /></label>
                 <label>Giờ chốt ngày<input type="time" value={dayCutoff} onChange={(e) => setDayCutoff(e.target.value)} /></label>
               </div>
               <label>

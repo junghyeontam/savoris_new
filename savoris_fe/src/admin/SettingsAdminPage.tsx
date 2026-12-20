@@ -255,7 +255,7 @@ export function SettingsAdminPage() {
                       maxLength={30}
                       value={bank.bank ?? ''}
                       onChange={(e) => setBank({ ...bank, bank: e.target.value.replace(/[^A-Za-z0-9]/g, '') })}
-                      placeholder="VD: MBBank, KienLongBank…"
+                      placeholder="Nhập tên ngân hàng"
                     />
                   </label>
                 )}
@@ -275,7 +275,7 @@ export function SettingsAdminPage() {
                     maxLength={100}
                     value={bank.accountName ?? ''}
                     onChange={(e) => setBank({ ...bank, accountName: e.target.value.toUpperCase() })}
-                    placeholder="CONG TY SAVORIS"
+                    placeholder="Nhập tên chủ tài khoản"
                   />
                 </label>
                 <button className="ap-primary" disabled={bankBusy} onClick={() => void saveBank()}>

@@ -302,7 +302,7 @@ export function BookingPage() {
         </fieldset>
         <div className="booking-row-2">
           <label>Họ tên<input name="guestName" autoComplete="name" required maxLength={100} value={guestName} onChange={(e) => setGuestName(e.target.value)} disabled={!onlineOpen} /></label>
-          <label>Số điện thoại<input name="guestPhone" type="tel" autoComplete="tel" inputMode="tel" maxLength={15} placeholder="0912345678" required value={guestPhone} onChange={(e) => setGuestPhone(e.target.value)} disabled={!onlineOpen} /></label>
+          <label>Số điện thoại<input name="guestPhone" type="tel" autoComplete="tel" inputMode="tel" maxLength={15} placeholder="Nhập số điện thoại" required value={guestPhone} onChange={(e) => setGuestPhone(e.target.value)} disabled={!onlineOpen} /></label>
         </div>
         <label>Ghi chú<textarea name="notes" rows={2} maxLength={500} placeholder="Dị ứng, dịp đặc biệt…" value={notes} onChange={(e) => setNotes(e.target.value)} disabled={!onlineOpen} /></label>
         <button className="venue-button" disabled={sending || !slot || !onlineOpen}>{sending ? 'Đang gửi…' : 'Gửi yêu cầu đặt bàn'}</button>

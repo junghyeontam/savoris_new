@@ -323,7 +323,7 @@ export function TakeawayOrderModal({
               maxLength={255}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Ví dụ: Không hành, để riêng mắm tôm, ít cay…"
+              placeholder="Nhập ghi chú cho món ăn…"
             />
           </div>
 

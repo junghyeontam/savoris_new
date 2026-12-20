@@ -81,7 +81,7 @@ describe('EmployeePortalPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Quên mật khẩu?' }))
     expect(screen.getByRole('status')).toHaveTextContent(/Quản lý chi nhánh/)
 
-    fireEvent.change(screen.getByPlaceholderText(/NV-CN01-001/), { target: { value: 'NV-CN01-001' } })
+    fireEvent.change(screen.getByPlaceholderText(/Nhập mã nhân viên/), { target: { value: 'NV-CN01-001' } })
     fireEvent.change(screen.getByPlaceholderText('••••••'), { target: { value: 'InitPass99' } })
     fireEvent.click(screen.getByRole('button', { name: /Đăng nhập/ }))
 

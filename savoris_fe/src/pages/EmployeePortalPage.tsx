@@ -187,7 +187,7 @@ export function EmployeePortalPage() {
                 className="al-input"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="NV-CN01-001 hoặc 09xxxxxxxx"
+                placeholder="Nhập mã nhân viên hoặc số điện thoại"
                 autoComplete="username"
                 required
                 autoFocus

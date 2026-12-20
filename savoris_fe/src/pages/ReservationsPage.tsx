@@ -324,7 +324,7 @@ export function ReservationsPage() {
         </div>
         {manage && <form onSubmit={addWaitlist} className="ad-waitlist-form">
           <input required maxLength={120} placeholder="Tên khách" value={wlName} onChange={(e) => setWlName(e.target.value)} />
-          <input required type="tel" maxLength={15} placeholder="0912345678" value={wlPhone} onChange={(e) => setWlPhone(e.target.value)} />
+          <input required type="tel" maxLength={15} placeholder="Nhập số điện thoại" value={wlPhone} onChange={(e) => setWlPhone(e.target.value)} />
           <input type="number" min={1} max={30} aria-label="Số khách chờ" title="Số khách" value={wlGuests} onChange={(e) => setWlGuests(readIntInput(e, { max: 30 }))} />
           <input maxLength={500} placeholder="Ghi chú" value={wlNote} onChange={(e) => setWlNote(e.target.value)} />
           <button type="submit" className="ap-primary" disabled={wlBusy}><Plus size={15} /> {wlBusy ? 'Đang thêm…' : 'Thêm vào hàng chờ'}</button>
@@ -419,7 +419,7 @@ function CreateForm({ branchId, date, busy, onSubmit, onClose }: { branchId: num
     <h2>Đặt bàn qua điện thoại / tại quầy</h2>
     {formError && <p role="alert" style={{ color: '#dc2626', margin: 0, fontSize: '0.88rem' }}>{formError}</p>}
     <label>Tên khách<input required maxLength={255} value={name} onChange={(e) => setName(e.target.value)} /></label>
-    <label>Số điện thoại<input required type="tel" maxLength={15} placeholder="0912345678" value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
+    <label>Số điện thoại<input required type="tel" maxLength={15} placeholder="Nhập số điện thoại" value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
     <label>Số khách<input type="number" min={1} max={100} required value={guests} onChange={(e) => setGuests(readIntInput(e, { max: 100 }))} /></label>
     <label>Thời gian<input type="datetime-local" min={nowLocalMinute()} required value={at} onChange={(e) => setAt(e.target.value)} /></label>
     <label>Ghi chú<input maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>

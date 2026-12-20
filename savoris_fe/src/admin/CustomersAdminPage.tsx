@@ -333,11 +333,11 @@ export function CustomersAdminPage() {
         <form className="ad-row" onSubmit={createCustomer} style={{ alignItems: 'flex-end', flexWrap: 'wrap' }} noValidate>
           <label className="ad-field">
             Họ tên
-            <input required value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Nguyễn Văn A" />
+            <input required value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Nhập họ và tên" />
           </label>
           <label className="ad-field">
             Số điện thoại
-            <input required type="tel" maxLength={15} value={newPhone} onChange={(e) => setNewPhone(e.target.value)} placeholder="0901234567" />
+            <input required type="tel" maxLength={15} value={newPhone} onChange={(e) => setNewPhone(e.target.value)} placeholder="Nhập số điện thoại" />
           </label>
           <label className="ad-field">
             Mật khẩu tài khoản
@@ -363,7 +363,7 @@ export function CustomersAdminPage() {
           </label>
           <label className="ad-field">
             Email (tùy chọn)
-            <input type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="khach@email.com" />
+            <input type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="Nhập email" />
           </label>
           {chainWide && branches.length > 0 && (
             <label className="ad-field">

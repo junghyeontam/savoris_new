@@ -62,7 +62,7 @@ export function Login() {
             <input
               className="al-input"
               autoComplete="username"
-              placeholder="vd: admin, quanly, thungan, daubep"
+              placeholder="Nhập tên đăng nhập"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               required

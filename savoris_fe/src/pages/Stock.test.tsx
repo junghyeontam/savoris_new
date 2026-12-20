@@ -149,8 +149,8 @@ describe('Stock simplified 3-tab page', () => {
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveTextContent('Báo hủy / hao hụt: Bánh phở')
 
-    fireEvent.change(screen.getByPlaceholderText('VD: 1.5'), { target: { value: '1.5' } })
-    fireEvent.change(screen.getByPlaceholderText('VD: Hết hạn sử dụng, hư hỏng bảo quản'), { target: { value: 'Hỏng bảo quản' } })
+    fireEvent.change(screen.getByPlaceholderText('Nhập số lượng'), { target: { value: '1.5' } })
+    fireEvent.change(screen.getByPlaceholderText('Nhập lý do hủy hàng'), { target: { value: 'Hỏng bảo quản' } })
     fireEvent.click(screen.getByRole('button', { name: /Ghi nhận hủy/ }))
 
     await waitFor(() => expect(post).toHaveBeenCalledWith('/inventory/branch/1/waste', {
@@ -197,22 +197,22 @@ describe('Stock simplified 3-tab page', () => {
 
     // Quick-add supplier with Vietnamese phone normalization
     fireEvent.click(screen.getByRole('button', { name: /Thêm NCC/ }))
-    fireEvent.change(screen.getByPlaceholderText('VD: Thực phẩm Sạch Hà Nội'), { target: { value: 'NCC Hải Sản' } })
-    fireEvent.change(screen.getByPlaceholderText('0912345678'), { target: { value: '+84 987 654 321' } })
+    fireEvent.change(screen.getByPlaceholderText('Nhập tên nhà cung cấp'), { target: { value: 'NCC Hải Sản' } })
+    fireEvent.change(screen.getByPlaceholderText('Nhập số điện thoại'), { target: { value: '+84 987 654 321' } })
     fireEvent.click(screen.getByRole('button', { name: /Lưu NCC/ }))
 
     await waitFor(() => expect(post).toHaveBeenCalledWith('/suppliers', {
       name: 'NCC Hải Sản',
       phone: '0987654321',
     }))
-    await waitFor(() => expect(screen.queryByPlaceholderText('VD: Thực phẩm Sạch Hà Nội')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByPlaceholderText('Nhập tên nhà cung cấp')).not.toBeInTheDocument())
 
     // Fill 1-step direct receive (walk-in / no supplier selected)
     fireEvent.change(screen.getByLabelText('Nhà cung cấp'), { target: { value: '' } })
     fireEvent.change(screen.getByLabelText('Nguyên liệu'), { target: { value: '5' } })
     fireEvent.change(screen.getByLabelText('Số lượng'), { target: { value: '10' } })
     fireEvent.change(screen.getByLabelText('Đơn giá (đ)'), { target: { value: '200000' } })
-    fireEvent.change(screen.getByPlaceholderText('VD: Giao buổi sáng, hóa đơn #12'), { target: { value: 'Mua chợ sáng' } })
+    fireEvent.change(screen.getByPlaceholderText('Nhập ghi chú phiếu nhập'), { target: { value: 'Mua chợ sáng' } })
     fireEvent.click(screen.getByRole('button', { name: /Nhập kho ngay/ }))
 
     await waitFor(() => expect(post).toHaveBeenCalledWith('/purchase-orders/direct-receive', {

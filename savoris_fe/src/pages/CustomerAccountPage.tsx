@@ -295,12 +295,12 @@ export function CustomerAccountPage() {
                 {authMode === 'register' && (
                   <label className="svc-field">
                     <span>Họ và tên</span>
-                    <input required minLength={2} value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Nguyễn Văn A" />
+                    <input required minLength={2} value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Nhập họ và tên" />
                   </label>
                 )}
                 <label className="svc-field">
                   <span>Số điện thoại</span>
-                  <input required type="tel" maxLength={15} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0901234567" />
+                  <input required type="tel" maxLength={15} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Nhập số điện thoại" />
                 </label>
                 {authMode === 'register' && (
                   <label className="svc-field">

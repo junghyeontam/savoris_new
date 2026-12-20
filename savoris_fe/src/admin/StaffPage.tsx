@@ -820,7 +820,7 @@ export function StaffPage() {
                     required
                     type="text"
                     className="account-form-input"
-                    placeholder="VD: POS Quầy CN01, KDS Bếp & Bar CN01, Quản lý CN01"
+                    placeholder="Nhập tên tài khoản"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                   />
@@ -837,7 +837,7 @@ export function StaffPage() {
                       type="text"
                       maxLength={20}
                       className="account-form-input"
-                      placeholder="VD: POS01, KDS01, QL02"
+                      placeholder="Nhập mã tài khoản"
                       value={staffCode}
                       onChange={(e) => {
                         setCodeTouched(true)
@@ -862,7 +862,7 @@ export function StaffPage() {
                       autoComplete="off"
                       type="text"
                       className="account-form-input"
-                      placeholder="VD: quanly2"
+                      placeholder="Nhập tên đăng nhập"
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
                     />

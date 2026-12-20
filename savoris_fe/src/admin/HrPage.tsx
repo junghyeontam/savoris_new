@@ -1906,7 +1906,7 @@ function DirectoryTab({
                     className="account-form-input"
                     value={code}
                     onChange={(e) => setCode(e.target.value.toUpperCase())}
-                    placeholder="VD: NV-CN01-001"
+                    placeholder="Nhập mã nhân viên"
                   />
                 </div>
               )}
@@ -1921,7 +1921,7 @@ function DirectoryTab({
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Ví dụ: Nguyễn Văn A"
+                  placeholder="Nhập họ và tên"
                 />
               </div>
 
@@ -1991,7 +1991,7 @@ function DirectoryTab({
                   required
                   value={customPosition}
                   onChange={(e) => setCustomPosition(e.target.value)}
-                  placeholder="VD: Phụ bếp, Tổ trưởng bàn, Pha chế..."
+                  placeholder="Nhập vị trí công việc"
                 />
               </div>
             )}
@@ -2251,7 +2251,7 @@ function DirectoryTab({
                 required
                 value={shiftName}
                 onChange={(e) => setShiftName(e.target.value)}
-                placeholder="VD: Ca Tối"
+                placeholder="Nhập tên ca làm việc"
               />
             </div>
             <div className="account-form-row">

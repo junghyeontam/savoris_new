@@ -846,12 +846,12 @@ function TakeawayWorkspace({
                   <div className="svt-field-grid">
                     <div className="svt-field">
                       <label htmlFor="svt-guest-name">Họ và tên người nhận</label>
-                      <input id="svt-guest-name" className="svt-input" required maxLength={100} autoComplete="name" placeholder="Nguyễn Văn A" value={guestName} onChange={(e) => setGuestName(e.target.value)} />
+                      <input id="svt-guest-name" className="svt-input" required maxLength={100} autoComplete="name" placeholder="Nhập họ và tên" value={guestName} onChange={(e) => setGuestName(e.target.value)} />
                     </div>
 
                     <div className="svt-field">
                       <label htmlFor="svt-guest-phone">Số điện thoại liên hệ</label>
-                      <input id="svt-guest-phone" className="svt-input" type="tel" required maxLength={15} inputMode="tel" autoComplete="tel" placeholder="0912345678" value={guestPhone} onChange={(e) => setGuestPhone(e.target.value)} />
+                      <input id="svt-guest-phone" className="svt-input" type="tel" required maxLength={15} inputMode="tel" autoComplete="tel" placeholder="Nhập số điện thoại" value={guestPhone} onChange={(e) => setGuestPhone(e.target.value)} />
                     </div>
                   </div>
 

@@ -319,7 +319,7 @@ export function PromotionsAdminPage() {
                     disabled={Boolean(editing.id)}
                     value={code}
                     onChange={(e) => setCode(e.target.value.toUpperCase())}
-                    placeholder="VD: SAVORIS10"
+                    placeholder="Nhập mã khuyến mãi"
                   />
                 </label>
 
@@ -329,7 +329,7 @@ export function PromotionsAdminPage() {
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="VD: Giảm 10% đơn từ 100k"
+                    placeholder="Nhập mô tả khuyến mãi"
                   />
                 </label>
               </div>
@@ -376,7 +376,7 @@ export function PromotionsAdminPage() {
                       step={1}
                       value={maxDiscount}
                       onChange={(e) => setMaxDiscount(readIntInput(e))}
-                      placeholder="VD: 50000"
+                      placeholder="Nhập số tiền giảm tối đa"
                     />
                   </label>
                 ) : (
@@ -388,7 +388,7 @@ export function PromotionsAdminPage() {
                       step={1}
                       value={usageLimit}
                       onChange={(e) => setUsageLimit(readIntInput(e))}
-                      placeholder="VD: 100"
+                      placeholder="Nhập giới hạn lượt dùng"
                     />
                   </label>
                 )}
@@ -414,7 +414,7 @@ export function PromotionsAdminPage() {
                     step={1}
                     value={usageLimit}
                     onChange={(e) => setUsageLimit(readIntInput(e))}
-                    placeholder="VD: 100"
+                    placeholder="Nhập giới hạn lượt dùng"
                   />
                 </label>
               )}

@@ -862,7 +862,7 @@ export function CounterOrderComposer({
                 className="posc-order-note"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Ghi chú chung của đơn (VD: lấy đũa muỗng, giao sảnh…)"
+                placeholder="Nhập ghi chú chung cho đơn…"
                 aria-label="Ghi chú đơn mang về"
               />
             )}

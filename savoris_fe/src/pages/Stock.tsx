@@ -846,7 +846,7 @@ export function Stock() {
                   required
                   value={wasteQty}
                   onChange={(e) => setWasteQty(e.target.value)}
-                  placeholder="VD: 1.5"
+                  placeholder="Nhập số lượng"
                 />
               </label>
               <label className="field">
@@ -856,7 +856,7 @@ export function Stock() {
                   required
                   value={wasteReason}
                   onChange={(e) => setWasteReason(e.target.value)}
-                  placeholder="VD: Hết hạn sử dụng, hư hỏng bảo quản"
+                  placeholder="Nhập lý do hủy hàng"
                 />
               </label>
               <footer>
@@ -982,7 +982,7 @@ function DirectReceiveForm({ branchId, branches, ingredients, suppliers, lowIds,
             Tên nhà cung cấp
             <input
               className="input"
-              placeholder="VD: Thực phẩm Sạch Hà Nội"
+              placeholder="Nhập tên nhà cung cấp"
               value={supName}
               onChange={(e) => setSupName(e.target.value)}
             />
@@ -991,7 +991,7 @@ function DirectReceiveForm({ branchId, branches, ingredients, suppliers, lowIds,
             Số điện thoại (không bắt buộc)
             <input
               className="input"
-              placeholder="0912345678"
+              placeholder="Nhập số điện thoại"
               value={supPhone}
               onChange={(e) => setSupPhone(e.target.value)}
             />
@@ -1119,7 +1119,7 @@ function DirectReceiveForm({ branchId, branches, ingredients, suppliers, lowIds,
           Ghi chú (không bắt buộc)
           <input
             className="input"
-            placeholder="VD: Giao buổi sáng, hóa đơn #12"
+            placeholder="Nhập ghi chú phiếu nhập"
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />

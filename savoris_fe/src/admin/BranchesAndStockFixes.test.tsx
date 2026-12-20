@@ -51,11 +51,11 @@ describe('BranchesPage and Stock fixes', () => {
       </MemoryRouter>,
     )
     fireEvent.click(screen.getByRole('button', { name: /Thêm chi nhánh/ }))
-    fireEvent.change(screen.getByPlaceholderText('VD: CN05'), { target: { value: 'cn05' } })
+    fireEvent.change(screen.getByPlaceholderText('Nhập mã chi nhánh'), { target: { value: 'cn05' } })
     fireEvent.change(screen.getByPlaceholderText('Tên chi nhánh'), { target: { value: 'Savoris Tây Hồ' } })
     fireEvent.change(screen.getByPlaceholderText('Địa chỉ cụ thể'), { target: { value: '10 Xuân Diệu' } })
-    fireEvent.change(screen.getByPlaceholderText('VD: Hà Nội'), { target: { value: 'Hà Nội' } })
-    fireEvent.change(screen.getByPlaceholderText('0912345678'), { target: { value: '+84 912 345 678' } })
+    fireEvent.change(screen.getByPlaceholderText('Nhập thành phố / tỉnh'), { target: { value: 'Hà Nội' } })
+    fireEvent.change(screen.getByPlaceholderText('Nhập số điện thoại'), { target: { value: '+84 912 345 678' } })
     fireEvent.click(screen.getByRole('button', { name: /Lưu chi nhánh/ }))
 
     await waitFor(() => expect(post).toHaveBeenCalledWith('/branches', expect.objectContaining({
