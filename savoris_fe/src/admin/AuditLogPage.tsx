@@ -122,22 +122,60 @@ const FIELD_LABEL: Record<string, string> = {
   baseRate: 'Đơn giá gốc',
   effectiveRate: 'Đơn giá áp dụng',
   overtimeRate: 'Đơn giá tăng ca',
+  overtimeMultiplier: 'Hệ số tăng ca',
+  overtimeMultiplierSnapshot: 'Hệ số tăng ca (lưu)',
   overtimeHours: 'Giờ tăng ca',
+  overtimePay: 'Tiền tăng ca',
+  overtimePayAmount: 'Tiền tăng ca',
+  regularPay: 'Lương chính',
+  regularPayAmount: 'Tiền công chính',
+  totalPay: 'Tổng thu nhập',
+  totalPayAmount: 'Tổng tiền công',
+  workUnits: 'Số công',
+  shiftWorkUnitsSnapshot: 'Số công ca (lưu)',
   workedHours: 'Số giờ làm',
+  standardHours: 'Số giờ chuẩn',
+  lateMinutes: 'Số phút đi muộn',
+  checkInAt: 'Giờ vào ca',
+  checkOutAt: 'Giờ tan ca',
   shiftId: 'Ca làm việc',
   shiftName: 'Tên ca',
+  shiftNameSnapshot: 'Tên ca (lưu)',
+  shiftStandardHoursSnapshot: 'Giờ chuẩn ca (lưu)',
+  payTypeSnapshot: 'Hình thức lương (lưu)',
+  rateSnapshot: 'Đơn giá (lưu)',
+  startTime: 'Giờ bắt đầu',
+  endTime: 'Giờ kết thúc',
   workDate: 'Ngày làm việc',
   shiftDate: 'Ngày ca',
+  hireDate: 'Ngày vào làm',
+  terminatedAt: 'Ngày nghỉ việc',
+  portalEnabled: 'Bật cổng nhân viên',
   employeeId: 'Nhân sự',
   periodId: 'Kỳ công',
   year: 'Năm',
   month: 'Tháng',
+  yearMonth: 'Tháng kỳ công',
   locked: 'Đã khóa',
+  lockedAt: 'Khóa lúc',
+  lockedByStaffId: 'Người khóa',
+  markedByStaffId: 'Người chấm công',
+  reopenReason: 'Lý do mở lại kỳ công',
+  reopenedAt: 'Mở lại lúc',
+  reopenedByStaffId: 'Người mở lại',
+  isActive: 'Đang hoạt động',
+  imageUrl: 'Ảnh minh họa',
+  needsKitchen: 'Gửi bếp',
+  unit: 'Đơn vị tính',
   note: 'Ghi chú',
+  notes: 'Ghi chú',
   reason: 'Lý do',
   amount: 'Số tiền',
   method: 'Phương thức',
   orderId: 'Đơn hàng',
+  lastLoginAt: 'Đăng nhập gần nhất',
+  passwordChangedAt: 'Đổi mật khẩu lúc',
+  deletedAt: 'Ngày xóa',
   createdAt: 'Ngày tạo',
   updatedAt: 'Cập nhật lúc',
 }
@@ -215,14 +253,13 @@ function summarizeRaw(raw?: string): string {
   const parsed = parseJsonValue(raw)
   if (!parsed) return '—'
   if (typeof parsed === 'string') {
-    return parsed.length > 26 ? `${parsed.slice(0, 26)}…` : parsed
+    return parsed
   }
   const entries = Object.entries(parsed)
   if (entries.length === 0) return '—'
   const [firstKey, firstVal] = entries[0]
   const firstText = `${fieldLabel(firstKey)}: ${formatCellValue(firstVal)}`
-  const clipped = firstText.length > 22 ? `${firstText.slice(0, 22)}…` : firstText
-  return entries.length > 1 ? `${clipped} (+${entries.length - 1})` : clipped
+  return entries.length > 1 ? `${firstText} (+${entries.length - 1})` : firstText
 }
 
 function buildSingleRows(raw?: string): Array<{ field: string; value: string }> {

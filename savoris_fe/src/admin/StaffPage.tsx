@@ -433,7 +433,7 @@ export function StaffPage() {
               <input
                 type="text"
                 className="account-search-input"
-                placeholder="Tìm mã tài khoản, username, tên trạm, email..."
+                placeholder="Tìm mã tài khoản, tên đăng nhập, tên trạm, email..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />

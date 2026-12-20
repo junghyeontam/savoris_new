@@ -140,7 +140,7 @@ export function MenuManagementPage() {
     if (draft.branchPrice.trim() !== '' && (!Number.isFinite(Number(draft.branchPrice)) || Number(draft.branchPrice) < 0)) err.branchPrice = 'Giá chi nhánh không hợp lệ'
     const url = draft.imageUrl.trim()
     if (url) {
-      if (url.length > 500) err.imageUrl = 'Link ảnh tối đa 500 ký tự'
+      if (url.length > 500) err.imageUrl = 'Đường dẫn ảnh tối đa 500 ký tự'
       else if (!/^(https?:\/\/|\/)/i.test(url)) err.imageUrl = 'Hãy bấm "Tải ảnh từ máy" hoặc dán link ảnh bắt đầu bằng https://'
     }
     return err
@@ -344,7 +344,7 @@ export function MenuManagementPage() {
         )}
         <div className="menu-photo-url-row">
           <label className="menu-photo-url-label">
-            Link ảnh (URL)
+            Đường dẫn ảnh
             <input
               type="text"
               maxLength={500}

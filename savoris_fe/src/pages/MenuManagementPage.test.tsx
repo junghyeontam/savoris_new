@@ -44,7 +44,7 @@ describe('MenuManagementPage', () => {
     const priceInput = screen.getByLabelText('Giá (VND)') as HTMLInputElement
     fireEvent.change(priceInput, { target: { value: '95000' } })
     expect(priceInput.checkValidity()).toBe(true)
-    fireEvent.change(screen.getByLabelText('Link ảnh (URL)'), { target: { value: 'https://example.com/pho-cuon.jpg' } })
+    fireEvent.change(screen.getByLabelText('Đường dẫn ảnh'), { target: { value: 'https://example.com/pho-cuon.jpg' } })
     expect(screen.getByAltText('Ảnh xem trước món')).toHaveAttribute('src', 'https://example.com/pho-cuon.jpg')
     fireEvent.click(screen.getByRole('button', { name: 'Lưu món' }))
 
@@ -78,7 +78,7 @@ describe('MenuManagementPage', () => {
     fireEvent.change(fileInput, { target: { files: [file] } })
 
     await waitFor(() => expect(upload).toHaveBeenCalledWith('/images', file, 'POST'))
-    expect(within(dialog).getByLabelText('Link ảnh (URL)')).toHaveValue('/api/v1/public/images/menu/menu-0123456789abcdef0123456789abcdef')
+    expect(within(dialog).getByLabelText('Đường dẫn ảnh')).toHaveValue('/api/v1/public/images/menu/menu-0123456789abcdef0123456789abcdef')
     expect(within(dialog).getByAltText('Ảnh xem trước món')).toHaveAttribute('src', '/api/v1/public/images/menu/menu-0123456789abcdef0123456789abcdef')
 
     vi.mocked(upload).mockRejectedValueOnce(new ApiError(400, { message: 'Chỉ chấp nhận ảnh PNG, JPEG hoặc WebP' }))
@@ -89,7 +89,7 @@ describe('MenuManagementPage', () => {
     vi.mocked(upload).mockResolvedValueOnce({ url: '/api/v1/public/images/menu/menu-fedcba9876543210fedcba9876543210' } as never)
     const dropzone = dialog.querySelector('.menu-photo-dropzone') as HTMLElement
     fireEvent.drop(dropzone, { dataTransfer: { files: [file] } })
-    await waitFor(() => expect(within(dialog).getByLabelText('Link ảnh (URL)')).toHaveValue('/api/v1/public/images/menu/menu-fedcba9876543210fedcba9876543210'))
+    await waitFor(() => expect(within(dialog).getByLabelText('Đường dẫn ảnh')).toHaveValue('/api/v1/public/images/menu/menu-fedcba9876543210fedcba9876543210'))
     expect(within(dialog).getByText('Đã tải ảnh lên hệ thống.')).toBeInTheDocument()
 
     // Rejects >5 MB file client-side without calling upload()
@@ -101,7 +101,7 @@ describe('MenuManagementPage', () => {
     expect(vi.mocked(upload).mock.calls.length).toBe(uploadCallsBefore)
 
     // Typing a nonexistent /images/ path shows explicit upload guidance when preview errors
-    fireEvent.change(within(dialog).getByLabelText('Link ảnh (URL)'), { target: { value: '/images/menu/cho.jpg' } })
+    fireEvent.change(within(dialog).getByLabelText('Đường dẫn ảnh'), { target: { value: '/images/menu/cho.jpg' } })
     fireEvent.error(within(dialog).getByAltText('Ảnh xem trước món'))
     expect(within(dialog).getByText(/Đường dẫn nội bộ "\/images\/menu\/cho\.jpg" không tồn tại trên máy chủ/)).toBeInTheDocument()
   })

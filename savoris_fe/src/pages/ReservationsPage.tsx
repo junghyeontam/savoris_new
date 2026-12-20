@@ -319,7 +319,7 @@ export function ReservationsPage() {
 
       {branchId && <section className="ad-panel" style={{ marginTop: 20 }}>
         <div className="ad-panel-head">
-          <h2>Danh sách chờ bàn (Waitlist · {waitlist.length})</h2>
+          <h2>Danh sách chờ bàn ({waitlist.length})</h2>
           {waitlist.length > 0 && <span className="ap-status pending">{waitlist.length} nhóm đang chờ</span>}
         </div>
         {manage && <form onSubmit={addWaitlist} className="ad-waitlist-form">
