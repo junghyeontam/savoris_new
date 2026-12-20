@@ -1,7 +1,7 @@
 # SAVORIS development rules
 
 - Preserve uncommitted work in `savoris_be` and `savoris_fe`; never reset, clean, force-push or merge main implicitly.
-- Keep Spring Boot 4/Java 17/PostgreSQL/Flyway and React/TypeScript/Vite unless an approved architecture decision says otherwise.
+- Keep Spring Boot 4/Java 25/PostgreSQL/Flyway and React/TypeScript/Vite unless an approved architecture decision says otherwise.
 - Backend permission + resource scope is authoritative. Frontend guards only shape the interface.
 - Never trust client branch/user/price/total fields. Resolve resource scope and calculate money in backend transactions.
 - Never commit passwords, tokens, private keys or provider secrets. Local secrets belong under ignored `.local-run`; deployed secrets come from the environment/secret manager.

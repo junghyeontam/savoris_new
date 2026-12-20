@@ -58,7 +58,9 @@ foreach ($tool in 'java', 'node', 'npm.cmd', 'docker') {
 }
 $javaVersionText = (cmd /c 'java -version 2>&1' | Out-String)
 if ($javaVersionText -notmatch '"(\d+)') { throw 'Cannot read the Java version (java -version).' }
-if ([int]$Matches[1] -lt 17) { throw "Java 17+ is required (found $($Matches[1]))." }
+if ([int]$Matches[1] -lt 25) {
+    throw "Java 25+ is required (found $($Matches[1]))."
+}
 $nodeMajor = [int]((& node -v).TrimStart('v').Split('.')[0])
 if ($nodeMajor -lt 20) { throw "Node.js 20+ is required (found $(& node -v))." }
 

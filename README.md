@@ -4,7 +4,7 @@ Hệ thống quản lý chuỗi nhà hàng **SAVORIS** — nền tảng vận h�
 
 | Thành phần | Thư mục | Công nghệ chính |
 |---|---|---|
-| Backend API | [savoris_be](savoris_be) | Spring Boot 4.1.1, Java 17, Spring Security (JWT RS256 3 miền), JPA/Hibernate (`validate`), Flyway (`V1–V52`), SSE & Web Push |
+| Backend API | [savoris_be](savoris_be) | Spring Boot 4.1.1, Java 25, Spring Security (JWT RS256 3 miền), JPA/Hibernate (`validate`), Flyway (`V1–V52`), SSE & Web Push |
 | Frontend SPA | [savoris_fe](savoris_fe) | React 19.2, TypeScript 6.0, Vite 8.3, React Router 7.18, Vitest 5, Playwright, Oxlint |
 | Cơ sở dữ liệu | [database](database) | PostgreSQL 16 (Docker), seed ẩn danh (`savoris_dev_seed.sql`) + script khôi phục / xuất / ẩn danh |
 | Tài liệu kỹ thuật | [docs](docs) | Từ điển dữ liệu (`V52`), ERD, DBML, ma trận phân quyền, chính sách endpoint, nhật ký nâng cấp |
@@ -33,7 +33,7 @@ Hệ thống quản lý chuỗi nhà hàng **SAVORIS** — nền tảng vận h�
 | Công cụ | Phiên bản | Ghi chú |
 |---|---|---|
 | Git | Bất kỳ | Git for Windows kèm sẵn `openssl` (tạo cặp khóa RSA JWT cục bộ) |
-| Java JDK | **17+** (đã chạy trên JDK 17 & 25) | Kiểm tra bằng `java -version` |
+| Java JDK | **25+** (đã chạy trên JDK 25) | Kiểm tra bằng `java -version` |
 | Node.js | **20+** (đã chạy trên Node 24) | Kiểm tra bằng `node -v` (`npm` đi kèm) |
 | Docker Desktop | Bất kỳ | Chạy PostgreSQL 16 qua `docker compose` |
 | Maven | Không cần cài | Dùng Maven Wrapper `savoris_be/mvnw.cmd` |
@@ -247,7 +247,7 @@ Tài liệu thiết kế CSDL chi tiết (đã đồng bộ tới `V52`):
 
 ```text
 savoris_new/
-├─ savoris_be/                                # Backend Spring Boot 4.1 (Java 17)
+├─ savoris_be/                                # Backend Spring Boot 4.1 (Java 25)
 │  ├─ src/main/java/com/savoris/
 │  │  ├─ controller/                          # REST API (/api/v1/...)
 │  │  ├─ service/ + service/impl/             # Nghiệp vụ, transaction, tính tiền, FEFO, chấm công, audit
@@ -336,7 +336,7 @@ Kết quả kiểm thử xác nhận trên phiên bản **`V52`**:
 
 ## 11. Triển khai
 
-- **Backend:** Đóng gói bằng [savoris_be/Dockerfile](savoris_be/Dockerfile) (build context `savoris_be/`, Java 17, múi giờ `Asia/Ho_Chi_Minh`) hoặc [savoris_be/Procfile](savoris_be/Procfile). Cần cung cấp `PORT`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH`, `CORS_ALLOWED_ORIGINS` (và `SEPAY_API_KEY` / `CLOUDINARY_URL` nếu kích hoạt). Flyway tự động migrate khi ứng dụng khởi động.
+- **Backend:** Đóng gói bằng [savoris_be/Dockerfile](savoris_be/Dockerfile) (build context `savoris_be/`, Java 25, múi giờ `Asia/Ho_Chi_Minh`) hoặc [savoris_be/Procfile](savoris_be/Procfile). Cần cung cấp `PORT`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH`, `CORS_ALLOWED_ORIGINS` (và `SEPAY_API_KEY` / `CLOUDINARY_URL` nếu kích hoạt). Flyway tự động migrate khi ứng dụng khởi động.
 - **Frontend:** Triển khai tĩnh hoặc trên Vercel (thư mục output `dist/`, cấu hình rewrite SPA tại [savoris_fe/vercel.json](savoris_fe/vercel.json)); đặt biến môi trường build `VITE_API_BASE_URL` trỏ về URL backend `/api/v1` (hoặc gốc API theo cấu hình client).
 
 ---
