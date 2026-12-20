@@ -163,7 +163,7 @@ describe('Admin role sidebar matrix & new management pages', () => {
     })
 
     const { unmount } = render(<AuditLogPage />)
-    expect(await screen.findByText('SETTING_CHANGED')).toBeInTheDocument()
+    expect(await screen.findByText('UPDATE')).toBeInTheDocument()
     unmount()
 
     render(<CustomersAdminPage />)

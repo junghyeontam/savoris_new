@@ -191,7 +191,7 @@ public class StaffServiceImpl implements StaffService {
     }
 
     private StaffEntity setStatus(Integer actorId, StaffEntity staff, StaffStatus status, String action) {
-        StaffStatus before = staff.getStatus();
+        Map<String, Object> before = snapshot(staff);
         staff.setStatus(status);
         staff.setUpdatedAt(LocalDateTime.now());
         StaffEntity saved = staffRepository.save(staff);
@@ -200,7 +200,7 @@ public class StaffServiceImpl implements StaffService {
             refreshTokenRepository.revokeAllTokensByStaffId(staff.getId(), LocalDateTime.now());
         }
         auditLogger.log(actorId, staff.getBranchId(), action, "STAFF", staff.getId(),
-            auditLogger.json(Map.of("status", before.name())), auditLogger.json(Map.of("status", status.name())));
+            auditLogger.json(before), auditLogger.json(snapshot(saved)));
         log.info("{} {} ({}) by staff {}", action, staff.getFullName(), staff.getCode(), actorId);
         return saved;
     }
@@ -214,13 +214,15 @@ public class StaffServiceImpl implements StaffService {
         requireNotResigned(staff);
         notSelf(actorId, staffId);
         passwordPolicy.check(newPassword, staff.getUsername());
+        Map<String, Object> before = snapshot(staff);
         staff.setPasswordHash(passwordEncoder.encode(newPassword));
         // Whoever reset it knows it: the employee replaces it at the next sign-in
         staff.setMustChangePassword(true);
         staff.setUpdatedAt(LocalDateTime.now());
-        staffRepository.save(staff);
+        StaffEntity saved = staffRepository.save(staff);
         refreshTokenRepository.revokeAllTokensByStaffId(staffId, LocalDateTime.now());
-        auditLogger.log(actorId, staff.getBranchId(), "STAFF_PASSWORD_RESET", "STAFF", staffId, null, null);
+        auditLogger.log(actorId, staff.getBranchId(), "STAFF_PASSWORD_RESET", "STAFF", staffId,
+            auditLogger.json(before), auditLogger.json(snapshot(saved)));
         log.info("Password of {} ({}) reset by staff {}", staff.getFullName(), staff.getCode(), actorId);
     }
 
@@ -357,11 +359,15 @@ public class StaffServiceImpl implements StaffService {
 
     private static Map<String, Object> snapshot(StaffEntity s) {
         Map<String, Object> m = new LinkedHashMap<>();
+        m.put("code", s.getCode());
         m.put("username", s.getUsername());
         m.put("fullName", s.getFullName());
+        m.put("email", s.getEmail());
+        m.put("phone", s.getPhone());
         m.put("role", s.getRole().name());
         m.put("branchId", s.getBranchId());
         m.put("status", s.getStatus().name());
+        m.put("mustChangePassword", s.isMustChangePassword());
         return m;
     }
 }

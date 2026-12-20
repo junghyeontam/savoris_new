@@ -43,6 +43,35 @@ public class AuditLogController {
     private final StaffRepository staffRepository;
     private final BranchAccessGuard branchAccessGuard;
 
+    public record AuditLogPageResponse(
+            List<AuditLogResponse> items,
+            int page,
+            int size,
+            long totalElements,
+            int totalPages) {
+    }
+
+    public record ActorOption(Integer id, String fullName, String role, Integer branchId) {
+    }
+
+    @GetMapping("/actors")
+    @PreAuthorize(Can.AUDIT_VIEW)
+    @Operation(summary = "Danh sách người thực hiện trong phạm vi nhật ký")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<List<ActorOption>> actors(
+            @CurrentUser Integer staffId,
+            @RequestParam(required = false) Integer branchId) {
+        Integer scope = branchAccessGuard.scope(staffId, branchId, Permission.AUDIT_VIEW);
+        List<ActorOption> result = staffRepository.findAll().stream()
+            .filter(s -> s.getRole() == com.savoris.constant.StaffRole.OWNER
+                || (s.getRole() == com.savoris.constant.StaffRole.BRANCH_MANAGER
+                    && (scope == null || java.util.Objects.equals(s.getBranchId(), scope))))
+            .sorted(java.util.Comparator.comparing(StaffEntity::getId))
+            .map(s -> new ActorOption(s.getId(), s.getFullName(), s.getRole().name(), s.getBranchId()))
+            .toList();
+        return ResponseEntity.ok(result);
+    }
+
     @GetMapping
     @PreAuthorize(Can.AUDIT_VIEW)
     @Operation(summary = "Tra cứu nhật ký hoạt động", description = "Chủ chuỗi: toàn chuỗi hoặc một chi nhánh; quản lý: chi nhánh mình")
@@ -50,22 +79,50 @@ public class AuditLogController {
     public ResponseEntity<List<AuditLogResponse>> search(
             @CurrentUser Integer staffId,
             @RequestParam(required = false) Integer branchId,
+            @RequestParam(required = false) Integer actorStaffId,
             @RequestParam(required = false) String action,
             @RequestParam(required = false) String entityType,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "50") int size) {
+            @RequestParam(defaultValue = "10") int size) {
 
+        return ResponseEntity.ok(fetchPage(staffId, branchId, actorStaffId, action, entityType, from, to, page, size).items());
+    }
+
+    @GetMapping("/page")
+    @PreAuthorize(Can.AUDIT_VIEW)
+    @Operation(summary = "Tra cứu nhật ký hoạt động có phân trang", description = "Mặc định 10 bản ghi/trang kèm tổng số bản ghi và tổng số trang")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<AuditLogPageResponse> searchPage(
+            @CurrentUser Integer staffId,
+            @RequestParam(required = false) Integer branchId,
+            @RequestParam(required = false) Integer actorStaffId,
+            @RequestParam(required = false) String action,
+            @RequestParam(required = false) String entityType,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+
+        return ResponseEntity.ok(fetchPage(staffId, branchId, actorStaffId, action, entityType, from, to, page, size));
+    }
+
+    private AuditLogPageResponse fetchPage(
+            Integer staffId, Integer branchId, Integer actorStaffId, String action, String entityType,
+            LocalDate from, LocalDate to, int page, int size) {
         Integer scope = branchAccessGuard.scope(staffId, branchId, Permission.AUDIT_VIEW);
-        Page<AuditLogEntity> logs = auditLogRepository.search(scope, blank(action), blank(entityType),
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), 200);
+        Page<AuditLogEntity> logs = auditLogRepository.search(scope, actorStaffId, blank(action), blank(entityType),
             from != null ? from.atStartOfDay() : null, to != null ? to.plusDays(1).atStartOfDay() : null,
-            PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 200)));
+            PageRequest.of(safePage, safeSize));
         Map<Integer, String> names = staffRepository.findAllById(logs.getContent().stream()
                 .map(AuditLogEntity::getStaffId).filter(java.util.Objects::nonNull).distinct().toList())
             .stream().collect(Collectors.toMap(StaffEntity::getId, StaffEntity::getFullName, (a, b) -> a));
-        return ResponseEntity.ok(logs.getContent().stream()
-            .map(e -> AuditLogResponse.from(e, names.get(e.getStaffId()))).toList());
+        List<AuditLogResponse> items = logs.getContent().stream()
+            .map(e -> AuditLogResponse.from(e, names.get(e.getStaffId()))).toList();
+        return new AuditLogPageResponse(items, logs.getNumber(), logs.getSize(), logs.getTotalElements(), logs.getTotalPages());
     }
 
     private static String blank(String value) {
