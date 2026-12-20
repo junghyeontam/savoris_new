@@ -289,12 +289,35 @@ class ConsolidatedRolesAndWebSyncTest extends IntegrationTestSupport {
             .andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
         String custToken = JsonPath.read(custAuth, "$.accessToken");
+        Integer custId = JsonPath.read(custAuth, "$.customer.id");
+
+        // Blocked before purchasing the dish
+        mockMvc.perform(post("/customer/reviews")
+                .header("Authorization", "Bearer " + custToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"menuItemId\":" + food.getId() + ",\"rating\":5,\"comment\":\"Chưa mua\"}"))
+            .andExpect(status().isForbidden());
+
+        // Complete a counter takeaway order for this customer containing food
+        String custOrderJson = mockMvc.perform(post("/orders").with(as(cashier))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"branchId\":" + branch.getId() + ",\"orderType\":\"TAKEAWAY\",\"customerId\":" + custId
+                    + ",\"items\":[{\"menuItemId\":" + food.getId() + ",\"quantity\":1}]}"))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        int custOrderId = JsonPath.read(custOrderJson, "$.id");
+        int custItemId = JsonPath.read(custOrderJson, "$.items[0].id");
+        Number custTotal = JsonPath.read(custOrderJson, "$.totalAmount");
+        mockMvc.perform(put("/kitchen/items/" + custItemId + "/ready").with(as(kitchen))).andExpect(status().isOk());
+        pay(cashier, custOrderId, custTotal.longValue()).andExpect(status().isCreated());
+        mockMvc.perform(put("/orders/" + custOrderId + "/takeaway/handover").with(as(cashier))).andExpect(status().isOk());
 
         String reviewJson = mockMvc.perform(post("/customer/reviews")
                 .header("Authorization", "Bearer " + custToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"menuItemId\":" + food.getId() + ",\"rating\":5,\"comment\":\"Rất ngon và nóng hổi\"}"))
             .andExpect(status().isOk())
+            .andExpect(jsonPath("$.verifiedPurchase").value(true))
             .andReturn().getResponse().getContentAsString();
         int reviewId = JsonPath.read(reviewJson, "$.id");
 

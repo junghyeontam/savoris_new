@@ -411,4 +411,51 @@ describe('V32 UI: split tender, service charge & waitlist', () => {
     await waitFor(() => expect(get).toHaveBeenCalledWith('/payments/orders/56/vietqr?amount=36400'))
     expect(await screen.findByText(/Chia phương thức · Xác nhận tay/)).toBeInTheDocument()
   })
+
+  it('lets cashier look up member on BillingPage, caps points to order subtotal, and applies loyalty discount', async () => {
+    vi.mocked(get).mockImplementation(async (path: string) => {
+      if (path.startsWith('/orders/branch/4/refunds-due')) return [] as never
+      if (path.startsWith('/orders/branch/4')) {
+        return [{
+          id: 88,
+          code: 'B4-261220-0088',
+          branchId: 4,
+          orderType: 'DINE_IN',
+          tableId: 3,
+          tableName: 'S3',
+          status: 'OPEN',
+          paid: false,
+          createdAt: '2026-12-20T15:00:00',
+          subtotal: 75000,
+          vatAmount: 6000,
+          totalAmount: 81000,
+          items: [{ id: 1, itemName: 'Chả giò giòn rụm', quantity: 1, amount: 75000, status: 'READY' }],
+        }] as never
+      }
+      if (path === '/payments/cash-session') {
+        return { openedAt: '2026-12-20T08:00:00', invoiceCount: 0, totalCash: 0, totalCard: 0, totalTransfer: 0 } as never
+      }
+      if (path.startsWith('/customers/by-phone?phone=0374838483')) {
+        return { id: 7, fullName: 'Nguyễn Ngọc Nam', phone: '0374838483', points: 117 } as never
+      }
+      return [] as never
+    })
+    vi.mocked(put).mockResolvedValueOnce({} as never)
+
+    render(<BillingPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /B4-261220-0088/ }))
+
+    fireEvent.change(await screen.findByLabelText('SĐT hội viên đổi điểm'), { target: { value: '0374838483' } })
+    fireEvent.click(screen.getByRole('button', { name: /Tra hội viên/ }))
+
+    // Max points capped to 75 (for 75,000 subtotal), NOT 117
+    const maxBtn = await screen.findByRole('button', { name: 'Dùng tối đa (75)' })
+    fireEvent.click(maxBtn)
+    fireEvent.click(screen.getByRole('button', { name: 'Áp dụng điểm' }))
+
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/orders/88/loyalty', {
+      customerId: 7,
+      pointsToUse: 75,
+    }))
+  })
 })

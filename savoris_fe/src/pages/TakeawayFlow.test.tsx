@@ -33,6 +33,7 @@ vi.mock('../api/customer-client', () => ({
   placeCustomerTakeawayOrder: vi.fn(),
   fetchReviewSummary: async () => ({}),
   fetchDishReviews: async () => ({ menuItemId: 10, count: 0, average: 0, reviews: [] }),
+  fetchEligibleReviewDishIds: async () => [],
   submitDishReview: vi.fn(),
   deleteDishReview: vi.fn(),
 }))

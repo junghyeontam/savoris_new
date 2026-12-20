@@ -224,6 +224,19 @@ public class OrderController {
         return ResponseEntity.ok(orderService.applyPromotionCode(staffId, orderId, request.code()));
     }
 
+    public record ApplyLoyaltyRequest(Integer customerId, @jakarta.validation.constraints.Min(0) Integer pointsToUse) {
+    }
+
+    @PutMapping("/{orderId}/loyalty")
+    @PreAuthorize("hasAnyAuthority('PAYMENT_TAKE','ORDER_TAKE','DISCOUNT_APPLY')")
+    @Operation(summary = "Gắn hội viên & đổi điểm thưởng trên đơn đang mở",
+        description = "Cập nhật hội viên và/hoặc số điểm đổi trực tiếp trên đơn OPEN chưa thanh toán, tự tính lại tổng tiền và VAT")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<OrderResponse> applyLoyalty(@CurrentUser Integer staffId, @PathVariable Integer orderId,
+                                                      @Valid @RequestBody ApplyLoyaltyRequest request) {
+        return ResponseEntity.ok(orderService.applyLoyalty(staffId, orderId, request.customerId(), request.pointsToUse()));
+    }
+
     @PutMapping("/{orderId}/move-table")
     @PreAuthorize(Can.ORDER_MOVE)
     @Operation(summary = "Chuyển bàn", description = "Chuyển hóa đơn sang bàn khác trong chi nhánh")

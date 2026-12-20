@@ -30,6 +30,8 @@ public interface DishReviewService {
 
     ReviewView upsertReview(Integer customerId, Integer menuItemId, Integer rating, String comment);
 
+    List<Integer> listPurchasedDishIds(Integer customerId);
+
     void deleteOwnReview(Integer customerId, Integer reviewId);
 
     List<ReviewView> listAllForStaff();

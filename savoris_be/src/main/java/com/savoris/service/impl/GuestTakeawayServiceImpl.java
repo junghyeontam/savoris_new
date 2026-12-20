@@ -70,6 +70,9 @@ public class GuestTakeawayServiceImpl implements GuestTakeawayService {
     private final TakeawayNotifier takeawayNotifier;
     private final WebPushSender webPushSender;
 
+    @org.springframework.beans.factory.annotation.Value("${savoris.takeaway.payment-timeout-minutes:15}")
+    private int paymentTimeoutMinutes;
+
     private static final List<String> PUSH_HOSTS = List.of(
         "fcm.googleapis.com", "updates.push.services.mozilla.com", "push.services.mozilla.com",
         "notify.windows.com", "push.apple.com");
@@ -222,8 +225,8 @@ public class GuestTakeawayServiceImpl implements GuestTakeawayService {
         List<OrderItemEntity> lines = orderItemRepository.findByOrderId(order.getId());
         Map<Integer, String> images = menuItemRepository.imagesOf(lines.stream().map(OrderItemEntity::getMenuItemId).toList());
         List<WebTakeawayResponse.Item> items = lines.stream()
-            .map(i -> new WebTakeawayResponse.Item(i.getItemName(), i.getQuantity(), i.getAmount(), i.getStatus(), i.getNote(),
-                images.get(i.getMenuItemId())))
+            .map(i -> new WebTakeawayResponse.Item(i.getMenuItemId(), i.getItemName(), i.getQuantity(), i.getAmount(),
+                i.getStatus(), i.getNote(), images.get(i.getMenuItemId())))
             .toList();
         TakeawayStage stage = order.getTakeawayStage() != null ? order.getTakeawayStage() : inferStage(order);
         BigDecimal pointsDiscount = order.getPointsUsed() != null && order.getPointsUsed() > 0
@@ -231,6 +234,10 @@ public class GuestTakeawayServiceImpl implements GuestTakeawayService {
             : BigDecimal.ZERO;
         boolean canCancel = !paid && order.getStatus() == OrderStatus.AWAITING_PAYMENT
             && (stage == TakeawayStage.PENDING) && order.getTransferClaimedAt() == null;
+        LocalDateTime paymentExpiresAt = !paid && order.getStatus() == OrderStatus.AWAITING_PAYMENT
+            && order.getOpenedAt() != null
+            ? order.getOpenedAt().plusMinutes(paymentTimeoutMinutes)
+            : null;
 
         return new WebTakeawayResponse(
             order.getId(),
@@ -259,7 +266,8 @@ public class GuestTakeawayServiceImpl implements GuestTakeawayService {
             order.getCancelReason(),
             account,
             account != null && sepay.enabled(),
-            canCancel
+            canCancel,
+            paymentExpiresAt
         );
     }
 

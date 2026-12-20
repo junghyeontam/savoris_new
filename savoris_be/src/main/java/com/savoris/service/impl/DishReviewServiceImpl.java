@@ -80,6 +80,10 @@ public class DishReviewServiceImpl implements DishReviewService {
             .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Không tìm thấy tài khoản khách hàng"));
 
         boolean verified = dishReviewRepository.hasCompletedPurchase(customerId, menuItemId);
+        if (!verified) {
+            throw new AppException(ErrorCode.FORBIDDEN,
+                "Bạn chỉ có thể đánh giá món ăn sau khi đã đặt và hoàn thành đơn có món này.");
+        }
 
         DishReviewEntity entity = dishReviewRepository.findByMenuItemIdAndCustomerId(menuItemId, customerId)
             .orElseGet(() -> DishReviewEntity.builder()
@@ -93,10 +97,16 @@ public class DishReviewServiceImpl implements DishReviewService {
 
         entity.setRating(rating.shortValue());
         entity.setComment(comment);
-        entity.setVerifiedPurchase(verified || entity.isVerifiedPurchase());
+        entity.setVerifiedPurchase(true);
         DishReviewEntity saved = dishReviewRepository.save(entity);
 
         return toView(saved, dish.getName(), displayName(customer));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Integer> listPurchasedDishIds(Integer customerId) {
+        return dishReviewRepository.findPurchasedMenuItemIds(customerId);
     }
 
     @Override

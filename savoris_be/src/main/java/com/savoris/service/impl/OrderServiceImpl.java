@@ -1009,6 +1009,63 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional
+    public OrderResponse applyLoyalty(Integer staffId, Integer orderId, Integer customerId, Integer pointsToUse) {
+        OrderEntity order = findOrderForUpdateAny(staffId, orderId,
+            new Permission[]{Permission.PAYMENT_TAKE, Permission.ORDER_TAKE, Permission.DISCOUNT_APPLY},
+            OrderStatus.OPEN);
+        if (paymentRepository.findByOrderId(orderId).isPresent()) {
+            throw new AppException(ErrorCode.ALREADY_PAID, "Order " + order.getCode() + " has already been paid");
+        }
+        if (customerId != null) {
+            customerRepository.findById(customerId)
+                .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Customer not found: " + customerId));
+            if (order.getCustomerId() != null && !order.getCustomerId().equals(customerId)
+                && order.getPointsUsed() != null && order.getPointsUsed() > 0) {
+                loyaltyService.giveBackSpent(order);
+                order.setPointsUsed(0);
+            }
+            order.setCustomerId(customerId);
+        }
+        int requested = pointsToUse != null ? pointsToUse : (order.getPointsUsed() != null ? order.getPointsUsed() : 0);
+        if (requested < 0) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Số điểm sử dụng không hợp lệ");
+        }
+        if (requested > 0 && order.getCustomerId() == null) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Cần gắn tài khoản hội viên trước khi đổi điểm");
+        }
+        List<OrderItemEntity> allItems = orderItemRepository.findByOrderId(orderId);
+        BigDecimal subtotal = allItems.stream()
+            .filter(i -> i.getStatus() != OrderItemStatus.CANCELLED)
+            .map(OrderItemEntity::getAmount)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal promoDiscount = order.getPromotionId() != null
+            ? promotionService.discountFor(promotionService.get(order.getPromotionId()), subtotal)
+            : BigDecimal.ZERO;
+        int maxPts = maxPoints(subtotal.subtract(promoDiscount));
+        if (requested > maxPts) {
+            throw new AppException(ErrorCode.INVALID_REQUEST,
+                "Chỉ có thể dùng tối đa " + maxPts + " điểm cho hóa đơn này");
+        }
+        int current = order.getPointsUsed() != null ? order.getPointsUsed() : 0;
+        if (requested > current) {
+            loyaltyService.spend(order.getCustomerId(), requested - current, order);
+        } else if (requested < current) {
+            loyaltyService.giveBack(order, current - requested);
+        }
+        order.setPointsUsed(requested);
+        price(order, subtotal);
+        orderRepository.save(order);
+        auditLogger.log(staffId, order.getBranchId(), "LOYALTY_APPLIED", "ORDER", orderId, null,
+            auditLogger.json(Map.of(
+                "customerId", order.getCustomerId() != null ? order.getCustomerId() : 0,
+                "pointsUsed", requested,
+                "pointsDiscount", loyaltyService.pointValue().multiply(BigDecimal.valueOf(requested)),
+                "totalAmount", order.getTotalAmount())));
+        return enrichResponse(order, allItems);
+    }
+
+    @Override
+    @Transactional
     public OrderResponse moveTable(Integer staffId, Integer orderId, Integer tableId) {
         OrderEntity order = findOpenOrderAny(staffId, orderId, Permission.FLOOR_MANAGE, Permission.ORDER_TAKE);
         if (order.getType() != OrderType.DINE_IN) {

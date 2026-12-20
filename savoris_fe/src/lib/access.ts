@@ -58,7 +58,7 @@ export const MENU: MenuEntry[] = [
   { to: '/admin/support', label: 'Hỗ trợ khách hàng', group: 'Vận hành', icon: 'support', show: (can) => can('SUPPORT_HANDLE') },
 
   // Kinh doanh, Thực đơn & Khách hàng
-  { to: '/admin/reports', label: 'Báo cáo & Lợi nhuận', group: 'Kinh doanh', icon: 'reports', show: (can) => can('REPORT_VIEW') },
+  { to: '/admin/reports', label: 'Báo cáo doanh thu', group: 'Kinh doanh', icon: 'reports', show: (can) => can('REPORT_VIEW') },
   { to: '/admin/menu', label: 'Thực đơn', group: 'Kinh doanh', icon: 'menu', show: (can) => can('MENU_MANAGE') || (can('MENU_AVAILABILITY') && can('STAFF_MANAGE')) },
   { to: '/admin/promotions', label: 'Mã giảm giá', group: 'Kinh doanh', icon: 'promotions', show: (can) => can('MENU_MANAGE') && can('CHAIN_SCOPE') },
   { to: '/admin/reviews', label: 'Đánh giá món ăn', group: 'Kinh doanh', icon: 'reviews', show: (can) => can('MENU_MANAGE') && can('CHAIN_SCOPE') },

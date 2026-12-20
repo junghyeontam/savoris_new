@@ -9,7 +9,7 @@ import {
   Printer,
 } from 'lucide-react'
 import { ApiError, get } from '../api/client'
-import type { ProfitReportResponse, ReportResponse, ReportTotals } from '../api/admin-types'
+import type { ReportResponse, ReportTotals } from '../api/admin-types'
 import { useAuth } from '../auth'
 import { ErrorNotice } from '../components/Feedback'
 import { PAYMENT_METHOD_LABEL } from '../lib/access'
@@ -18,7 +18,7 @@ import { PageHeading, downloadCsv, downloadExcel, shiftIso, todayIso, vnd } from
 import './reports-dashboard.css'
 
 type Preset = 'today' | 'yesterday' | '7d' | 'month' | 'lastMonth' | 'custom'
-type Tab = 'period' | 'profit' | 'method' | 'dish' | 'category' | 'hour' | 'type' | 'branch'
+type Tab = 'period' | 'method' | 'dish' | 'category' | 'hour' | 'type' | 'branch'
 
 const PRESETS: [Preset, string][] = [
   ['today', 'Hôm nay'], ['yesterday', 'Hôm qua'], ['7d', '7 ngày'], ['month', 'Tháng này'], ['lastMonth', 'Tháng trước'], ['custom', 'Tùy chọn'],
@@ -67,8 +67,6 @@ export function ReportsPage() {
   const [compare, setCompare] = useState(true)
   const [tab, setTab] = useState<Tab>('period')
   const [data, setData] = useState<ReportResponse | null>(null)
-  const [profit, setProfit] = useState<ProfitReportResponse | null>(null)
-  const [profitError, setProfitError] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const range = useMemo(() => rangeOf(preset, custom), [preset, custom])
@@ -83,18 +81,9 @@ export function ReportsPage() {
     setLoading(true)
     try {
       const q = new URLSearchParams({ from: range.from, to: range.to, group, compare: String(compare) })
-      const pq = new URLSearchParams({ from: range.from, to: range.to })
-      if (branchId) { q.set('branchId', String(branchId)); pq.set('branchId', String(branchId)) }
-      setProfitError(false)
-      const [rev, prof] = await Promise.all([
-        get<ReportResponse>(`/reports/revenue?${q}`),
-        get<ProfitReportResponse>(`/reports/profit?${pq}`).catch(() => {
-          setProfitError(true)
-          return null
-        }),
-      ])
+      if (branchId) { q.set('branchId', String(branchId)) }
+      const rev = await get<ReportResponse>(`/reports/revenue?${q}`)
       setData(rev)
-      setProfit(prof)
       setError('')
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Không tải được báo cáo') }
     finally { setLoading(false) }
@@ -118,7 +107,6 @@ export function ReportsPage() {
 
   const tabs: [Tab, string][] = [
     ['period', `Theo ${periodWord}`],
-    ['profit', 'Giá vốn & lợi nhuận'],
     ...(chainWide && !branchId ? [['branch', 'Theo chi nhánh'] as [Tab, string]] : []),
     ['dish', 'Món ăn'],
     ['category', 'Danh mục'],
@@ -136,7 +124,7 @@ export function ReportsPage() {
     <div className="ap-page rp-page">
       <PageHeading
         kicker="SAVORIS · PHÂN TÍCH TÀI CHÍNH"
-        title="Báo cáo Doanh thu & Lợi nhuận"
+        title="Báo cáo Doanh thu"
         subtitle={<>{scopeName} · kỳ {range.from} → {range.to} · chỉ hóa đơn đã thanh toán (đã gồm VAT)</>}
         actions={canExport ? <>
           <button className="ap-secondary" disabled={!data} onClick={() => { const [h, r] = exportRows(); downloadCsv(fileName, h, r) }}><Download size={15} /> CSV</button>
@@ -177,7 +165,7 @@ export function ReportsPage() {
 
       {data && <>
         {/* Tier 1: 4 Material-style KPI Cards */}
-        <DashboardKpis totals={data.totals} previous={data.previous ?? undefined} profit={profit} profitError={profitError} />
+        <DashboardKpis totals={data.totals} previous={data.previous ?? undefined} />
 
         {/* Tier 2: 3 Side-by-Side Analytics Chart Cards */}
         <div className="rp-charts-grid">
@@ -209,17 +197,15 @@ export function ReportsPage() {
 
           <article className="rp-chart-card">
             <div className="rp-chart-head">
-              <h2>Cơ cấu Doanh thu & Lợi nhuận</h2>
-              <p>Đối chiếu Doanh thu, Giá vốn COGS và Lợi nhuận gộp</p>
+              <h2>Cơ cấu Doanh thu &amp; Khấu trừ</h2>
+              <p>Đối chiếu Doanh thu gộp, Giảm giá, Hoàn tiền và Doanh thu thực</p>
             </div>
             <div className="rp-chart-body">
-              <FinancialMixChart totals={data.totals} profit={profit} />
+              <FinancialMixChart totals={data.totals} />
             </div>
             <div className="rp-chart-foot">
               <span>
-                {profit
-                  ? <>Biên lợi nhuận gộp: <b>{profit.summary.grossMarginPercent}%</b> · phủ giá vốn {profit.summary.costCoveragePercent}%</>
-                  : <>Tỷ lệ giảm giá & hoàn: {data.totals.gross > 0 ? Math.round(((data.totals.discount + data.totals.refunds) / data.totals.gross) * 100) : 0}%</>}
+                Tỷ lệ giảm giá &amp; hoàn: <b>{data.totals.gross > 0 ? Math.round(((data.totals.discount + data.totals.refunds) / data.totals.gross) * 100) : 0}%</b>
               </span>
             </div>
           </article>
@@ -231,7 +217,7 @@ export function ReportsPage() {
             <div className="rp-card-head">
               <div>
                 <h2>Chi tiết báo cáo</h2>
-                <p>Chuyển giữa các góc nhìn kỳ, giá vốn, món ăn và khung giờ bán hàng</p>
+                <p>Chuyển giữa các góc nhìn kỳ, món ăn, danh mục và khung giờ bán hàng</p>
               </div>
             </div>
             <div className="ad-tabs" role="tablist" aria-label="Phân tích chi tiết">
@@ -327,38 +313,6 @@ export function ReportsPage() {
                 </table>
               )}
 
-              {tab === 'profit' && (profit ? (
-                <>
-                  <div className="rp-mini-grid">
-                    <div className="rp-mini-stat"><span>Doanh thu thực</span><strong>{vnd(profit.summary.netRevenue)}</strong></div>
-                    <div className="rp-mini-stat"><span>Giá vốn món (COGS)</span><strong>{vnd(profit.summary.dishCogs)}</strong></div>
-                    <div className="rp-mini-stat"><span>Chi phí hao hụt / hủy</span><strong>{vnd(profit.summary.wasteCost)}</strong></div>
-                    <div className="rp-mini-stat">
-                      <span>Lợi nhuận gộp</span>
-                      <strong>{vnd(profit.summary.grossProfit)}</strong>
-                      <small>Biên {profit.summary.grossMarginPercent}% · độ phủ giá vốn {profit.summary.costCoveragePercent}%</small>
-                    </div>
-                  </div>
-                  <table className="ap-table ad-num">
-                    <thead><tr><th>Món</th><th className="is-left">Danh mục</th><th>SL</th><th>Doanh thu</th><th>Giá vốn</th><th>Lợi nhuận gộp</th><th>Biên %</th></tr></thead>
-                    <tbody>
-                      {profit.byDish.map((d) => (
-                        <tr key={d.menuItemId}>
-                          <td><strong>{d.name}</strong>{!d.costKnown && <small> (chưa có định lượng/giá vốn)</small>}</td>
-                          <td className="is-left">{d.category}</td>
-                          <td>{d.quantity}</td>
-                          <td>{vnd(d.revenue)}</td>
-                          <td>{vnd(d.cogs)}</td>
-                          <td><strong>{vnd(d.grossProfit)}</strong></td>
-                          <td><span className={`ap-status ${d.grossMarginPercent > 0 ? 'active' : d.grossMarginPercent < 0 ? 'pending' : ''}`}>{d.grossMarginPercent}%</span></td>
-                        </tr>
-                      ))}
-                      {profit.byDish.length === 0 && <tr><td colSpan={7} className="ad-muted">Chưa có món hoàn tất trong kỳ để tính lợi nhuận.</td></tr>}
-                    </tbody>
-                  </table>
-                </>
-              ) : <p className="ad-muted">{profitError ? 'Không tải được dữ liệu giá vốn & lợi nhuận.' : 'Chưa có dữ liệu giá vốn cho kỳ này.'}</p>)}
-
               {(tab === 'dish' || tab === 'category') && <p className="ad-footnote">* Doanh số món tính theo giá bán, trước giảm giá, chưa gồm VAT.</p>}
             </div>
           </section>
@@ -367,7 +321,7 @@ export function ReportsPage() {
             <div className="rp-card-head">
               <div>
                 <h2>Tổng quan tài chính</h2>
-                <p>Đối soát doanh thu, khấu trừ &amp; giá vốn trong kỳ</p>
+                <p>Đối soát doanh thu &amp; khấu trừ trong kỳ</p>
               </div>
             </div>
 
@@ -388,20 +342,12 @@ export function ReportsPage() {
                   {data.totals.refunds > 0 ? `−${vnd(data.totals.refunds)}` : vnd(0)}
                 </span>
               </li>
-              {profit && <>
-                <li>
-                  <div className="rp-ledger-copy"><strong>Tổng giá vốn &amp; hao hụt</strong><small>COGS {vnd(profit.summary.dishCogs)} · hủy {vnd(profit.summary.wasteCost)}</small></div>
-                  <span className={`rp-ledger-val ${profit.summary.totalCost > 0 ? 'is-neg' : 'is-zero'}`}>
-                    {profit.summary.totalCost > 0 ? `−${vnd(profit.summary.totalCost)}` : vnd(0)}
-                  </span>
-                </li>
-                <li className="rp-ledger-total">
-                  <div className="rp-ledger-copy"><strong>Lợi nhuận gộp ước tính</strong><small>Biên {profit.summary.grossMarginPercent}%</small></div>
-                  <span className={`rp-ledger-val ${profit.summary.grossProfit > 0 ? 'is-pos' : profit.summary.grossProfit < 0 ? 'is-neg' : ''}`}>
-                    {vnd(profit.summary.grossProfit)}
-                  </span>
-                </li>
-              </>}
+              <li className="rp-ledger-total">
+                <div className="rp-ledger-copy"><strong>Doanh thu thực</strong><small>Sau giảm giá &amp; hoàn tiền</small></div>
+                <span className={`rp-ledger-val ${data.totals.net > 0 ? 'is-pos' : ''}`}>
+                  {vnd(data.totals.net)}
+                </span>
+              </li>
             </ul>
 
             <div className="rp-divider" />
@@ -434,11 +380,11 @@ export function ReportsPage() {
   )
 }
 
-function DashboardKpis({ totals, previous, profit, profitError }: { totals: ReportTotals; previous?: ReportTotals; profit: ProfitReportResponse | null; profitError: boolean }) {
+function DashboardKpis({ totals, previous }: { totals: ReportTotals; previous?: ReportTotals }) {
   const netDelta = delta(totals.net, previous?.net)
+  const grossDelta = delta(totals.gross, previous?.gross)
   const invDelta = delta(totals.invoices, previous?.invoices)
   const avgDelta = delta(totals.averageBill, previous?.averageBill)
-  const marginPct = profit?.summary.grossMarginPercent ?? 0
 
   return (
     <div className="rp-kpi-grid">
@@ -460,15 +406,15 @@ function DashboardKpis({ totals, previous, profit, profitError }: { totals: Repo
       <div className="rp-kpi-card">
         <div className="rp-kpi-top">
           <div className="rp-kpi-meta">
-            <span className="rp-kpi-label">Lợi nhuận gộp</span>
-            <strong className="rp-kpi-value">{profit ? vnd(profit.summary.grossProfit) : '—'}</strong>
+            <span className="rp-kpi-label">Doanh thu gộp</span>
+            <strong className="rp-kpi-value">{vnd(totals.gross)}</strong>
           </div>
           <span className="rp-kpi-icon"><BarChart2 size={16} strokeWidth={1.65} aria-hidden="true" /></span>
         </div>
         <div className="rp-kpi-foot">
-          {profit
-            ? <><span className={marginPct > 0 ? 'rp-delta-up' : marginPct < 0 ? 'rp-delta-down' : 'rp-delta-neutral'}>{marginPct}% biên LN</span><span>· COGS {vnd(profit.summary.dishCogs)}</span></>
-            : <span>{profitError ? 'Không tải được dữ liệu lợi nhuận' : `Doanh thu gộp: ${vnd(totals.gross)}`}</span>}
+          {grossDelta != null
+            ? <><span className={grossDelta >= 0 ? 'rp-delta-up' : 'rp-delta-down'}>{grossDelta >= 0 ? `+${grossDelta}%` : `${grossDelta}%`}</span><span>Giảm &amp; hoàn: {vnd(totals.discount + totals.refunds)}</span></>
+            : <span>Giảm giá: {vnd(totals.discount)} · Hoàn: {vnd(totals.refunds)}</span>}
         </div>
       </div>
 
@@ -606,12 +552,12 @@ function TrendLineChart({ points, color, unit }: { points: { label: string; valu
   )
 }
 
-function FinancialMixChart({ totals, profit }: { totals: ReportTotals; profit: ProfitReportResponse | null }) {
+function FinancialMixChart({ totals }: { totals: ReportTotals }) {
   const items = [
     { label: 'DT gộp', value: totals.gross, color: '#64748B' },
+    { label: 'Giảm giá', value: totals.discount, color: '#94A3B8' },
+    { label: 'Hoàn tiền', value: totals.refunds, color: '#CBD5E1' },
     { label: 'DT thực', value: totals.net, color: '#0F172A' },
-    { label: 'Giá vốn', value: profit?.summary.totalCost ?? 0, color: '#94A3B8' },
-    { label: 'LN gộp', value: Math.max(0, profit?.summary.grossProfit ?? 0), color: '#0F766E' },
   ]
   const maxRaw = Math.max(0, ...items.map((x) => x.value))
   const max = maxRaw > 0 ? maxRaw : 100
@@ -627,7 +573,7 @@ function FinancialMixChart({ totals, profit }: { totals: ReportTotals; profit: P
   const bw = 34
 
   return (
-    <svg className="rp-svg" viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Biểu đồ cơ cấu doanh thu, giá vốn và lợi nhuận">
+    <svg className="rp-svg" viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Biểu đồ cơ cấu doanh thu và khấu trừ">
       {[0, 0.5, 1].map((t) => {
         const y = padT + plotH * (1 - t)
         const tick = maxRaw > 0 ? compactNum(max * t) : String(Math.round(100 * t))

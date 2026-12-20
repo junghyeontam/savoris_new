@@ -148,6 +148,7 @@ class CustomerAuthAndReviewTest extends IntegrationTestSupport {
             .andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
         String tokenB = JsonPath.read(regB, "$.accessToken");
+        Integer customerBId = JsonPath.read(regB, "$.customer.id");
 
         // Customer A completes a real dine-in order containing pho (kitchen cooks -> POS serves, pays & completes)
         StaffEntity kitchen = createStaff(StaffRole.KITCHEN, branch);
@@ -184,7 +185,22 @@ class CustomerAuthAndReviewTest extends IntegrationTestSupport {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$", hasSize(0)));
 
-        // Customer A reviews pho -> verifiedPurchase=true; Customer B reviews pho -> verifiedPurchase=false
+        // Eligible-dishes check: Customer A has pho, Customer B has none
+        mockMvc.perform(get("/customer/reviews/eligible-dishes").header("Authorization", "Bearer " + tokenA))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$", hasSize(1)))
+            .andExpect(jsonPath("$[0]").value(pho.getId()));
+        mockMvc.perform(get("/customer/reviews/eligible-dishes").header("Authorization", "Bearer " + tokenB))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$", hasSize(0)));
+
+        // Customer B CANNOT review pho before purchasing & completing an order containing it
+        mockMvc.perform(post("/customer/reviews").header("Authorization", "Bearer " + tokenB)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"menuItemId\":" + pho.getId() + ",\"rating\":3,\"comment\":\"Chưa mua thử\"}"))
+            .andExpect(status().isForbidden());
+
+        // Customer A reviews pho -> verifiedPurchase=true
         String revA = mockMvc.perform(post("/customer/reviews").header("Authorization", "Bearer " + tokenA)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"menuItemId\":" + pho.getId() + ",\"rating\":5,\"comment\":\"Tuyệt vời\"}"))
@@ -193,11 +209,28 @@ class CustomerAuthAndReviewTest extends IntegrationTestSupport {
             .andReturn().getResponse().getContentAsString();
         int reviewAId = JsonPath.read(revA, "$.id");
 
+        // Customer B completes a takeaway order containing pho -> now eligible and can review
+        String orderBBody = mockMvc.perform(post("/orders").with(as(cashier))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"branchId\":" + branch.getId() + ",\"orderType\":\"TAKEAWAY\",\"customerId\":" + customerBId
+                    + ",\"items\":[{\"menuItemId\":" + pho.getId() + ",\"quantity\":1}]}"))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        int orderBId = JsonPath.read(orderBBody, "$.id");
+        int itemBId = JsonPath.read(orderBBody, "$.items[0].id");
+        Number totalB = JsonPath.read(orderBBody, "$.totalAmount");
+        mockMvc.perform(put("/kitchen/items/" + itemBId + "/ready").with(as(kitchen))).andExpect(status().isOk());
+        mockMvc.perform(post("/payments").with(as(cashier))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"orderId\":" + orderBId + ",\"paymentMethod\":\"CASH\",\"cashReceived\":" + totalB + "}"))
+            .andExpect(status().isCreated());
+        mockMvc.perform(put("/orders/" + orderBId + "/takeaway/handover").with(as(cashier))).andExpect(status().isOk());
+
         String revB = mockMvc.perform(post("/customer/reviews").header("Authorization", "Bearer " + tokenB)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"menuItemId\":" + pho.getId() + ",\"rating\":3,\"comment\":\"Khá ổn\"}"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.verifiedPurchase").value(false))
+            .andExpect(jsonPath("$.verifiedPurchase").value(true))
             .andReturn().getResponse().getContentAsString();
         int reviewBId = JsonPath.read(revB, "$.id");
 

@@ -51,6 +51,7 @@ public interface OrderService {
     /** A discount the manager approved */
     void applyApprovedDiscount(ApprovalRequestEntity request);
     OrderResponse applyPromotionCode(Integer staffId, Integer orderId, String code);
+    OrderResponse applyLoyalty(Integer staffId, Integer orderId, Integer customerId, Integer pointsToUse);
     OrderResponse moveTable(Integer staffId, Integer orderId, Integer tableId);
     OrderResponse mergeInto(Integer staffId, Integer orderId, Integer targetOrderId);
     /** Splits a bill: the chosen dishes move to a new bill of the same table and party; both are priced again */

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { CalendarDays, Check, History, Plus, X } from 'lucide-react'
+import { BellRing, CalendarDays, Check, History, Plus, X } from 'lucide-react'
 import { ApiError, get, patch, post, put, subscribeEvents } from '../api/client'
 import type { ReservationHistoryLine, ReservationView, TableView, WaitlistEntryResponse } from '../api/admin-types'
 import { useAuth } from '../auth'
@@ -55,6 +55,7 @@ export function ReservationsPage() {
   const [date, setDate] = useState(day)
   const [status, setStatus] = useState('')
   const [rows, setRows] = useState<ReservationView[]>([])
+  const [pendingAll, setPendingAll] = useState<ReservationView[]>([])
   const [tables, setTables] = useState<TableView[]>([])
   const [waitlist, setWaitlist] = useState<WaitlistEntryResponse[]>([])
   const [wlName, setWlName] = useState('')
@@ -69,6 +70,9 @@ export function ReservationsPage() {
   const [fresh, setFresh] = useState<Set<number>>(() => new Set())
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const known = useRef<Set<number> | null>(null)
+  const branchesRef = useRef(branches)
+  branchesRef.current = branches
+  const branchIdsKey = branches.map((b) => b.id).join(',')
   const today = day()
 
   // The owner starts on the whole chain; a branch account only ever sees its own branch
@@ -84,7 +88,16 @@ export function ReservationsPage() {
     try {
       const query = new URLSearchParams({ date })
       if (status) query.set('status', status)
-      const next = await get<ReservationView[]>(branchId ? `/reservations/branch/${branchId}?${query}` : `/reservations?${query}`)
+      const pendingPromise: Promise<ReservationView[]> = branchId
+        ? get<ReservationView[]>(`/reservations/branch/${branchId}?status=PENDING`).catch(() => [])
+        : chainWide && branchesRef.current.length > 0
+          ? Promise.all(branchesRef.current.map((b) => get<ReservationView[]>(`/reservations/branch/${b.id}?status=PENDING`).catch(() => [] as ReservationView[])))
+              .then((lists) => lists.flat())
+          : Promise.resolve([])
+      const [next, allPending] = await Promise.all([
+        get<ReservationView[]>(branchId ? `/reservations/branch/${branchId}?${query}` : `/reservations?${query}`),
+        pendingPromise,
+      ])
       const ids = next.map((r) => r.id).filter((id): id is number => id != null)
       if (silent && known.current) {
         const added = ids.filter((id) => !known.current!.has(id))
@@ -95,9 +108,14 @@ export function ReservationsPage() {
       }
       known.current = new Set(ids)
       setRows(next)
+      setPendingAll(
+        allPending
+          .filter((r) => r.status === 'PENDING')
+          .sort((a, b) => (a.reservationDate ?? '').localeCompare(b.reservationDate ?? '')),
+      )
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Không tải được danh sách đặt bàn') }
     finally { if (!silent) setLoading(false) }
-  }, [branchId, chainWide, date, status])
+  }, [branchId, chainWide, branchIdsKey, date, status])
 
   useEffect(() => { known.current = null; setFresh(new Set()); void reload() }, [reload])
   useEffect(() => {
@@ -161,6 +179,8 @@ export function ReservationsPage() {
   const holding = rows.filter((r) => ['PENDING', 'CONFIRMED', 'CHECKED_IN', 'SEATED'].includes(r.status ?? ''))
   const totalGuests = holding.reduce((sum, r) => sum + (r.numberOfGuests ?? 0), 0)
   const pending = rows.filter((r) => r.status === 'PENDING').length
+  const visibleIds = new Set(rows.map((r) => r.id))
+  const pendingOutsideView = pendingAll.filter((r) => !visibleIds.has(r.id))
 
   return <div className="ap-page">
     <PageHeading
@@ -186,6 +206,91 @@ export function ReservationsPage() {
         <span className={`ap-live${live ? ' on' : ''}`} role="status">{live ? 'Trực tiếp · tự cập nhật khi khách đặt' : 'Đang kết nối lại… danh sách vẫn tự làm mới'}</span>
         <span>{wholeChain ? 'Toàn chuỗi' : branchLabel(branchId)} · {rows.length} lượt · {totalGuests} khách dự kiến{pending ? ` · ${pending} chờ xác nhận` : ''}</span>
       </div>
+      {pendingOutsideView.length > 0 && (
+        <section
+          aria-label="Yêu cầu đặt bàn chờ xác nhận ở ngày khác"
+          style={{
+            marginBottom: 14,
+            padding: '12px 14px',
+            borderRadius: 10,
+            border: '1px solid #FCD34D',
+            background: '#FFFBEB',
+            display: 'grid',
+            gap: 8,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: '#92400E' }}>
+            <BellRing size={15} aria-hidden="true" />
+            <span>Có {pendingOutsideView.length} yêu cầu đặt bàn chờ xác nhận ở ngày khác / ngoài bộ lọc hiện tại</span>
+          </div>
+          <div style={{ display: 'grid', gap: 6 }}>
+            {pendingOutsideView.map((r) => {
+              const resDay = r.reservationDate?.slice(0, 10) ?? ''
+              const dayLabel = resDay.length === 10 ? `${resDay.slice(8, 10)}/${resDay.slice(5, 7)}` : '—'
+              return (
+                <div
+                  key={`pending-${r.id}`}
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    padding: '8px 10px',
+                    borderRadius: 8,
+                    background: '#FFFFFF',
+                    border: '1px solid #FDE68A',
+                    fontSize: 13,
+                  }}
+                >
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                    <strong>{time(r.reservationDate)} · {dayLabel}</strong>
+                    {wholeChain && <span className="ad-muted">{branchLabel(r.branchId)}</span>}
+                    <span>{r.customerName ?? `Đặt bàn #${r.id}`}</span>
+                    <span className="ad-muted">{r.customerPhone} · {r.numberOfGuests} khách</span>
+                    {r.holdExpiresAt && (
+                      <span style={{ fontSize: 12, color: '#B45309' }}>
+                        Giữ chỗ tới {r.holdExpiresAt.slice(11, 16)} {r.holdExpiresAt.slice(8, 10)}/{r.holdExpiresAt.slice(5, 7)}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    {resDay && (
+                      <button
+                        type="button"
+                        className="ap-text-button"
+                        onClick={() => { setDate(resDay); setStatus('') }}
+                      >
+                        Xem ngày {dayLabel}
+                      </button>
+                    )}
+                    {manage && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className="ap-text-button"
+                          onClick={() => void run(() => put(`/reservations/${r.id}/confirm`, {}))}
+                        >
+                          <Check size={14} /> Xác nhận
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className="ap-text-button"
+                          onClick={() => setDialog({ kind: 'reject', row: r })}
+                        >
+                          Từ chối
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
       <div className="ap-table-wrap"><table className="ap-table"><thead><tr><th>Giờ</th>{wholeChain && <th>Chi nhánh</th>}<th>Khách</th><th>Số khách</th><th>Bàn</th><th>Ghi chú</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
         <tbody>{rows.map((r) => {
           const act = actionsFor(r, today)

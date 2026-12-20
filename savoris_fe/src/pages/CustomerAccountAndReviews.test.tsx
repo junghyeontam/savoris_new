@@ -27,6 +27,7 @@ vi.mock('../api/customer-client', async () => {
     fetchMyOrders: vi.fn(),
     fetchReviewSummary: vi.fn(),
     fetchDishReviews: vi.fn(),
+    fetchEligibleReviewDishIds: vi.fn(),
     submitDishReview: vi.fn(),
     deleteDishReview: vi.fn(),
   }
@@ -40,6 +41,7 @@ describe('Customer account & dish reviews in dark-luxury UI', () => {
   })
 
   beforeEach(() => {
+    vi.mocked(customerClient.fetchEligibleReviewDishIds).mockResolvedValue([101])
     vi.mocked(customerClient.fetchReviewSummary).mockResolvedValue({
       '101': { count: 2, average: 4.5 },
     })
@@ -165,6 +167,35 @@ describe('Customer account & dish reviews in dark-luxury UI', () => {
       rating: 4,
       comment: 'Rất ngon!',
     }))
+  })
+
+  it('hides review form and instructs customer to complete an order when dish has not been purchased', async () => {
+    customerClient.saveCustomerSession({
+      accessToken: 'cust-token',
+      customer: {
+        id: 9,
+        fullName: 'Khách Mới',
+        phone: '0909888777',
+        points: 0,
+        totalSpent: 0,
+        tier: 'BRONZE',
+        earnMultiplier: 1.0,
+        nextTier: 'SILVER',
+        spendToNextTier: 5000000,
+      },
+    })
+    vi.mocked(customerClient.fetchEligibleReviewDishIds).mockResolvedValue([])
+    vi.mocked(customerClient.fetchDishReviews).mockResolvedValue({ menuItemId: 101, count: 0, average: 0, reviews: [] })
+    vi.mocked(get).mockResolvedValue({
+      categories: [{ id: 1, name: 'Món chính' }],
+      dishes: [{ id: 101, categoryId: 1, name: 'Phở bò đặc biệt', description: 'Nước dùng ninh xương 18 giờ', price: 120000 }],
+    } as never)
+
+    render(<MemoryRouter><SiteMenuShowcase /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: /Phở bò đặc biệt/ }))
+
+    expect(await screen.findByText(/Bạn cần đặt và hoàn thành đơn có món này để gửi đánh giá/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Gửi đánh giá' })).not.toBeInTheDocument()
   })
 
   it('keeps customer signed in when changePassword returns 401 INVALID_CREDENTIALS and validates confirm password', async () => {

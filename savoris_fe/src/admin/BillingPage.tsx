@@ -1,8 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Ban, Check, CheckCircle2, Copy, Download, FileSpreadsheet, Landmark, Maximize2, Printer, QrCode, RefreshCw, Scissors, ShoppingBag, Undo2, Wallet, X } from 'lucide-react'
+import { AlertTriangle, Award, Ban, Check, CheckCircle2, Copy, Download, FileSpreadsheet, Landmark, Maximize2, Printer, QrCode, RefreshCw, Scissors, Search, ShoppingBag, Undo2, Wallet, X } from 'lucide-react'
 import { ApiError, get, post, postWithHeaders, put, subscribeEvents } from '../api/client'
 import { mediaUrl } from '../api/site'
-import type { OrderResponse } from '../api/types'
+import type { CustomerResponse, OrderResponse } from '../api/types'
 import type { ApprovalResponse, CashSessionResponse, InvoiceResponse, OrderVietQrResponse } from '../api/admin-types'
 import { useAuth } from '../auth'
 import { ErrorNotice } from '../components/Feedback'
@@ -222,8 +222,25 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
   const toast = useToast()
   const [percent, setPercent] = useState('')
   const [reason, setReason] = useState('')
+  const [memberPhone, setMemberPhone] = useState('')
+  const [member, setMember] = useState<CustomerResponse | null>(null)
+  const [pointsInput, setPointsInput] = useState(order.pointsUsed ? String(order.pointsUsed) : '')
+  const [loyaltyBusy, setLoyaltyBusy] = useState(false)
   const [method, setMethod] = useState<'CASH' | 'CARD' | 'BANK_TRANSFER'>(order.payMethod === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : 'CASH')
   useEffect(() => { setMethod(order.payMethod === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : 'CASH') }, [order.id, order.payMethod])
+  useEffect(() => {
+    setPointsInput(order.pointsUsed ? String(order.pointsUsed) : '')
+    if (!order.customerId) {
+      setMember(null)
+      setMemberPhone('')
+      return
+    }
+    let active = true
+    void get<CustomerResponse>(`/customers/${order.customerId}`)
+      .then((c) => { if (active) setMember(c) })
+      .catch(() => { if (active) setMember(null) })
+    return () => { active = false }
+  }, [order.id, order.customerId, order.pointsUsed])
   const [splitMode, setSplitMode] = useState(false)
   const [splitMethod2, setSplitMethod2] = useState<'CASH' | 'CARD' | 'BANK_TRANSFER'>('CARD')
   const [splitAmount1, setSplitAmount1] = useState('')
@@ -339,6 +356,40 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
       await onChanged()
     } catch (e) { toast(e instanceof ApiError ? e.message : 'Không giảm giá được', true) }
   }
+  const currentPointsUsed = order.pointsUsed ?? 0
+  const memberAvailableTotal = (member?.points ?? 0) + (member && member.id === order.customerId ? currentPointsUsed : 0)
+  const maxBillPoints = Math.floor(Math.max(0, (order.subtotal ?? 0) - (order.discountAmount ?? 0)) / 1000)
+  const maxLoyaltyPoints = Math.min(memberAvailableTotal, maxBillPoints)
+
+  async function lookupMember() {
+    if (!memberPhone.trim()) return
+    setLoyaltyBusy(true)
+    try {
+      const found = await get<CustomerResponse>(`/customers/by-phone?phone=${encodeURIComponent(memberPhone.trim())}`)
+      setMember(found)
+      setPointsInput('')
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'Không tìm thấy hội viên với SĐT này', true)
+    } finally {
+      setLoyaltyBusy(false)
+    }
+  }
+
+  async function applyMemberLoyalty(targetPoints?: number) {
+    if (!member || loyaltyBusy) return
+    const pts = targetPoints != null ? targetPoints : Math.max(0, Math.min(maxLoyaltyPoints, Number(pointsInput) || 0))
+    setLoyaltyBusy(true)
+    try {
+      await put<OrderResponse>(`/orders/${order.id}/loyalty`, { customerId: member.id, pointsToUse: pts })
+      setPointsInput(pts > 0 ? String(pts) : '')
+      toast(pts > 0 ? `Đã đổi ${pts} điểm (−${vnd(pts * 1000)})` : `Đã gắn hội viên ${member.fullName ?? member.phone}`)
+      await onChanged()
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'Không áp dụng được điểm thưởng', true)
+    } finally {
+      setLoyaltyBusy(false)
+    }
+  }
   async function pay() {
     if (payBusy) return
     setPayBusy(true)
@@ -414,6 +465,90 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
     </div>
 
     {!paid && <>
+      {order.status === 'OPEN' && (
+        <div
+          style={{
+            display: 'grid',
+            gap: 8,
+            padding: '10px 12px',
+            marginBottom: 12,
+            borderRadius: 8,
+            background: '#F8FAFC',
+            border: '1px solid #E2E8F0',
+            fontSize: 13,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <Award size={15} aria-hidden="true" /> Hội viên &amp; Đổi điểm
+            </strong>
+            {member && (
+              <span style={{ color: '#475569' }}>
+                <strong>{member.fullName ?? member.phone}</strong> · khả dụng <b>{memberAvailableTotal}</b> điểm (tối đa cho hóa đơn: <b>{maxLoyaltyPoints}</b> điểm)
+              </span>
+            )}
+          </div>
+          {!member ? (
+            <div className="ad-row" style={{ gap: 8, padding: 0 }}>
+              <input
+                aria-label="SĐT hội viên đổi điểm"
+                inputMode="tel"
+                placeholder="Nhập SĐT hội viên để tích / đổi điểm…"
+                value={memberPhone}
+                onChange={(e) => setMemberPhone(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && void lookupMember()}
+                style={{ flex: 1, minWidth: 180 }}
+              />
+              <button type="button" className="ap-secondary" disabled={loyaltyBusy || !memberPhone.trim()} onClick={() => void lookupMember()}>
+                <Search size={14} /> Tra hội viên
+              </button>
+            </div>
+          ) : (
+            <div className="ad-row" style={{ gap: 8, padding: 0, flexWrap: 'wrap', alignItems: 'center' }}>
+              <input
+                aria-label="Số điểm muốn đổi"
+                type="number"
+                min={0}
+                max={maxLoyaltyPoints}
+                placeholder="Số điểm đổi"
+                value={pointsInput}
+                onChange={(e) => setPointsInput(readIntInput(e, { max: maxLoyaltyPoints }))}
+                style={{ width: 120 }}
+              />
+              <button
+                type="button"
+                className="ap-secondary"
+                disabled={loyaltyBusy || maxLoyaltyPoints <= 0}
+                onClick={() => setPointsInput(String(maxLoyaltyPoints))}
+              >
+                Dùng tối đa ({maxLoyaltyPoints})
+              </button>
+              <button
+                type="button"
+                disabled={loyaltyBusy}
+                onClick={() => void applyMemberLoyalty()}
+              >
+                Áp dụng điểm
+              </button>
+              {currentPointsUsed > 0 && (
+                <button
+                  type="button"
+                  className="ap-secondary"
+                  disabled={loyaltyBusy}
+                  onClick={() => void applyMemberLoyalty(0)}
+                >
+                  Bỏ dùng điểm
+                </button>
+              )}
+              {!order.customerId && (
+                <button type="button" className="ap-text-button" onClick={() => { setMember(null); setPointsInput('') }}>
+                  Đổi khách
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       {isTakeaway && (order.status === 'AWAITING_PAYMENT' || order.takeawayStage === 'PENDING') && (
         <div
           style={{

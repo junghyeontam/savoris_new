@@ -312,6 +312,7 @@ export interface GuestMenuCategory {
 }
 
 export interface GuestOrderItem {
+  menuItemId?: number;
   itemName?: string;
   quantity?: number;
   amount?: number;
@@ -891,6 +892,7 @@ export interface WebTakeawayResponse {
   bankAccount?: BankAccount;
   autoConfirm?: boolean;
   canCancel?: boolean;
+  paymentExpiresAt?: string;
 }
 
 export interface TakeawayEstimateResponse {

@@ -18,12 +18,12 @@ vi.mock('../auth', () => ({
   }),
 }))
 
-describe('ReportsPage profit & cost tab', () => {
+describe('ReportsPage revenue summary', () => {
   beforeEach(() => {
     getMock.mockReset()
   })
 
-  it('loads and displays dish COGS, waste cost, gross profit and coverage', async () => {
+  it('loads and displays revenue totals and dish breakdown without gross profit', async () => {
     getMock.mockImplementation((path: string) => {
       if (path.startsWith('/reports/revenue')) {
         return Promise.resolve({
@@ -31,7 +31,7 @@ describe('ReportsPage profit & cost tab', () => {
           to: '2026-11-25',
           group: 'DAY',
           branchId: 1,
-          totals: { gross: 320000, discount: 0, refunds: 0, net: 320000, invoices: 1, averageBill: 320000 },
+          totals: { gross: 350000, discount: 30000, refunds: 0, net: 320000, invoices: 1, averageBill: 320000 },
           previous: null,
           series: [],
           byBranch: [],
@@ -42,67 +42,28 @@ describe('ReportsPage profit & cost tab', () => {
           byOrderType: [],
         })
       }
-      if (path.startsWith('/reports/profit')) {
-        return Promise.resolve({
-          from: '2026-11-25',
-          to: '2026-11-25',
-          branchId: 1,
-          summary: {
-            netRevenue: 320000,
-            dishCogs: 200000,
-            wasteCost: 100000,
-            totalCost: 300000,
-            grossProfit: 20000,
-            grossMarginPercent: 6.3,
-            itemsWithCost: 2,
-            totalItems: 2,
-            costCoveragePercent: 100.0,
-          },
-          byBranch: [],
-          byDish: [
-            { menuItemId: 1, name: 'Phở bò', category: 'Món chính', quantity: 2, revenue: 320000, cogs: 200000, grossProfit: 120000, grossMarginPercent: 37.5, costKnown: true },
-          ],
-        })
-      }
       return Promise.resolve({})
     })
 
     render(<ReportsPage />)
-    const tab = await screen.findByRole('tab', { name: 'Giá vốn & lợi nhuận' })
-    fireEvent.click(tab)
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Báo cáo Doanh thu' })).toBeInTheDocument()
+      expect(screen.queryByText('Lợi nhuận gộp')).not.toBeInTheDocument()
+      expect(screen.queryByRole('tab', { name: 'Giá vốn & lợi nhuận' })).not.toBeInTheDocument()
+    })
+
+    const dishTab = await screen.findByRole('tab', { name: 'Món ăn' })
+    fireEvent.click(dishTab)
 
     await waitFor(() => {
-      expect(screen.getByText('Giá vốn món (COGS)')).toBeInTheDocument()
-      expect(screen.getByText('Chi phí hao hụt / hủy')).toBeInTheDocument()
-      expect(screen.getByText(/Biên 6\.3% · độ phủ giá vốn 100%/)).toBeInTheDocument()
       expect(screen.getByText('Phở bò')).toBeInTheDocument()
     })
   })
 
-  it('shows dash instead of net revenue when profit endpoint fails', async () => {
-    getMock.mockImplementation((path: string) => {
-      if (path.startsWith('/reports/revenue')) {
-        return Promise.resolve({
-          from: '2026-11-25',
-          to: '2026-11-25',
-          group: 'DAY',
-          branchId: 1,
-          totals: { gross: 500000, discount: 0, refunds: 0, net: 500000, invoices: 2, averageBill: 250000 },
-          previous: null,
-          series: [],
-          byBranch: [],
-          byPaymentMethod: [],
-          byDish: [],
-          byCategory: [],
-          byHour: [],
-          byOrderType: [],
-        })
-      }
-      return Promise.reject(new Error('profit error'))
-    })
+  it('displays error notice when revenue endpoint fails', async () => {
+    getMock.mockRejectedValue(new Error('revenue error'))
 
     render(<ReportsPage />)
-    await screen.findByText('Không tải được dữ liệu lợi nhuận')
-    expect(screen.getByText('—')).toBeInTheDocument()
+    await screen.findByText('Không tải được báo cáo')
   })
 })

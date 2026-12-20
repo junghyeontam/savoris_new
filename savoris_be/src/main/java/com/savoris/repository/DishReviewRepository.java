@@ -31,4 +31,10 @@ public interface DishReviewRepository extends JpaRepository<DishReviewEntity, In
         + "and o.status = com.savoris.constant.OrderStatus.COMPLETED "
         + "and i.status <> com.savoris.constant.OrderItemStatus.CANCELLED")
     boolean hasCompletedPurchase(@Param("customerId") Integer customerId, @Param("menuItemId") Integer menuItemId);
+
+    @Query("select distinct i.menuItemId from OrderItemEntity i join OrderEntity o on o.id = i.orderId "
+        + "where o.customerId = :customerId "
+        + "and o.status = com.savoris.constant.OrderStatus.COMPLETED "
+        + "and i.status <> com.savoris.constant.OrderItemStatus.CANCELLED")
+    List<Integer> findPurchasedMenuItemIds(@Param("customerId") Integer customerId);
 }

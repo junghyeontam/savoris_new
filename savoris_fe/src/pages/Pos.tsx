@@ -741,7 +741,6 @@ function OrderColumn(props: {
   const [newName, setNewName] = useState('')
   const [notFound, setNotFound] = useState(false)
   const [pointsText, setPointsText] = useState('')
-  const points = Math.max(0, Math.min(customer?.points ?? 0, Number(pointsText) || 0))
   const [promo, setPromo] = useState('')
   const [promoCheck, setPromoCheck] = useState<PromotionCheckResponse | null>(null)
 
@@ -755,6 +754,9 @@ function OrderColumn(props: {
 
   const priceOf = (id: number) => menu.find((m) => m.menuItemId === id)
   const draftSubtotal = draft.reduce((s, l) => s + (priceOf(l.menuItemId)?.price ?? 0) * l.quantity, 0)
+  const maxOrderPoints = Math.floor(Math.max(0, draftSubtotal - (promoCheck?.discount ?? 0)) / 1000)
+  const maxUsablePoints = Math.min(customer?.points ?? 0, maxOrderPoints)
+  const points = Math.max(0, Math.min(maxUsablePoints, Number(pointsText) || 0))
   const paid    = Boolean(order?.paid) || payment.data?.status === 'PAID'
   const awaiting = order?.status === 'AWAITING_PAYMENT'
   const isMaintenance = tableStatus === 'MAINTENANCE'
@@ -1061,13 +1063,19 @@ function OrderColumn(props: {
             </div>
           )}
           {canManageCustomer && customer && (customer.points ?? 0) > 0 && (
-            <label className="row" style={{ fontSize: 'var(--fs-14)' }}>
-              Dùng điểm
-              <input className="input num" type="number" min={0} max={customer.points} placeholder="0" value={pointsText}
-                onChange={(e) => setPointsText(readIntInput(e, { max: customer.points ?? 0 }))}
-                style={{ width: 100, flex: 'none' }} />
+            <div className="row" style={{ fontSize: 'var(--fs-14)', flexWrap: 'wrap' }}>
+              <label className="row" style={{ gap: 6 }}>
+                Dùng điểm
+                <input className="input num" type="number" min={0} max={maxUsablePoints} placeholder="0" value={pointsText}
+                  onChange={(e) => setPointsText(readIntInput(e, { max: maxUsablePoints }))}
+                  style={{ width: 90, flex: 'none' }} />
+              </label>
+              <button type="button" className="btn btn-sm" disabled={maxUsablePoints <= 0}
+                onClick={() => setPointsText(String(maxUsablePoints))}>
+                Dùng tối đa ({maxUsablePoints})
+              </button>
               <span className="muted">= {money(points * 1000)}</span>
-            </label>
+            </div>
           )}
           {canApplyDiscount && <div className="row">
             <Ticket size={18} aria-hidden="true" className="muted" />
@@ -1141,12 +1149,14 @@ function MoneyProof({ order, draftSubtotal, draftDiscount, draftPoints }: {
 }) {
   if (!order && draftSubtotal === 0) return null
   if (!order) {
+    const draftAfter = Math.max(0, draftSubtotal - draftDiscount - draftPoints * 1000)
     return (
       <div className="money-proof">
         <div className="mrow"><span>Tạm tính</span><span>{money(draftSubtotal)}</span></div>
         {draftDiscount > 0 && <div className="mrow minus"><span>Khuyến mãi</span><span>−{money(draftDiscount)}</span></div>}
         {draftPoints > 0 && <div className="mrow minus"><span>Điểm ({draftPoints})</span><span>−{money(draftPoints * 1000)}</span></div>}
         <div className="mrow"><span>VAT</span><span>tính khi gửi bếp</span></div>
+        <div className="total"><span>Dự kiến (chưa VAT)</span><strong className="num">{money(draftAfter)}</strong></div>
       </div>
     )
   }

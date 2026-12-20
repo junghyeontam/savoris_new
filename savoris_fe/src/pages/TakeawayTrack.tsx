@@ -1,7 +1,8 @@
-import { ArrowLeft, BellRing, Check, Clock, Copy, ExternalLink, Landmark, MapPin, PartyPopper, ShoppingBag, Wallet, XCircle } from 'lucide-react'
+import { ArrowLeft, BellRing, Check, Clock, Copy, ExternalLink, Landmark, MapPin, PartyPopper, ShoppingBag, Star, Wallet, XCircle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError, get, post } from '../api/client'
+import { getCustomerSession, onCustomerSessionChange, submitDishReview, type CustomerSession } from '../api/customer-client'
 import { formatBranchAddress, mediaUrl, publicBranchDisplayName } from '../api/site'
 import type { TakeawayStage, WebTakeawayResponse } from '../api/types'
 import { DishThumb } from '../components/DishThumb'
@@ -56,6 +57,48 @@ export function TakeawayTrack() {
   const [push, setPush] = useState<PushState>(initialPushState)
   const [claiming, setClaiming] = useState(false)
   const [cancelling, setCancelling] = useState(false)
+  const [customerSession, setCustomerSession] = useState<CustomerSession | null>(getCustomerSession)
+  const [reviewingDishId, setReviewingDishId] = useState<number | null>(null)
+  const [reviewRating, setReviewRating] = useState(5)
+  const [reviewComment, setReviewComment] = useState('')
+  const [reviewBusy, setReviewBusy] = useState(false)
+  const [reviewedDishIds, setReviewedDishIds] = useState<Record<number, number>>({})
+  const [remainingSec, setRemainingSec] = useState<number | null>(null)
+  const expiredReloadedRef = useRef(false)
+  useEffect(() => onCustomerSessionChange(setCustomerSession), [])
+
+  const expiresIso = order.data?.paymentExpiresAt
+    ?? (order.data?.status === 'AWAITING_PAYMENT' && order.data?.createdAt
+      ? new Date(Date.parse(order.data.createdAt) + 15 * 60_000).toISOString()
+      : null)
+  const needsCountdown = Boolean(
+    order.data && order.data.status === 'AWAITING_PAYMENT' && !order.data.paid
+    && order.data.payMethod === 'BANK_TRANSFER' && expiresIso,
+  )
+
+  useEffect(() => {
+    expiredReloadedRef.current = false
+    if (!needsCountdown || !expiresIso) {
+      setRemainingSec(null)
+      return
+    }
+    const deadlineMs = Date.parse(expiresIso)
+    if (!Number.isFinite(deadlineMs)) {
+      setRemainingSec(null)
+      return
+    }
+    const tick = () => {
+      const secs = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000))
+      setRemainingSec(secs)
+      if (secs === 0 && !expiredReloadedRef.current) {
+        expiredReloadedRef.current = true
+        void order.reload()
+      }
+    }
+    tick()
+    const timer = window.setInterval(tick, 1000)
+    return () => window.clearInterval(timer)
+  }, [needsCountdown, expiresIso, order.reload])
 
   const liveItems = (order.data?.items ?? []).filter((i) => i.status !== 'CANCELLED')
   const ready =
@@ -162,6 +205,22 @@ export function TakeawayTrack() {
     } catch {
       setPush('idle')
       toast('Chưa bật được thông báo trên trình duyệt này', true)
+    }
+  }
+
+  async function sendDishReview(menuItemId: number) {
+    setReviewBusy(true)
+    try {
+      await submitDishReview({ menuItemId, rating: reviewRating, comment: reviewComment.trim() || undefined })
+      setReviewedDishIds((prev) => ({ ...prev, [menuItemId]: reviewRating }))
+      setReviewingDishId(null)
+      setReviewRating(5)
+      setReviewComment('')
+      toast('Cảm ơn bạn đã đánh giá món ăn!')
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'Chưa gửi được đánh giá', true)
+    } finally {
+      setReviewBusy(false)
     }
   }
 
@@ -292,6 +351,19 @@ export function TakeawayTrack() {
                 <section className="trk-card trk-transfer">
                   <div className="trk-card-head" style={{ marginBottom: 0 }}>
                     <h2><Landmark size={17} aria-hidden="true" /> Chuyển khoản VietQR</h2>
+                    {remainingSec !== null && (
+                      <span
+                        role="timer"
+                        aria-label="Thời gian chuyển khoản còn lại"
+                        className={`trk-pill ${remainingSec <= 180 ? 'trk-pill--bad' : 'trk-pill--warn'}`}
+                        style={{ fontVariantNumeric: 'tabular-nums' }}
+                      >
+                        <Clock size={12} aria-hidden="true" />{' '}
+                        {remainingSec > 0
+                          ? `Còn ${String(Math.floor(remainingSec / 60)).padStart(2, '0')}:${String(remainingSec % 60).padStart(2, '0')}`
+                          : o.transferClaimed ? 'Đang chờ quầy kiểm tra' : 'Đã hết hạn 15 phút'}
+                      </span>
+                    )}
                   </div>
                   {o.transferQrUrl ? (
                     <div className="trk-qr-frame">
@@ -414,23 +486,82 @@ export function TakeawayTrack() {
                 </div>
 
                 <div className="trk-items">
-                  {(o.items ?? []).map((i, n) => (
-                    <div key={n} className={`trk-item${i.status === 'CANCELLED' ? ' is-cancelled' : ''}`}>
-                      <DishThumb src={i.imageUrl} name={i.itemName} size="sm" />
-                      <div className="trk-item-info">
-                        <span className="trk-item-name">{i.quantity} × {i.itemName}</span>
-                        {i.notes && <span className="trk-item-note">Ghi chú: {i.notes}</span>}
-                      </div>
-                      <div className="trk-item-right">
-                        <span className="trk-item-price">{money(i.amount)}</span>
-                        {o.status !== 'AWAITING_PAYMENT' && i.status && (
-                          <span className={`trk-pill ${ITEM_PILL_CLASS[i.status] ?? ''}`}>
-                            {i.status === 'READY' ? 'Xong' : ITEM_STATUS_LABEL[i.status]}
-                          </span>
+                  {(o.items ?? []).map((i, n) => {
+                    const canRateDish = step === 5 && !cancelled && i.status !== 'CANCELLED' && Boolean(i.menuItemId) && Boolean(customerSession)
+                    const ratedStars = i.menuItemId ? reviewedDishIds[i.menuItemId] : undefined
+                    const isReviewing = i.menuItemId != null && reviewingDishId === i.menuItemId
+                    return (
+                      <div key={n} style={{ display: 'grid', gap: 8 }}>
+                        <div className={`trk-item${i.status === 'CANCELLED' ? ' is-cancelled' : ''}`}>
+                          <DishThumb src={i.imageUrl} name={i.itemName} size="sm" />
+                          <div className="trk-item-info">
+                            <span className="trk-item-name">{i.quantity} × {i.itemName}</span>
+                            {i.notes && <span className="trk-item-note">Ghi chú: {i.notes}</span>}
+                            {canRateDish && (
+                              <div style={{ marginTop: 6 }}>
+                                {ratedStars ? (
+                                  <span className="trk-pill trk-pill--ok"><Star size={12} fill="currentColor" aria-hidden="true" /> Đã đánh giá {ratedStars}★</span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="trk-btn"
+                                    style={{ padding: '4px 10px', fontSize: 12 }}
+                                    onClick={() => { setReviewingDishId(isReviewing ? null : i.menuItemId!); setReviewRating(5); setReviewComment('') }}
+                                  >
+                                    <Star size={12} aria-hidden="true" /> {isReviewing ? 'Đóng' : 'Đánh giá món'}
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                          <div className="trk-item-right">
+                            <span className="trk-item-price">{money(i.amount)}</span>
+                            {o.status !== 'AWAITING_PAYMENT' && i.status && (
+                              <span className={`trk-pill ${ITEM_PILL_CLASS[i.status] ?? ''}`}>
+                                {i.status === 'READY' ? 'Xong' : ITEM_STATUS_LABEL[i.status]}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        {isReviewing && i.menuItemId && (
+                          <form
+                            style={{ display: 'grid', gap: 8, padding: '10px 12px', borderRadius: 10, border: '1px solid rgba(212, 175, 55, 0.25)', background: 'rgba(255,255,255,0.03)' }}
+                            onSubmit={(e) => { e.preventDefault(); void sendDishReview(i.menuItemId!) }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }} role="radiogroup" aria-label={`Đánh giá ${i.itemName}`}>
+                              {[1, 2, 3, 4, 5].map((star) => (
+                                <button
+                                  key={star}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={reviewRating === star}
+                                  aria-label={`${star} sao`}
+                                  style={{ background: 'none', border: 0, cursor: 'pointer', color: star <= reviewRating ? '#d4af37' : '#64748b', padding: 2 }}
+                                  onClick={() => setReviewRating(star)}
+                                >
+                                  <Star size={18} fill={star <= reviewRating ? 'currentColor' : 'none'} />
+                                </button>
+                              ))}
+                            </div>
+                            <textarea
+                              rows={2}
+                              maxLength={1000}
+                              value={reviewComment}
+                              onChange={(e) => setReviewComment(e.target.value)}
+                              placeholder="Chia sẻ cảm nhận của bạn về món ăn…"
+                              style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.14)', background: 'rgba(0,0,0,0.28)', color: 'inherit', fontSize: 13 }}
+                            />
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                              <button type="button" className="trk-btn" disabled={reviewBusy} onClick={() => setReviewingDishId(null)}>Hủy</button>
+                              <button type="submit" className="trk-btn trk-btn--gold" disabled={reviewBusy}>
+                                {reviewBusy ? 'Đang gửi…' : 'Gửi đánh giá'}
+                              </button>
+                            </div>
+                          </form>
                         )}
                       </div>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
 
                 {o.notes && <p className="trk-order-note">Ghi chú đơn: {o.notes}</p>}

@@ -13,7 +13,7 @@ public class TakeawayExpiryJob {
 
     private final OrderService orderService;
 
-    @Value("${savoris.takeaway.payment-timeout-minutes:30}")
+    @Value("${savoris.takeaway.payment-timeout-minutes:15}")
     private int timeoutMinutes;
 
     @Scheduled(fixedDelay = 60_000, initialDelay = 60_000)

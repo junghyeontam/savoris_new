@@ -251,6 +251,29 @@ class WebsiteEndToEndBusinessLogicTest extends IntegrationTestSupport {
             .andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
         String customerToken = JsonPath.read(regJson, "$.accessToken");
+        Integer customerId = JsonPath.read(regJson, "$.customer.id");
+
+        // Blocked before purchasing dishA
+        mockMvc.perform(post("/customer/reviews")
+                .header("Authorization", "Bearer " + customerToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"menuItemId\":" + dishA.getId() + ",\"rating\":4,\"comment\":\"Chưa mua\"}"))
+            .andExpect(status().isForbidden());
+
+        // Complete an order for this customer containing dishA
+        ensureCashSessionOpen(cashier);
+        String ordJson = mockMvc.perform(post("/orders").with(as(cashier))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"branchId\":" + branch.getId() + ",\"orderType\":\"TAKEAWAY\",\"customerId\":" + customerId
+                    + ",\"items\":[{\"menuItemId\":" + dishA.getId() + ",\"quantity\":1}]}"))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        int ordId = JsonPath.read(ordJson, "$.id");
+        int ordItemId = JsonPath.read(ordJson, "$.items[0].id");
+        Number ordTotal = JsonPath.read(ordJson, "$.totalAmount");
+        mockMvc.perform(put("/kitchen/items/" + ordItemId + "/ready").with(as(chef))).andExpect(status().isOk());
+        pay(cashier, ordId, ordTotal.longValue()).andExpect(status().isCreated());
+        mockMvc.perform(put("/orders/" + ordId + "/takeaway/handover").with(as(cashier))).andExpect(status().isOk());
 
         String revJson = mockMvc.perform(post("/customer/reviews")
                 .header("Authorization", "Bearer " + customerToken)

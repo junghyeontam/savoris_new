@@ -6,6 +6,7 @@ import { mediaUrl } from '../../api/site'
 import {
   deleteDishReview,
   fetchDishReviews,
+  fetchEligibleReviewDishIds,
   fetchReviewSummary,
   getCustomerSession,
   onCustomerSessionChange,
@@ -126,6 +127,7 @@ function CategorySection({ category, dishes, ratings, index, total, onOpen }: { 
 function DishDialog({ dish, categoryName, branch, onClose, onOrderTakeaway, onReviewsChanged }: { dish: MenuDish | null; categoryName?: string; branch?: WebsiteBranch; onClose: () => void; onOrderTakeaway: (dish: MenuDish, categoryName?: string) => void; onReviewsChanged: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [customerSession, setCustomerSession] = useState<CustomerSession | null>(getCustomerSession)
+  const [eligibleDishIds, setEligibleDishIds] = useState<number[] | null>(null)
   const [feed, setFeed] = useState<DishReviewFeed | null>(null)
   const [rating, setRating] = useState(5)
   const [comment, setComment] = useState('')
@@ -165,7 +167,15 @@ function DishDialog({ dish, categoryName, branch, onClose, onOrderTakeaway, onRe
     setConfirmDeleteId(null)
     if (!dish) { setFeed(null); return }
     void loadFeed(dish.id)
-  }, [dish, loadFeed])
+    if (customerSession) {
+      let active = true
+      void fetchEligibleReviewDishIds()
+        .then((ids) => { if (active) setEligibleDishIds(Array.isArray(ids) ? ids : []) })
+        .catch(() => { if (active) setEligibleDishIds([]) })
+      return () => { active = false }
+    }
+    setEligibleDishIds(null)
+  }, [dish, customerSession, loadFeed])
 
   async function handleReviewSubmit(e: FormEvent) {
     e.preventDefault()
@@ -234,6 +244,7 @@ function DishDialog({ dish, categoryName, branch, onClose, onOrderTakeaway, onRe
           </div>
 
           {customerSession ? (
+            (eligibleDishIds === null || eligibleDishIds.includes(dish.id) || Boolean(feed?.reviews.some((r) => r.customerId === customerSession.customer.id))) ? (
             <form className="svm-review-form" onSubmit={handleReviewSubmit}>
               <div className="svm-star-picker" role="radiogroup" aria-label="Chọn số sao">
                 {[1, 2, 3, 4, 5].map((star) => (
@@ -264,6 +275,11 @@ function DishDialog({ dish, categoryName, branch, onClose, onOrderTakeaway, onRe
                 </button>
               </div>
             </form>
+            ) : (
+              <p className="svm-review-login">
+                Bạn cần đặt và hoàn thành đơn có món này để gửi đánh giá.
+              </p>
+            )
           ) : (
             <p className="svm-review-login">
               <Link className="sv-text-link" to="/tai-khoan" onClick={onClose}>Đăng nhập hội viên để đánh giá món này</Link>
