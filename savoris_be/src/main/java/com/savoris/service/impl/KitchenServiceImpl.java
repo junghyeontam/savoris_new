@@ -68,18 +68,24 @@ public class KitchenServiceImpl implements KitchenService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<KitchenTicketResponse> getQueue(Integer staffId, Integer branchId, KitchenStation station) {
+    public List<KitchenTicketResponse> getQueue(Integer staffId, Integer branchId, KitchenStation station, boolean includeCancelled) {
         branchAccessGuard.check(staffId, branchId, Permission.KITCHEN_VIEW);
 
-        List<OrderItemEntity> items = station == null
+        LocalDateTime now = LocalDateTime.now();
+        List<OrderItemEntity> items = new java.util.ArrayList<>(station == null
             ? orderItemRepository.findKitchenQueue(branchId, QUEUE_STATUSES)
-            : orderItemRepository.findStationQueue(branchId, QUEUE_STATUSES, station);
+            : orderItemRepository.findStationQueue(branchId, QUEUE_STATUSES, station));
+        if (includeCancelled) {
+            LocalDateTime cutoff = now.minusMinutes(30);
+            items.addAll(station == null
+                ? orderItemRepository.findRecentCancelledKitchenItems(branchId, cutoff)
+                : orderItemRepository.findRecentCancelledStationItems(branchId, station, cutoff));
+        }
         Map<Integer, OrderEntity> orders = orderRepository
             .findAllById(items.stream().map(OrderItemEntity::getOrderId).distinct().toList())
             .stream()
             .collect(Collectors.toMap(OrderEntity::getId, Function.identity()));
 
-        LocalDateTime now = LocalDateTime.now();
         Map<Integer, String> tableNames = diningTableRepository.findByBranchId(branchId).stream()
             .collect(Collectors.toMap(com.savoris.entity.DiningTableEntity::getId, com.savoris.entity.DiningTableEntity::getName, (a, b) -> a));
         return items.stream()

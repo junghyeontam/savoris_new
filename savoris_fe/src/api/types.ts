@@ -385,6 +385,8 @@ export interface KitchenTicketResponse {
   waitingMinutes?: number;
   cookingStartedAt?: string;
   voidReason?: string;
+  cancelReason?: string;
+  updatedAt?: string;
   voidRequestedAt?: string;
   awaitingPayment?: boolean;
   pickupAt?: string;

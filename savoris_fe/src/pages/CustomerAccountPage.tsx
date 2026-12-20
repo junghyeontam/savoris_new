@@ -49,7 +49,8 @@ const TAKEAWAY_STAGE_LABEL: Record<string, string> = {
   PREPARING: 'Đang chế biến',
   PACKING: 'Đang đóng gói',
   READY_FOR_PICKUP: 'Sẵn sàng nhận món',
-  COMPLETED: 'Đã bàn giao',
+  HANDED_OVER: 'Đã bàn giao · chờ xác nhận',
+  COMPLETED: 'Hoàn thành',
   CANCELLED: 'Đã hủy',
   REJECTED: 'Đã từ chối',
 }

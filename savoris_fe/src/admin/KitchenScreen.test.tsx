@@ -40,13 +40,13 @@ describe('KitchenScreen unified KDS station filter, issues & sold-out controls',
   it('defaults to ALL (no station param) and switches cleanly between Bếp and Bar', async () => {
     render(<KitchenScreen />)
 
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/kitchen/branches/1/queue'))
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/kitchen/branches/1/queue?includeCancelled=true'))
 
     fireEvent.click(screen.getByRole('radio', { name: 'Bếp' }))
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/kitchen/branches/1/queue?station=KITCHEN'))
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/kitchen/branches/1/queue?station=KITCHEN&includeCancelled=true'))
 
     fireEvent.click(screen.getByRole('radio', { name: 'Bar' }))
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/kitchen/branches/1/queue?station=BAR'))
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/kitchen/branches/1/queue?station=BAR&includeCancelled=true'))
   })
 
   it('broadcasts DISH_READY via BroadcastChannel when clicking Ra món on COOKING item and renders waitDuration cleanly', async () => {
@@ -199,5 +199,37 @@ describe('KitchenScreen unified KDS station filter, issues & sold-out controls',
     const beforeSse = menuCalls
     sseListeners.forEach((fn) => fn())
     await waitFor(() => expect(menuCalls).toBeGreaterThan(beforeSse))
+  })
+
+  it('shows CANCELLED items with ĐÃ HỦY badge, reason, no Ra món button, and dismisses on Đã hiểu', async () => {
+    sessionStorage.clear()
+    vi.mocked(get).mockImplementation(async (path: string) => {
+      if (path.includes('/queue')) {
+        return [{
+          itemId: 99,
+          orderId: 20,
+          orderCode: 'B1-261220-0007',
+          orderType: 'DINE_IN',
+          tableId: 1,
+          tableName: 'S1',
+          itemName: 'Bún đậu mắm tôm',
+          quantity: 1,
+          status: 'CANCELLED',
+          cancelReason: 'Khách đổi ý',
+          station: 'KITCHEN',
+          orderedAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        }] as never
+      }
+      return { loadPercent: 0, status: 'NORMAL' } as never
+    })
+
+    render(<KitchenScreen />)
+    expect(await screen.findByText('ĐÃ HỦY')).toBeInTheDocument()
+    expect(screen.getByText(/Thu ngân đã hủy: Khách đổi ý/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Ra món/ })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Đã hiểu/ }))
+    await waitFor(() => expect(screen.queryByText('ĐÃ HỦY')).not.toBeInTheDocument())
   })
 })

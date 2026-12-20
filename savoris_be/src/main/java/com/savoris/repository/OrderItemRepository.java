@@ -34,6 +34,21 @@ public interface OrderItemRepository extends JpaRepository<OrderItemEntity, Inte
                                            @Param("statuses") Collection<OrderItemStatus> statuses,
                                            @Param("station") com.savoris.constant.KitchenStation station);
 
+    @Query("select i from OrderItemEntity i join OrderEntity o on o.id = i.orderId "
+        + "where o.branchId = :branchId and i.status = com.savoris.constant.OrderItemStatus.CANCELLED "
+        + "and o.status in (com.savoris.constant.OrderStatus.OPEN, com.savoris.constant.OrderStatus.CANCELLED) "
+        + "and i.needsKitchen = true and i.updatedAt >= :since order by i.updatedAt desc, i.id desc")
+    List<OrderItemEntity> findRecentCancelledKitchenItems(@Param("branchId") Integer branchId,
+                                                          @Param("since") LocalDateTime since);
+
+    @Query("select i from OrderItemEntity i join OrderEntity o on o.id = i.orderId "
+        + "where o.branchId = :branchId and i.status = com.savoris.constant.OrderItemStatus.CANCELLED "
+        + "and o.status in (com.savoris.constant.OrderStatus.OPEN, com.savoris.constant.OrderStatus.CANCELLED) "
+        + "and i.needsKitchen = true and i.station = :station and i.updatedAt >= :since order by i.updatedAt desc, i.id desc")
+    List<OrderItemEntity> findRecentCancelledStationItems(@Param("branchId") Integer branchId,
+                                                          @Param("station") com.savoris.constant.KitchenStation station,
+                                                          @Param("since") LocalDateTime since);
+
     // Compare-and-set: only one caller can move an item out of a given status
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update OrderItemEntity i set i.status = :to, i.updatedAt = :now where i.id = :id and i.status = :from")

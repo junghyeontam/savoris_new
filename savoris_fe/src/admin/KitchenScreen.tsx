@@ -14,6 +14,7 @@ type IssueType = 'OUT_OF_STOCK' | 'DELAYED' | 'CANNOT_PREPARE' | 'OTHER'
 interface Ticket extends KitchenTicketResponse {
   station?: Station; tableName?: string
   allergyNote?: string; issueType?: IssueType; issueNote?: string
+  cancelReason?: string; updatedAt?: string
   /** NORMAL, LATE (waiting past the branch limit) or ISSUE (a problem is reported) */
   priority?: 'NORMAL' | 'LATE' | 'ISSUE'
 }
@@ -46,23 +47,54 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
   const [menuSearch, setMenuSearch] = useState('')
   const [menuFilter, setMenuFilter] = useState<'ALL' | 'KITCHEN' | 'BAR' | 'OUT'>('ALL')
   const [now, setNow] = useState(() => Date.now())
-  const known = useRef<Set<number> | null>(null)
+  const [dismissedCancelled, setDismissedCancelled] = useState<number[]>(() => {
+    try {
+      const raw = sessionStorage.getItem(`savoris.kds.dismissed.${branchId ?? ''}`)
+      const parsed = raw ? JSON.parse(raw) : []
+      return Array.isArray(parsed) ? parsed.filter((n): n is number => typeof n === 'number') : []
+    } catch { return [] }
+  })
+  const known = useRef<Map<number, string> | null>(null)
   const soundRef = useRef(sound)
   useEffect(() => { soundRef.current = sound }, [sound])
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(`savoris.kds.dismissed.${branchId ?? ''}`)
+      const parsed = raw ? JSON.parse(raw) : []
+      setDismissedCancelled(Array.isArray(parsed) ? parsed.filter((n): n is number => typeof n === 'number') : [])
+    } catch { setDismissedCancelled([]) }
+  }, [branchId])
+
+  const dismissCancelled = useCallback((itemId: number) => {
+    setDismissedCancelled((prev) => {
+      const next = prev.includes(itemId) ? prev : [...prev, itemId].slice(-100)
+      try { sessionStorage.setItem(`savoris.kds.dismissed.${branchId ?? ''}`, JSON.stringify(next)) } catch { /* ignore */ }
+      return next
+    })
+  }, [branchId])
 
   const refresh = useCallback(async () => {
     if (!branchId) return
     try {
+      const query = station === 'ALL' ? '?includeCancelled=true' : `?station=${station}&includeCancelled=true`
       const [queue, l] = await Promise.all([
-        get<Ticket[]>(`/kitchen/branches/${branchId}/queue${station === 'ALL' ? '' : `?station=${station}`}`),
+        get<Ticket[]>(`/kitchen/branches/${branchId}/queue${query}`),
         get<BranchLoadResponse>(`/kitchen/branches/${branchId}/load`),
       ])
-      const ids = new Set(queue.map((t) => t.itemId!))
-      if (known.current && queue.some((t) => !known.current!.has(t.itemId!) && t.status === 'PENDING') && works && soundRef.current) ring()
-      known.current = ids
+      const nextKnown = new Map<number, string>()
+      for (const t of queue) {
+        if (t.itemId != null && t.status) nextKnown.set(t.itemId, t.status)
+      }
+      if (known.current && works && soundRef.current) {
+        const hasNewPending = queue.some((t) => t.itemId != null && !known.current!.has(t.itemId) && t.status === 'PENDING')
+        const hasNewCancelled = queue.some((t) => t.itemId != null && t.status === 'CANCELLED' && known.current!.get(t.itemId) !== 'CANCELLED')
+        if (hasNewPending || hasNewCancelled) ring()
+      }
+      known.current = nextKnown
       setTickets(queue); setLoad(l)
     } catch (e) { toast(e instanceof ApiError ? e.message : 'Không tải được hàng đợi bếp', true) }
-  }, [branchId, station, toast])
+  }, [branchId, station, toast, works])
 
   const loadMenu = useCallback(async () => {
     if (!branchId) return
@@ -156,12 +188,21 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
     finally { setBusyMenuId(null) }
   }
 
+  const dismissedSet = useMemo(() => new Set(dismissedCancelled), [dismissedCancelled])
+  const visibleCancelled = useMemo(
+    () => tickets.filter((t) => t.status === 'CANCELLED' && t.itemId != null && !dismissedSet.has(t.itemId)),
+    [tickets, dismissedSet],
+  )
   const groups = useMemo(() => {
     const map = new Map<number, Ticket[]>()
-    tickets.filter((t) => t.status === 'PENDING' || t.status === 'COOKING' || t.status === 'VOID_REQUESTED')
+    tickets.filter((t) =>
+      t.status === 'PENDING'
+      || t.status === 'COOKING'
+      || t.status === 'VOID_REQUESTED'
+      || (t.status === 'CANCELLED' && t.itemId != null && !dismissedSet.has(t.itemId)))
       .forEach((t) => map.set(t.orderId!, [...(map.get(t.orderId!) ?? []), t]))
     return [...map.values()]
-  }, [tickets])
+  }, [tickets, dismissedSet])
   const ready = tickets.filter((t) => t.status === 'READY')
   const pendingCount = tickets.filter((t) => t.status === 'PENDING').length
   const cookingCount = tickets.filter((t) => t.status === 'COOKING').length
@@ -248,6 +289,10 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
       </div>
     </section>}
 
+    {visibleCancelled.length > 0 && <section className="ad-kds-rush" aria-label="Món vừa báo hủy" style={{ background: '#fef2f2', borderColor: '#fecaca', color: '#991b1b' }}>
+      <Ban size={16} /> Có {visibleCancelled.length} món vừa báo hủy — ngừng chế biến các món đánh dấu ĐÃ HỦY bên dưới.
+    </section>}
+
     {problems.length > 0 && <section className="ad-kds-rush" aria-label="Có vấn đề">
       <AlertTriangle size={16} /> Có vấn đề ({problems.length}): {problems.map((t) => <span key={t.itemId}> {t.quantity} × {t.itemName} · {where(t)} · {ISSUE_LABEL[t.issueType!]}{t.issueNote ? ` (${t.issueNote})` : ''}
         {works && <button className="ap-text-button" disabled={busyIssueId === t.itemId} onClick={() => void resolve(t)}>Đã xử lý</button>}</span>)}
@@ -269,24 +314,37 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
               {clock(first.orderedAt)} · {waitDuration(minutes(first.orderedAt))}
             </time>
           </header>
-          <ul>{items.map((t) => <li key={t.itemId} className={`is-${t.status?.toLowerCase()}${t.priority === 'LATE' ? ' is-late' : ''}${t.priority === 'ISSUE' ? ' is-issue' : ''}`}>
-            <div className="ad-ticket-dish"><b>{t.quantity} ×</b> {t.itemName}
+          <ul>{items.map((t) => {
+            const isCancelled = t.status === 'CANCELLED'
+            return <li key={t.itemId} className={`is-${t.status?.toLowerCase()}${t.priority === 'LATE' && !isCancelled ? ' is-late' : ''}${t.priority === 'ISSUE' && !isCancelled ? ' is-issue' : ''}`} style={isCancelled ? { background: '#fef2f2', borderRadius: 8, padding: '8px 10px', border: '1px solid #fecaca' } : undefined}>
+            <div className="ad-ticket-dish">
+              <span style={isCancelled ? { textDecoration: 'line-through', color: '#991b1b' } : undefined}><b>{t.quantity} ×</b> {t.itemName}</span>
+              {isCancelled && <span className="ap-status" style={{ marginLeft: 6, fontSize: 11, background: '#dc2626', color: '#fff', fontWeight: 700 }}>ĐÃ HỦY</span>}
               {station === 'ALL' && t.station && <span className="ap-status" style={{ marginLeft: 6, fontSize: 11 }}>{t.station === 'BAR' ? 'Bar' : 'Bếp'}</span>}
-              {t.priority === 'LATE' && <em className="ad-void">Trễ</em>}
-              {t.allergyNote && <em className="ad-void" role="note">⚠ Dị ứng: {t.allergyNote}</em>}
-              {t.note && <em>{t.note}</em>}
-              {t.issueType && <em className="ad-void">{ISSUE_LABEL[t.issueType]}{t.issueNote ? `: ${t.issueNote}` : ''}</em>}
-              {works && t.status !== 'VOID_REQUESTED' && !t.issueType && (issueFor === t.itemId
+              {!isCancelled && t.priority === 'LATE' && <em className="ad-void">Trễ</em>}
+              {!isCancelled && t.allergyNote && <em className="ad-void" role="note">⚠ Dị ứng: {t.allergyNote}</em>}
+              {!isCancelled && t.note && <em>{t.note}</em>}
+              {!isCancelled && t.issueType && <em className="ad-void">{ISSUE_LABEL[t.issueType]}{t.issueNote ? `: ${t.issueNote}` : ''}</em>}
+              {isCancelled && (
+                <em className="ad-void" style={{ color: '#b91c1c' }}>
+                  Thu ngân đã hủy{t.cancelReason || t.voidReason ? `: ${t.cancelReason || t.voidReason}` : ''}{t.updatedAt ? ` · ${clock(t.updatedAt)}` : ''}
+                </em>
+              )}
+              {works && !isCancelled && t.status !== 'VOID_REQUESTED' && !t.issueType && (issueFor === t.itemId
                 ? <span className="ad-row">{(Object.keys(ISSUE_LABEL) as IssueType[]).map((k) => <button key={k} className="ap-text-button" onClick={() => void report(t, k)}>{ISSUE_LABEL[k]}</button>)}<button className="ap-text-button" onClick={() => setIssueFor(null)}>Đóng</button></span>
                 : <button className="ap-text-button" aria-label={`Báo sự cố ${t.itemName}`} onClick={() => setIssueFor(t.itemId!)}><AlertTriangle size={14} /> Báo sự cố</button>)}
               {t.status === 'VOID_REQUESTED' && <em className="ad-void">Chờ quản lý duyệt hủy: {t.voidReason}</em>}
             </div>
-            {works && t.status !== 'VOID_REQUESTED'
-              ? <button type="button" className="ad-done" disabled={busy === t.itemId} onClick={() => void step(t)}>
-                <Check size={15} /> Ra món
+            {isCancelled
+              ? <button type="button" className="ap-secondary" style={{ fontSize: 12, padding: '6px 10px', whiteSpace: 'nowrap' }} onClick={() => t.itemId != null && dismissCancelled(t.itemId)}>
+                <Check size={14} /> Đã hiểu
               </button>
-              : <span className="ad-ticket-state">{t.status === 'PENDING' || t.status === 'COOKING' ? 'Chờ ra món' : ''}</span>}
-          </li>)}</ul>
+              : works && t.status !== 'VOID_REQUESTED'
+                ? <button type="button" className="ad-done" disabled={busy === t.itemId} onClick={() => void step(t)}>
+                  <Check size={15} /> Ra món
+                </button>
+                : <span className="ad-ticket-state">{t.status === 'PENDING' || t.status === 'COOKING' ? 'Chờ ra món' : ''}</span>}
+          </li>})}</ul>
         </article>
       })}
     </div>

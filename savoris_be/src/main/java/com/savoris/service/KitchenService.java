@@ -9,10 +9,14 @@ import java.util.Map;
 
 public interface KitchenService {
     /** Tickets of one station (KITCHEN or BAR), or null for both stations */
-    List<KitchenTicketResponse> getQueue(Integer staffId, Integer branchId, com.savoris.constant.KitchenStation station);
+    List<KitchenTicketResponse> getQueue(Integer staffId, Integer branchId, com.savoris.constant.KitchenStation station, boolean includeCancelled);
+
+    default List<KitchenTicketResponse> getQueue(Integer staffId, Integer branchId, com.savoris.constant.KitchenStation station) {
+        return getQueue(staffId, branchId, station, false);
+    }
 
     default List<KitchenTicketResponse> getQueue(Integer staffId, Integer branchId) {
-        return getQueue(staffId, branchId, null);
+        return getQueue(staffId, branchId, null, false);
     }
     KitchenTicketResponse startCooking(Integer staffId, Integer itemId);
     /** The kitchen reports a problem on a dish; out of stock also marks the dish sold out at the branch */

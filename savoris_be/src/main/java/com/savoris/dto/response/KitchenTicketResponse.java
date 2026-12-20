@@ -32,6 +32,8 @@ public class KitchenTicketResponse {
     private LocalDateTime orderedAt;
     private long waitingMinutes;
     private String voidReason;
+    private String cancelReason;
+    private LocalDateTime updatedAt;
     // Kitchen or bar: each screen shows its own tickets
     private com.savoris.constant.KitchenStation station;
     // Name of the table, so the ticket reads "Bàn 5" without another lookup
@@ -62,6 +64,8 @@ public class KitchenTicketResponse {
             item.getOrderedAt(),
             Duration.between(item.getOrderedAt(), now).toMinutes(),
             item.getVoidReason(),
+            item.getCancelReason() != null ? item.getCancelReason() : item.getVoidReason(),
+            item.getUpdatedAt(),
             item.getStation(),
             null, null, null, null, null, "NORMAL",
             order.getPickupAt(),

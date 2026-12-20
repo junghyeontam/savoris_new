@@ -41,11 +41,12 @@ public class KitchenController {
 
     @GetMapping("/branches/{branchId}/queue")
     @PreAuthorize(Can.KITCHEN_VIEW)
-    @Operation(summary = "Hàng đợi bếp", description = "Các món chờ nấu, đang nấu, đã xong chờ bưng; món gọi trước đứng trước")
+    @Operation(summary = "Hàng đợi bếp", description = "Các món chờ nấu, đang nấu, đã xong chờ bưng; truyền includeCancelled=true để kèm các món vừa bị hủy")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<List<KitchenTicketResponse>> getQueue(@CurrentUser Integer staffId, @PathVariable Integer branchId,
-                                                                @RequestParam(required = false) com.savoris.constant.KitchenStation station) {
-        return ResponseEntity.ok(kitchenService.getQueue(staffId, branchId, station));
+                                                                @RequestParam(required = false) com.savoris.constant.KitchenStation station,
+                                                                @RequestParam(defaultValue = "false") boolean includeCancelled) {
+        return ResponseEntity.ok(kitchenService.getQueue(staffId, branchId, station, includeCancelled));
     }
 
     @GetMapping("/branches/{branchId}/load")
