@@ -53,6 +53,12 @@ public class DishReviewController {
         return ResponseEntity.ok(dishReviewService.listPurchasedDishIds(currentCustomerId()));
     }
 
+    /** Customer-only: all reviews submitted by the signed-in customer */
+    @GetMapping("/customer/reviews/mine")
+    public ResponseEntity<List<DishReviewService.ReviewView>> myReviews() {
+        return ResponseEntity.ok(dishReviewService.listOwnReviews(currentCustomerId()));
+    }
+
     /** Customer-only: create or update own review for a dish */
     @PostMapping("/customer/reviews")
     public ResponseEntity<DishReviewService.ReviewView> upsert(@Valid @RequestBody SubmitReviewRequest req) {

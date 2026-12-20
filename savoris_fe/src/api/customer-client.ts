@@ -230,6 +230,10 @@ export function fetchEligibleReviewDishIds() {
   return request<number[]>('GET', '/customer/reviews/eligible-dishes', undefined, true)
 }
 
+export function fetchMyReviews() {
+  return request<DishReviewView[]>('GET', '/customer/reviews/mine', undefined, true)
+}
+
 export function submitDishReview(payload: { menuItemId: number; rating: number; comment?: string }) {
   return request<DishReviewView>('POST', '/customer/reviews', payload, true)
 }

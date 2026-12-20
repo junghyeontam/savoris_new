@@ -32,6 +32,8 @@ public interface DishReviewService {
 
     List<Integer> listPurchasedDishIds(Integer customerId);
 
+    List<ReviewView> listOwnReviews(Integer customerId);
+
     void deleteOwnReview(Integer customerId, Integer reviewId);
 
     List<ReviewView> listAllForStaff();

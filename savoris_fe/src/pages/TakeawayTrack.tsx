@@ -2,7 +2,7 @@ import { ArrowLeft, BellRing, Check, Clock, Copy, ExternalLink, Landmark, MapPin
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError, get, post } from '../api/client'
-import { getCustomerSession, onCustomerSessionChange, submitDishReview, type CustomerSession } from '../api/customer-client'
+import { fetchMyReviews, getCustomerSession, onCustomerSessionChange, submitDishReview, type CustomerSession } from '../api/customer-client'
 import { formatBranchAddress, mediaUrl, publicBranchDisplayName } from '../api/site'
 import type { TakeawayStage, WebTakeawayResponse } from '../api/types'
 import { DishThumb } from '../components/DishThumb'
@@ -63,10 +63,32 @@ export function TakeawayTrack() {
   const [reviewRating, setReviewRating] = useState(5)
   const [reviewComment, setReviewComment] = useState('')
   const [reviewBusy, setReviewBusy] = useState(false)
-  const [reviewedDishIds, setReviewedDishIds] = useState<Record<number, number>>({})
+  const [reviewedDishes, setReviewedDishes] = useState<Record<number, { rating: number; comment?: string | null }>>({})
   const [remainingSec, setRemainingSec] = useState<number | null>(null)
   const expiredReloadedRef = useRef(false)
   useEffect(() => onCustomerSessionChange(setCustomerSession), [])
+
+  const isCompletedOrder = order.data?.status === 'COMPLETED' || order.data?.takeawayStage === 'COMPLETED'
+  useEffect(() => {
+    let active = true
+    if (!customerSession || !isCompletedOrder) {
+      setReviewedDishes({})
+      return
+    }
+    fetchMyReviews()
+      .then((rows) => {
+        if (!active) return
+        const map: Record<number, { rating: number; comment?: string | null }> = {}
+        for (const r of rows ?? []) {
+          if (r.menuItemId != null) {
+            map[r.menuItemId] = { rating: r.rating, comment: r.comment }
+          }
+        }
+        setReviewedDishes(map)
+      })
+      .catch(() => { /* keep current state on transient error */ })
+    return () => { active = false }
+  }, [customerSession, isCompletedOrder])
 
   const expiresIso = order.data?.paymentExpiresAt
     ?? (order.data?.status === 'AWAITING_PAYMENT' && order.data?.createdAt
@@ -225,8 +247,11 @@ export function TakeawayTrack() {
   async function sendDishReview(menuItemId: number) {
     setReviewBusy(true)
     try {
-      await submitDishReview({ menuItemId, rating: reviewRating, comment: reviewComment.trim() || undefined })
-      setReviewedDishIds((prev) => ({ ...prev, [menuItemId]: reviewRating }))
+      const saved = await submitDishReview({ menuItemId, rating: reviewRating, comment: reviewComment.trim() || undefined })
+      setReviewedDishes((prev) => ({
+        ...prev,
+        [menuItemId]: { rating: saved?.rating ?? reviewRating, comment: saved?.comment ?? (reviewComment.trim() || null) },
+      }))
       setReviewingDishId(null)
       setReviewRating(5)
       setReviewComment('')
@@ -525,7 +550,7 @@ export function TakeawayTrack() {
                 <div className="trk-items">
                   {(o.items ?? []).map((i, n) => {
                     const canRateDish = step === 5 && !cancelled && i.status !== 'CANCELLED' && Boolean(i.menuItemId) && Boolean(customerSession)
-                    const ratedStars = i.menuItemId ? reviewedDishIds[i.menuItemId] : undefined
+                    const myReview = i.menuItemId ? reviewedDishes[i.menuItemId] : undefined
                     const isReviewing = i.menuItemId != null && reviewingDishId === i.menuItemId
                     return (
                       <div key={n} style={{ display: 'grid', gap: 8 }}>
@@ -535,18 +560,43 @@ export function TakeawayTrack() {
                             <span className="trk-item-name">{i.quantity} × {i.itemName}</span>
                             {i.notes && <span className="trk-item-note">Ghi chú: {i.notes}</span>}
                             {canRateDish && (
-                              <div style={{ marginTop: 6 }}>
-                                {ratedStars ? (
-                                  <span className="trk-pill trk-pill--ok"><Star size={12} fill="currentColor" aria-hidden="true" /> Đã đánh giá {ratedStars}★</span>
+                              <div style={{ marginTop: 6, display: 'grid', gap: 4 }}>
+                                {myReview ? (
+                                  <>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                      <span className="trk-pill trk-pill--ok"><Star size={12} fill="currentColor" aria-hidden="true" /> Đã đánh giá {myReview.rating}★</span>
+                                      <button
+                                        type="button"
+                                        className="trk-btn"
+                                        style={{ padding: '2px 8px', fontSize: 11.5 }}
+                                        onClick={() => {
+                                          if (isReviewing) {
+                                            setReviewingDishId(null)
+                                          } else {
+                                            setReviewingDishId(i.menuItemId!)
+                                            setReviewRating(myReview.rating)
+                                            setReviewComment(myReview.comment ?? '')
+                                          }
+                                        }}
+                                      >
+                                        {isReviewing ? 'Đóng' : 'Sửa'}
+                                      </button>
+                                    </div>
+                                    {myReview.comment && (
+                                      <span className="trk-item-note" style={{ color: '#e2c899' }}>“{myReview.comment}”</span>
+                                    )}
+                                  </>
                                 ) : (
-                                  <button
-                                    type="button"
-                                    className="trk-btn"
-                                    style={{ padding: '4px 10px', fontSize: 12 }}
-                                    onClick={() => { setReviewingDishId(isReviewing ? null : i.menuItemId!); setReviewRating(5); setReviewComment('') }}
-                                  >
-                                    <Star size={12} aria-hidden="true" /> {isReviewing ? 'Đóng' : 'Đánh giá món'}
-                                  </button>
+                                  <div>
+                                    <button
+                                      type="button"
+                                      className="trk-btn"
+                                      style={{ padding: '4px 10px', fontSize: 12 }}
+                                      onClick={() => { setReviewingDishId(isReviewing ? null : i.menuItemId!); setReviewRating(5); setReviewComment('') }}
+                                    >
+                                      <Star size={12} aria-hidden="true" /> {isReviewing ? 'Đóng' : 'Đánh giá món'}
+                                    </button>
+                                  </div>
                                 )}
                               </div>
                             )}

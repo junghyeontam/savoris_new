@@ -12,7 +12,7 @@ vi.mock('../api/client', async () => {
 
 vi.mock('../api/customer-client', async () => {
   const actual = await vi.importActual<typeof import('../api/customer-client')>('../api/customer-client')
-  return { ...actual, submitDishReview: vi.fn() }
+  return { ...actual, submitDishReview: vi.fn(), fetchMyReviews: vi.fn().mockResolvedValue([]) }
 })
 
 vi.mock('../components/Toast', () => ({ useToast: () => vi.fn() }))
@@ -280,5 +280,62 @@ describe('TakeawayTrack', () => {
 
     await waitFor(() => expect(post).toHaveBeenCalledWith('/public/takeaway-orders/tok-handed/confirm-received'))
     expect(await screen.findByText('Đã bàn giao & hoàn thành.')).toBeInTheDocument()
+  })
+
+  it('restores previously submitted dish rating and comment on page reload', async () => {
+    customerClient.saveCustomerSession({
+      accessToken: 'cust-token',
+      customer: {
+        id: 7,
+        fullName: 'Nguyễn Ngọc Nam',
+        phone: '0374838483',
+        points: 20,
+        totalSpent: 226800,
+        tier: 'BRONZE',
+        earnMultiplier: 1,
+        nextTier: 'SILVER',
+        spendToNextTier: 4773200,
+      },
+    })
+    vi.mocked(customerClient.fetchMyReviews).mockResolvedValueOnce([{
+      id: 101,
+      menuItemId: 12,
+      dishName: 'Bún đậu mắm tôm',
+      customerId: 7,
+      customerName: 'Nguyễn Ngọc Nam',
+      rating: 5,
+      comment: 'Bún đậu rất giòn và ngon',
+      verifiedPurchase: true,
+      hidden: false,
+      createdAt: '2026-12-20T17:15:00',
+      updatedAt: '2026-12-20T17:15:00',
+    }])
+    vi.mocked(get).mockResolvedValueOnce({
+      code: 'B1-261220-0006',
+      status: 'COMPLETED',
+      takeawayStage: 'COMPLETED',
+      branchName: 'Hoàn Kiếm',
+      branchAddress: 'Hoàn Kiếm',
+      guestName: 'Nguyễn Ngọc Nam',
+      payMethod: 'BANK_TRANSFER',
+      paid: true,
+      canCancel: false,
+      subtotal: 95000,
+      vatAmount: 7600,
+      totalAmount: 102600,
+      items: [{ menuItemId: 12, itemName: 'Bún đậu mắm tôm', quantity: 1, amount: 95000, status: 'SERVED' }],
+    } as never)
+
+    render(
+      <MemoryRouter initialEntries={['/mang-ve/don/tok-reload']}>
+        <Routes>
+          <Route path="/mang-ve/don/:token" element={<TakeawayTrack />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText(/Đã đánh giá 5★/)).toBeInTheDocument()
+    expect(screen.getByText(/Bún đậu rất giòn và ngon/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sửa' })).toBeInTheDocument()
   })
 })

@@ -110,6 +110,23 @@ public class DishReviewServiceImpl implements DishReviewService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<ReviewView> listOwnReviews(Integer customerId) {
+        List<DishReviewEntity> rows = dishReviewRepository.findByCustomerIdOrderByUpdatedAtDesc(customerId);
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        Map<Integer, String> names = customerNames(rows);
+        Map<Integer, String> dishes = menuItemRepository.findAllById(
+            rows.stream().map(DishReviewEntity::getMenuItemId).distinct().toList()
+        ).stream().collect(Collectors.toMap(MenuItemEntity::getId, MenuItemEntity::getName, (a, b) -> a));
+        return rows.stream()
+            .map(r -> toView(r, dishes.getOrDefault(r.getMenuItemId(), "Món #" + r.getMenuItemId()),
+                names.getOrDefault(r.getCustomerId(), "Khách #" + r.getCustomerId())))
+            .toList();
+    }
+
+    @Override
     @Transactional
     public void deleteOwnReview(Integer customerId, Integer reviewId) {
         DishReviewEntity review = dishReviewRepository.findById(reviewId)
