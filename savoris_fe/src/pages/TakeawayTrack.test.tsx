@@ -127,12 +127,10 @@ describe('TakeawayTrack', () => {
       </MemoryRouter>,
     )
 
-    expect(await screen.findByText('Chờ chuyển khoản xác nhận')).toBeInTheDocument()
-    expect(screen.getByText('Chờ chuyển khoản')).toBeInTheDocument()
-    expect(screen.getByText('Đang chuẩn bị')).toBeInTheDocument()
+    expect(await screen.findAllByText('Chờ thanh toán')).toHaveLength(2)
+    expect(screen.getByText('Chờ xác nhận')).toBeInTheDocument()
+    expect(screen.getByText('Đang chế biến')).toBeInTheDocument()
     expect(screen.getByText('Sẵn sàng nhận món')).toBeInTheDocument()
-    expect(screen.getByText('Đã bàn giao')).toBeInTheDocument()
-    expect(screen.getByText('Hoàn thành')).toBeInTheDocument()
     expect(screen.getByText('Hoàn thành')).toBeInTheDocument()
     expect(screen.getByText('Chuyển khoản VietQR')).toBeInTheDocument()
     expect(await screen.findByRole('timer', { name: 'Thời gian chuyển khoản còn lại' })).toHaveTextContent(/Còn 14:/)
@@ -279,7 +277,7 @@ describe('TakeawayTrack', () => {
     fireEvent.click(confirmBtn)
 
     await waitFor(() => expect(post).toHaveBeenCalledWith('/public/takeaway-orders/tok-handed/confirm-received'))
-    expect(await screen.findByText('Đã bàn giao & hoàn thành.')).toBeInTheDocument()
+    expect(await screen.findByText('Đã hoàn thành.')).toBeInTheDocument()
   })
 
   it('restores previously submitted dish rating and comment on page reload', async () => {

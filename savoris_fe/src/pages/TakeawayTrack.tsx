@@ -39,14 +39,14 @@ const STAGE_LABEL: Record<TakeawayStage, string> = {
 function stageStepIndex(o: WebTakeawayResponse): number {
   const stage = o.takeawayStage
   if (stage === 'COMPLETED' || o.status === 'COMPLETED') return 5
-  if (stage === 'HANDED_OVER') return 3
-  if (stage === 'READY_FOR_PICKUP' || stage === 'PACKING') return 2
-  if (stage === 'PREPARING' || stage === 'CONFIRMED') return 1
+  if (stage === 'HANDED_OVER' || stage === 'READY_FOR_PICKUP' || stage === 'PACKING') return 3
+  if (stage === 'PREPARING' || stage === 'CONFIRMED') return 2
   if (o.status === 'OPEN') {
     const live = (o.items ?? []).filter((i) => i.status !== 'CANCELLED')
-    if (live.length > 0 && live.every((i) => i.status === 'READY' || i.status === 'SERVED')) return 2
-    return 1
+    if (live.length > 0 && live.every((i) => i.status === 'READY' || i.status === 'SERVED')) return 3
+    return 2
   }
+  if (o.paid || o.payMethod === 'CASH') return 1
   return 0
 }
 
@@ -288,7 +288,7 @@ export function TakeawayTrack() {
   }
 
   const isLegacyCash = o.payMethod === 'CASH'
-  const steps = [isLegacyCash ? 'Chờ xác nhận' : 'Chờ chuyển khoản', 'Đang chuẩn bị', 'Sẵn sàng nhận món', 'Đã bàn giao', 'Hoàn thành']
+  const steps = ['Chờ thanh toán', 'Chờ xác nhận', 'Đang chế biến', 'Sẵn sàng nhận món', 'Hoàn thành']
   const totalCount = liveItems.reduce((sum, i) => sum + (i.quantity ?? 0), 0)
 
   return (
@@ -375,8 +375,8 @@ export function TakeawayTrack() {
                     <div>
                       <small>Trạng thái chế biến &amp; nhận món</small>
                       <div className="trk-stage-title">
-                        {o.takeawayStage === 'PENDING' && !isLegacyCash
-                          ? 'Chờ chuyển khoản xác nhận'
+                        {o.takeawayStage === 'PENDING' && !o.paid && !isLegacyCash
+                          ? 'Chờ thanh toán'
                           : o.takeawayStage ? STAGE_LABEL[o.takeawayStage] : o.status}
                       </div>
                     </div>
@@ -396,7 +396,7 @@ export function TakeawayTrack() {
                 </section>
               )}
 
-              {step === 2 && !cancelled && (
+              {step === 3 && o.takeawayStage !== 'HANDED_OVER' && !cancelled && (
                 <section className="trk-banner">
                   <PartyPopper size={22} aria-hidden="true" />
                   <div>
@@ -405,7 +405,7 @@ export function TakeawayTrack() {
                   </div>
                 </section>
               )}
-              {step === 3 && !cancelled && (
+              {o.takeawayStage === 'HANDED_OVER' && !cancelled && (
                 <section className="trk-banner" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 12 }}>
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
                     <ShoppingBag size={22} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
@@ -432,7 +432,7 @@ export function TakeawayTrack() {
                 <section className="trk-banner">
                   <Check size={22} aria-hidden="true" />
                   <div>
-                    <strong>Đã bàn giao &amp; hoàn thành.</strong>
+                    <strong>Đã hoàn thành.</strong>
                     Cảm ơn {o.guestName}, chúc ngon miệng!
                   </div>
                 </section>
