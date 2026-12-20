@@ -734,7 +734,17 @@ function OrderColumn(props: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [voidItemId, setVoidItemId] = useState<number | null>(null)
+  const [voidReasonPreset, setVoidReasonPreset] = useState('Khách đổi ý')
   const [voidReason, setVoidReason] = useState('')
+
+  const VOID_REASONS = [
+    'Khách đổi ý',
+    'Gọi nhầm món',
+    'Món ra chậm / Khách chờ lâu',
+    'Hết nguyên liệu',
+    'Món lỗi / Không đạt chất lượng',
+    'Khách về sớm',
+  ]
 
   const [phone, setPhone] = useState('')
   const [customer, setCustomer] = useState<CustomerResponse | null>(null)
@@ -809,8 +819,11 @@ function OrderColumn(props: {
   }, `Đã huỷ ${item.itemName}`)
 
   const cancelKitchenItem = (item: OrderItemResponse) => run(async () => {
-    await put(`/orders/${order!.id}/items/${item.id}/cancel`, { reason: voidReason.trim() || 'Huỷ tại quầy' })
-    setVoidItemId(null); setVoidReason('')
+    const reason = voidReasonPreset === 'OTHER'
+      ? (voidReason.trim() || 'Khác')
+      : voidReasonPreset
+    await put(`/orders/${order!.id}/items/${item.id}/cancel`, { reason })
+    setVoidItemId(null); setVoidReasonPreset('Khách đổi ý'); setVoidReason('')
     await props.onChanged()
   }, `Đã huỷ ${item.itemName}`)
 
@@ -968,7 +981,7 @@ function OrderColumn(props: {
                   )}
                   {!paid && !awaiting && (canOrderTake || canVoidRequest) && it.needsKitchen !== false && (it.status === 'PENDING' || it.status === 'COOKING' || it.status === 'READY' || voidPending) && (
                     <button className="btn btn-sm btn-ghost void-req-btn" title="Huỷ món trực tiếp và gỡ khỏi bếp"
-                      onClick={() => { setVoidItemId(it.id ?? null); setVoidReason('') }} disabled={busy || voidPending}>
+                      onClick={() => { setVoidItemId(it.id ?? null); setVoidReasonPreset('Khách đổi ý'); setVoidReason('') }} disabled={busy || voidPending}>
                       {voidPending ? 'Chờ quản lý duyệt' : <><AlertTriangle size={14} aria-hidden="true" /> Huỷ món</>}
                     </button>
                   )}
@@ -976,11 +989,35 @@ function OrderColumn(props: {
               </span>
               {isEditingVoid && (
                 <div className="void-dialog">
-                  <input className="input" placeholder="Lý do hủy (tuỳ chọn: khách đổi ý, món lỗi…)" autoFocus
-                    value={voidReason} onChange={(e) => setVoidReason(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && cancelKitchenItem(it)} />
+                  <select
+                    className="input"
+                    aria-label="Chọn lý do hủy món"
+                    value={voidReasonPreset}
+                    onChange={(e) => setVoidReasonPreset(e.target.value)}
+                  >
+                    {VOID_REASONS.map((r) => (
+                      <option key={r} value={r}>{r}</option>
+                    ))}
+                    <option value="OTHER">Khác</option>
+                  </select>
+                  {voidReasonPreset === 'OTHER' && (
+                    <input
+                      className="input"
+                      placeholder="Nhập lý do hủy món…"
+                      autoFocus
+                      value={voidReason}
+                      onChange={(e) => setVoidReason(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && cancelKitchenItem(it)}
+                    />
+                  )}
                   <div className="row">
-                    <button className="btn btn-sm btn-danger" onClick={() => cancelKitchenItem(it)} disabled={busy}>Xác nhận hủy</button>
+                    <button
+                      className="btn btn-sm btn-danger"
+                      onClick={() => cancelKitchenItem(it)}
+                      disabled={busy || (voidReasonPreset === 'OTHER' && !voidReason.trim())}
+                    >
+                      Xác nhận hủy
+                    </button>
                     <button className="btn btn-sm btn-ghost" onClick={() => setVoidItemId(null)}>Thôi</button>
                   </div>
                 </div>

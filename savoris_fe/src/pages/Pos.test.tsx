@@ -242,7 +242,7 @@ describe('Pos', () => {
     renderPos()
     fireEvent.click(await screen.findByRole('button', { name: /Bàn B01/ }))
     fireEvent.click(await screen.findByRole('button', { name: /Huỷ món/ }))
-    fireEvent.change(screen.getByPlaceholderText(/Lý do hủy/), { target: { value: 'Khách đổi ý' } })
+    fireEvent.change(screen.getByLabelText('Chọn lý do hủy món'), { target: { value: 'Khách đổi ý' } })
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận hủy' }))
     await waitFor(() => expect(put).toHaveBeenCalledWith('/orders/99/items/501/cancel', { reason: 'Khách đổi ý' }))
     expect(put).not.toHaveBeenCalledWith('/orders/99/items/501/void-request', expect.anything())
@@ -367,7 +367,8 @@ describe('Pos', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Bàn B01/ }))
     fireEvent.click(await screen.findByRole('button', { name: /Huỷ món/ }))
-    fireEvent.change(screen.getByPlaceholderText(/Lý do hủy/), { target: { value: 'Đổi đồ uống' } })
+    fireEvent.change(screen.getByLabelText('Chọn lý do hủy món'), { target: { value: 'OTHER' } })
+    fireEvent.change(screen.getByPlaceholderText(/Nhập lý do hủy món/), { target: { value: 'Đổi đồ uống' } })
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận hủy' }))
     await waitFor(() => expect(put).toHaveBeenCalledWith('/orders/99/items/701/cancel', { reason: 'Đổi đồ uống' }))
     expect(put).not.toHaveBeenCalledWith('/orders/99/items/701/void-request', expect.anything())
