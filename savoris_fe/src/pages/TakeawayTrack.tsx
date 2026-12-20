@@ -26,12 +26,12 @@ const ITEM_PILL_CLASS: Record<string, string> = {
 
 const STAGE_LABEL: Record<TakeawayStage, string> = {
   PENDING: 'Chờ chi nhánh xác nhận',
-  CONFIRMED: 'Đã xác nhận · đang chuẩn bị',
-  PREPARING: 'Quán đang chuẩn bị món',
-  PACKING: 'Đang đóng gói',
+  CONFIRMED: 'Đang chế biến',
+  PREPARING: 'Đang chế biến',
+  PACKING: 'Sẵn sàng nhận món',
   READY_FOR_PICKUP: 'Sẵn sàng nhận món',
   HANDED_OVER: 'Đã bàn giao · chờ xác nhận nhận hàng',
-  COMPLETED: 'Đã bàn giao & hoàn thành',
+  COMPLETED: 'Hoàn thành',
   CANCELLED: 'Đã hủy',
   REJECTED: 'Đã từ chối',
 }
@@ -63,6 +63,21 @@ export function TakeawayTrack() {
   const [reviewRating, setReviewRating] = useState(5)
   const [reviewComment, setReviewComment] = useState('')
   const [reviewBusy, setReviewBusy] = useState(false)
+  const [notifiedRejectCode, setNotifiedRejectCode] = useState<string | null>(null)
+
+  useEffect(() => {
+    const o = order.data
+    const code = o?.code ?? token
+    if (o && o.takeawayStage === 'REJECTED' && code && notifiedRejectCode !== code) {
+      setNotifiedRejectCode(code)
+      toast(
+        o.cancelReason
+          ? `Đơn ${code} đã bị từ chối: ${o.cancelReason}`
+          : `Đơn ${code} đã bị từ chối bởi chi nhánh.`,
+        true,
+      )
+    }
+  }, [order.data, notifiedRejectCode, toast])
   const [reviewedDishes, setReviewedDishes] = useState<Record<number, { rating: number; comment?: string | null }>>({})
   const [remainingSec, setRemainingSec] = useState<number | null>(null)
   const expiredReloadedRef = useRef(false)
@@ -324,18 +339,32 @@ export function TakeawayTrack() {
             {/* Left Column: Live Progress, Payment & Notifications */}
             <div className="trk-col">
               {cancelled ? (
-                <section className="trk-card">
+                <section className="trk-card" role="alert">
                   <div className="trk-card-head">
                     <div>
-                      <small>Trạng thái đơn hàng</small>
-                      <div className="trk-stage-title">{o.takeawayStage === 'REJECTED' ? 'Đơn bị từ chối' : 'Đơn đã hủy'}</div>
+                      <small>Thông báo từ chi nhánh {branchDisplay}</small>
+                      <div className="trk-stage-title">{o.takeawayStage === 'REJECTED' ? 'Đơn mang về đã bị từ chối' : 'Đơn đã hủy'}</div>
                     </div>
                     <span className="trk-pill trk-pill--bad">{o.takeawayStage === 'REJECTED' ? 'Đã từ chối' : 'Đã hủy'}</span>
                   </div>
+                  {o.takeawayStage === 'REJECTED' && (
+                    <div
+                      style={{
+                        background: 'rgba(239, 68, 68, 0.12)',
+                        border: '1px solid rgba(239, 68, 68, 0.35)',
+                        borderRadius: 10,
+                        padding: '12px 14px',
+                        marginBottom: 14,
+                        fontSize: 14,
+                      }}
+                    >
+                      <strong>Lý do từ chối:</strong> {o.cancelReason || 'Chi nhánh tạm không thể tiếp nhận đơn này.'}
+                    </div>
+                  )}
                   <p className="trk-transfer-note" style={{ marginBottom: 16 }}>
-                    {o.cancelReason ? `${o.cancelReason}. ` : 'Đơn hàng đã được hủy. '}
+                    {o.takeawayStage !== 'REJECTED' && (o.cancelReason ? `${o.cancelReason}. ` : 'Đơn hàng đã được hủy. ')}
                     {o.payMethod === 'BANK_TRANSFER' && (
-                      <>Nếu bạn đã chuyển khoản, vui lòng liên hệ quầy chi nhánh {branchDisplay} để được hỗ trợ hoàn tiền.</>
+                      <>Nếu bạn đã chuyển khoản, chi nhánh {branchDisplay} sẽ hỗ trợ hoàn tiền — vui lòng liên hệ quầy kèm mã đơn <strong>{o.code}</strong>.</>
                     )}
                   </p>
                   <Link to="/mang-ve" className="trk-btn trk-btn--gold trk-btn--block">Đặt đơn mới</Link>

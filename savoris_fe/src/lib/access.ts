@@ -99,15 +99,24 @@ export const approvalDone = (status?: string) => status === 'APPROVED' || status
 export const PAYMENT_METHOD_LABEL: Record<string, string> = { CASH: 'Tiền mặt', CARD: 'Thẻ', BANK_TRANSFER: 'Chuyển khoản / VietQR' }
 export const TAKEAWAY_STAGE_LABEL: Record<string, string> = {
   PENDING: 'Chờ xác nhận',
-  CONFIRMED: 'Đã xác nhận',
+  CONFIRMED: 'Đang chế biến',
   PREPARING: 'Đang chế biến',
-  PACKING: 'Đang đóng gói',
+  PACKING: 'Sẵn sàng nhận món',
   READY_FOR_PICKUP: 'Sẵn sàng nhận món',
-  HANDED_OVER: 'Đã bàn giao · chờ khách xác nhận',
+  HANDED_OVER: 'Đã bàn giao',
   COMPLETED: 'Hoàn thành',
   CANCELLED: 'Đã hủy',
   REJECTED: 'Đã từ chối',
 }
+
+export const TAKEAWAY_FILTER_STAGES: Array<[string, string]> = [
+  ['PENDING', 'Chờ xác nhận'],
+  ['PREPARING', 'Đang chế biến'],
+  ['READY_FOR_PICKUP', 'Sẵn sàng nhận món'],
+  ['COMPLETED', 'Hoàn thành'],
+  ['CANCELLED', 'Đã hủy'],
+  ['REJECTED', 'Đã từ chối'],
+]
 
 export interface RoleMatrixRow {
   role: Role

@@ -19,8 +19,8 @@ import type { OrderManagementResponse, OrderResponse, TakeawayStage } from '../a
 import { useAuth } from '../auth'
 import { ErrorNotice } from '../components/Feedback'
 import { useToast } from '../components/Toast'
-import { confirmDialog, promptDialog } from '../components/ui/Dialog'
-import { PAYMENT_METHOD_LABEL, TAKEAWAY_STAGE_LABEL, isChainWide, isOwner } from '../lib/access'
+import { confirmDialog } from '../components/ui/Dialog'
+import { PAYMENT_METHOD_LABEL, TAKEAWAY_FILTER_STAGES, TAKEAWAY_STAGE_LABEL, isChainWide, isOwner } from '../lib/access'
 import { ITEM_STATUS_LABEL, ORDER_TYPE_LABEL } from '../lib/format'
 import { PageHeading, clock, dayTime, shiftIso, todayIso, useLiveBranch, useLiveChainOrders, vnd } from './shared'
 
@@ -90,6 +90,16 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [busyAction, setBusyAction] = useState<string | null>(null)
+  const [rejectTarget, setRejectTarget] = useState<OrderResponse | null>(null)
+  const [rejectPreset, setRejectPreset] = useState('Hết nguyên liệu / Hết món')
+  const [rejectCustom, setRejectCustom] = useState('')
+
+  const REJECT_REASONS = [
+    'Hết nguyên liệu / Hết món',
+    'Bếp đang quá tải',
+    'Chi nhánh sắp đóng cửa',
+    'Không liên hệ được với khách',
+  ]
   const prevPendingRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -224,16 +234,20 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
     )
   }
 
-  async function rejectOrder(order: OrderResponse) {
-    const reason = await promptDialog({
-      title: `Từ chối đơn mang về ${order.code}`,
-      label: 'Lý do từ chối (gửi hiển thị cho khách)',
-      confirmLabel: 'Xác nhận từ chối',
-      minLength: 3,
-    })
-    if (!reason) return
-    await runAction('reject', `Đã từ chối đơn ${order.code}`, () =>
-      put(`/orders/${order.id}/takeaway/reject`, { reason }),
+  function rejectOrder(order: OrderResponse) {
+    setRejectTarget(order)
+    setRejectPreset(REJECT_REASONS[0])
+    setRejectCustom('')
+  }
+
+  async function submitRejectOrder() {
+    if (!rejectTarget) return
+    const reason = rejectPreset === 'OTHER' ? rejectCustom.trim() : rejectPreset
+    if (reason.length < 3) return
+    const target = rejectTarget
+    setRejectTarget(null)
+    await runAction('reject', `Đã từ chối đơn ${target.code} và gửi thông báo cho khách`, () =>
+      put(`/orders/${target.id}/takeaway/reject`, { reason }),
     )
   }
 
@@ -372,7 +386,7 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
           {showStageSelect && (
             <select aria-label="Lọc tiến độ mang về" value={stageFilter} onChange={(e) => setStageFilter(e.target.value)}>
               <option value="">Mọi bước mang về</option>
-              {Object.entries(TAKEAWAY_STAGE_LABEL).map(([k, lbl]) => (
+              {TAKEAWAY_FILTER_STAGES.map(([k, lbl]) => (
                 <option key={k} value={k}>{lbl}</option>
               ))}
             </select>
@@ -714,6 +728,70 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
           </div>
         )}
       </div>
+
+      {rejectTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Từ chối đơn mang về ${rejectTarget.code}`}
+          onClick={() => setRejectTarget(null)}
+          style={{
+            position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.5)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 20,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#fff', borderRadius: 12, width: '100%', maxWidth: 460,
+              padding: 22, boxShadow: '0 20px 50px rgba(15, 23, 42, 0.25)',
+            }}
+          >
+            <h3 style={{ margin: '0 0 8px', fontSize: 17 }}>Từ chối đơn mang về {rejectTarget.code}</h3>
+            <p className="ad-muted" style={{ margin: '0 0 14px', fontSize: 13 }}>
+              Lý do từ chối sẽ được gửi thông báo trực tiếp tới trang theo dõi đơn của khách hàng.
+            </p>
+            <label className="ad-field" style={{ marginBottom: 12 }}>
+              Lý do từ chối
+              <select
+                aria-label="Chọn lý do từ chối đơn"
+                value={rejectPreset}
+                onChange={(e) => setRejectPreset(e.target.value)}
+              >
+                {REJECT_REASONS.map((r) => (
+                  <option key={r} value={r}>{r}</option>
+                ))}
+                <option value="OTHER">Khác</option>
+              </select>
+            </label>
+            {rejectPreset === 'OTHER' && (
+              <label className="ad-field" style={{ marginBottom: 12 }}>
+                Nhập lý do cụ thể
+                <input
+                  autoFocus
+                  placeholder="Nhập lý do từ chối đơn…"
+                  value={rejectCustom}
+                  onChange={(e) => setRejectCustom(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && void submitRejectOrder()}
+                />
+              </label>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
+              <button type="button" className="ap-secondary" onClick={() => setRejectTarget(null)}>
+                Đóng
+              </button>
+              <button
+                type="button"
+                className="ap-primary"
+                disabled={busyAction !== null || (rejectPreset === 'OTHER' && rejectCustom.trim().length < 3)}
+                onClick={() => void submitRejectOrder()}
+              >
+                Xác nhận từ chối
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
