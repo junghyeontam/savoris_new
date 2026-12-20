@@ -152,6 +152,9 @@ export function TakeawayOrderModal({
     if (!selectedBranch) {
       return { ok: false, tone: 'warn' as const, text: 'Vui lòng chọn chi nhánh nhận món để kiểm tra giá và tình trạng còn món.' }
     }
+    if (selectedBranch.transferAvailable === false) {
+      return { ok: false, tone: 'bad' as const, text: 'Chi nhánh này chưa cấu hình tài khoản chuyển khoản riêng (VietQR), hiện tạm khóa đặt mang về trực tuyến.' }
+    }
     if (selectedBranch.acceptingTakeaway === false) {
       return { ok: false, tone: 'bad' as const, text: 'Chi nhánh này hiện tạm ngưng nhận đơn mang về hoặc bếp đang quá tải.' }
     }

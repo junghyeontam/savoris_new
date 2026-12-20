@@ -197,9 +197,9 @@ export function SettingsAdminPage() {
         <section className="ad-panel">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
             <ShieldCheck size={18} />
-            <h2 style={{ margin: 0 }}>Phí dịch vụ ăn tại bàn (Service Charge)</h2>
+            <h2 style={{ margin: 0 }}>Phí dịch vụ ăn tại bàn</h2>
           </div>
-          <p className="ad-muted" style={{ marginBottom: 14 }}>Chỉ áp dụng cho đơn <b>Ăn tại bàn (DINE_IN)</b>, không tính vào đơn mang về. Đặt 0% để tắt.</p>
+          <p className="ad-muted" style={{ marginBottom: 14 }}>Chỉ áp dụng cho đơn <b>Ăn tại bàn</b>, không tính vào đơn mang về. Đặt 0% để tắt.</p>
           <div className="ad-row" style={{ alignItems: 'flex-end' }}>
             <label className="ad-field">
               Phí dịch vụ (0 – 30%)

@@ -355,7 +355,7 @@ export function ReportsPage() {
             <div className="rp-card-head" style={{ marginBottom: 12 }}>
               <div>
                 <h2 style={{ fontSize: 14 }}>Phân bổ phương thức thanh toán</h2>
-                <p>Bao gồm cả hóa đơn thanh toán nhiều phương thức (Split Tender)</p>
+                <p>Bao gồm cả hóa đơn thanh toán nhiều phương thức</p>
               </div>
             </div>
 

@@ -56,9 +56,10 @@ public class BranchMenuController {
     public ResponseEntity<BranchMenuItemResponse> setAvailability(@CurrentUser Integer staffId, @PathVariable Integer branchId,
                                                                   @PathVariable Integer menuItemId,
                                                                   @Valid @RequestBody AvailabilityRequest request) {
+        BranchMenuItemResponse before = findMenuItem(staffId, branchId, menuItemId);
         BranchMenuItemResponse after = branchMenuService.setAvailability(staffId, branchId, menuItemId, request.available());
         auditLogger.log(staffId, branchId, request.available() ? "MENU_ITEM_BACK" : "MENU_ITEM_SOLD_OUT", "MENU_ITEM", menuItemId,
-            null, auditLogger.json(java.util.Map.of("available", request.available())), after.getName());
+            auditLogger.json(before), auditLogger.json(after), after.getName());
         if (!branchAccessGuard.has(staffId, com.savoris.security.Permission.PRICE_VIEW)) {
             stripPrices(after);
         }
@@ -78,9 +79,17 @@ public class BranchMenuController {
     public ResponseEntity<BranchMenuItemResponse> setPrice(@CurrentUser Integer staffId, @PathVariable Integer branchId,
                                                            @PathVariable Integer menuItemId,
                                                            @Valid @RequestBody PriceRequest request) {
+        BranchMenuItemResponse before = findMenuItem(staffId, branchId, menuItemId);
         BranchMenuItemResponse after = branchMenuService.setPrice(staffId, branchId, menuItemId, request.price());
-        auditLogger.log(staffId, branchId, "PRICE_CHANGED", "MENU_ITEM", menuItemId, null,
-            auditLogger.json(java.util.Collections.singletonMap("branchPrice", request.price())), after.getName());
+        auditLogger.log(staffId, branchId, "PRICE_CHANGED", "MENU_ITEM", menuItemId,
+            auditLogger.json(before), auditLogger.json(after), after.getName());
         return ResponseEntity.ok(after);
+    }
+
+    private BranchMenuItemResponse findMenuItem(Integer staffId, Integer branchId, Integer menuItemId) {
+        return branchMenuService.getMenu(staffId, branchId).stream()
+            .filter(item -> java.util.Objects.equals(item.getMenuItemId(), menuItemId))
+            .findFirst()
+            .orElse(null);
     }
 }

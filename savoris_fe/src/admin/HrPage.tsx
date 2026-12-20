@@ -53,7 +53,7 @@ const EMPLOYEE_ROLES = [
   'Nhân viên phục vụ',
   'Nhân viên thu ngân / lễ tân',
   'Đầu bếp / Phụ bếp',
-  'Nhân viên pha chế (Bar)',
+  'Nhân viên pha chế',
   'Cửa hàng trưởng / Quản lý ca',
   'Tạp vụ',
   'Bảo vệ',

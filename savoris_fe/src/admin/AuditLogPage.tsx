@@ -79,6 +79,100 @@ const ENTITY_LABEL: Record<string, string> = {
   HR_ATTENDANCE_PERIOD: 'Kỳ lương',
 }
 
+const FIELD_LABEL: Record<string, string> = {
+  id: 'Mã định danh',
+  code: 'Mã',
+  username: 'Tên đăng nhập',
+  fullName: 'Họ và tên',
+  name: 'Tên',
+  email: 'Email',
+  phone: 'Số điện thoại',
+  role: 'Vai trò',
+  branchId: 'Cơ sở',
+  branchIds: 'Các cơ sở áp dụng',
+  status: 'Trạng thái',
+  mustChangePassword: 'Bắt buộc đổi mật khẩu',
+  key: 'Mã cấu hình',
+  value: 'Giá trị',
+  description: 'Mô tả',
+  price: 'Giá bán',
+  basePrice: 'Giá gốc',
+  branchPrice: 'Giá riêng cơ sở',
+  available: 'Đang phục vụ',
+  takeawayAvailable: 'Bán mang về',
+  outOfStock: 'Hết hàng',
+  categoryId: 'Danh mục',
+  categoryName: 'Tên danh mục',
+  menuItemId: 'Mã món',
+  discountType: 'Loại giảm giá',
+  discountValue: 'Mức giảm',
+  maxDiscount: 'Giảm tối đa',
+  minOrderAmount: 'Đơn tối thiểu',
+  usageLimit: 'Giới hạn lượt dùng',
+  usedCount: 'Đã sử dụng',
+  startAt: 'Bắt đầu',
+  endAt: 'Kết thúc',
+  active: 'Đang kích hoạt',
+  position: 'Vị trí',
+  employmentType: 'Hình thức làm việc',
+  payType: 'Hình thức tính lương',
+  shiftRate: 'Đơn giá ca',
+  hourlyRate: 'Đơn giá giờ',
+  monthlySalary: 'Lương tháng',
+  baseRate: 'Đơn giá gốc',
+  effectiveRate: 'Đơn giá áp dụng',
+  overtimeRate: 'Đơn giá tăng ca',
+  overtimeHours: 'Giờ tăng ca',
+  workedHours: 'Số giờ làm',
+  shiftId: 'Ca làm việc',
+  shiftName: 'Tên ca',
+  workDate: 'Ngày làm việc',
+  shiftDate: 'Ngày ca',
+  employeeId: 'Nhân sự',
+  periodId: 'Kỳ công',
+  year: 'Năm',
+  month: 'Tháng',
+  locked: 'Đã khóa',
+  note: 'Ghi chú',
+  reason: 'Lý do',
+  amount: 'Số tiền',
+  method: 'Phương thức',
+  orderId: 'Đơn hàng',
+  createdAt: 'Ngày tạo',
+  updatedAt: 'Cập nhật lúc',
+}
+
+function fieldLabel(key: string): string {
+  return FIELD_LABEL[key] ?? key
+}
+
+const VALUE_LABEL: Record<string, string> = {
+  PER_SHIFT: 'Theo ca',
+  PER_HOUR: 'Theo giờ',
+  HOURLY: 'Theo giờ',
+  MONTHLY: 'Lương tháng',
+  FULL_TIME: 'Toàn thời gian',
+  PART_TIME: 'Bán thời gian',
+  ACTIVE: 'Đang hoạt động',
+  LOCKED: 'Bị khóa',
+  RESIGNED: 'Đã nghỉ việc',
+  INACTIVE: 'Ngừng hoạt động',
+  PRESENT: 'Có mặt',
+  LATE: 'Đi muộn',
+  ABSENT: 'Vắng mặt',
+  LEAVE: 'Nghỉ phép',
+  HALF_DAY: 'Nửa ca',
+  PERCENT: 'Phần trăm (%)',
+  FIXED_AMOUNT: 'Số tiền cố định',
+  OWNER: 'Quản trị chuỗi',
+  BRANCH_MANAGER: 'Quản lý cơ sở',
+  CASHIER: 'Máy POS Quầy',
+  KITCHEN: 'Màn hình Bếp & Bar',
+  BANK_CODE: 'Ngân hàng',
+  BANK_ACCOUNT: 'Số tài khoản',
+  BANK_ACCOUNT_NAME: 'Chủ tài khoản',
+}
+
 function formatLocalIsoDate(d: Date): string {
   const y = d.getFullYear()
   const m = String(d.getMonth() + 1).padStart(2, '0')
@@ -112,7 +206,8 @@ function formatCellValue(v: unknown): string {
   if (v === undefined || v === null || v === '') return '—'
   if (typeof v === 'boolean') return v ? 'Có' : 'Không'
   if (typeof v === 'object') return JSON.stringify(v)
-  return String(v)
+  const str = String(v)
+  return VALUE_LABEL[str] ?? str
 }
 
 function summarizeRaw(raw?: string): string {
@@ -120,14 +215,14 @@ function summarizeRaw(raw?: string): string {
   const parsed = parseJsonValue(raw)
   if (!parsed) return '—'
   if (typeof parsed === 'string') {
-    return parsed.length > 48 ? `${parsed.slice(0, 48)}…` : parsed
+    return parsed.length > 26 ? `${parsed.slice(0, 26)}…` : parsed
   }
   const entries = Object.entries(parsed)
   if (entries.length === 0) return '—'
-  const text = entries.slice(0, 2).map(([k, v]) => `${k}: ${formatCellValue(v)}`).join(', ')
-  const suffix = entries.length > 2 ? ` (+${entries.length - 2})` : ''
-  const full = text + suffix
-  return full.length > 56 ? `${full.slice(0, 56)}…` : full
+  const [firstKey, firstVal] = entries[0]
+  const firstText = `${fieldLabel(firstKey)}: ${formatCellValue(firstVal)}`
+  const clipped = firstText.length > 22 ? `${firstText.slice(0, 22)}…` : firstText
+  return entries.length > 1 ? `${clipped} (+${entries.length - 1})` : clipped
 }
 
 function buildSingleRows(raw?: string): Array<{ field: string; value: string }> {
@@ -136,7 +231,7 @@ function buildSingleRows(raw?: string): Array<{ field: string; value: string }> 
   if (typeof parsed !== 'object') {
     return [{ field: 'Giá trị', value: formatCellValue(parsed) }]
   }
-  return Object.entries(parsed).map(([k, v]) => ({ field: k, value: formatCellValue(v) }))
+  return Object.entries(parsed).map(([k, v]) => ({ field: fieldLabel(k), value: formatCellValue(v) }))
 }
 
 function buildDiffRows(oldRaw?: string, newRaw?: string): Array<{ field: string; before: string; after: string; changed: boolean }> {
@@ -158,7 +253,7 @@ function buildDiffRows(oldRaw?: string, newRaw?: string): Array<{ field: string;
   return keys.map((k) => {
     const before = formatCellValue(oldObj[k])
     const after = formatCellValue(newObj[k])
-    return { field: k, before, after, changed: before !== after }
+    return { field: fieldLabel(k), before, after, changed: before !== after }
   })
 }
 
@@ -277,10 +372,8 @@ export function AuditLogPage() {
   const actorLabel = (r: AuditLogItem) =>
     formatActorDisplay(r.actorRole, r.byOwner, r.branchId, r.staffName)
 
-  const entityDisplay = (r: AuditLogItem) => {
-    const base = ENTITY_LABEL[r.entityType] ?? r.entityType
-    return r.entityId && r.entityId > 0 ? `${base} #${r.entityId}` : base
-  }
+  const entityDisplay = (r: AuditLogItem) =>
+    ENTITY_LABEL[r.entityType] ?? r.entityType
 
   const singleRows = useMemo(() => {
     if (!modal || modal.mode === 'compare') return []
@@ -288,7 +381,9 @@ export function AuditLogPage() {
   }, [modal])
 
   const diffRows = useMemo(
-    () => (modal && modal.mode === 'compare' ? buildDiffRows(modal.item.oldValue, modal.item.newValue) : []),
+    () => (modal && modal.mode === 'compare'
+      ? buildDiffRows(modal.item.oldValue, toCrudAction(modal.item.action) === 'DELETE' ? undefined : modal.item.newValue)
+      : []),
     [modal],
   )
 
@@ -375,42 +470,45 @@ export function AuditLogPage() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {rows.map((r) => {
+              const crud = toCrudAction(r.action)
+              const effectiveNewValue = crud === 'DELETE' ? undefined : r.newValue
+              return (
               <tr key={r.id}>
                 <td>{dayTime(r.createdAt)}</td>
                 <td><strong>{actorLabel(r)}</strong></td>
                 <td>{branchLabel(r.branchId)}</td>
                 <td>
-                  {(() => {
-                    const crud = toCrudAction(r.action)
-                    return (
-                      <span
-                        className="ap-status"
-                        style={{ ...CRUD_BADGE_STYLE[crud], fontWeight: 600 }}
-                      >
-                        {crud}
-                      </span>
-                    )
-                  })()}
+                  <span
+                    className="ap-status"
+                    style={{ ...CRUD_BADGE_STYLE[crud], fontWeight: 600 }}
+                  >
+                    {crud}
+                  </span>
                 </td>
                 <td>{entityDisplay(r)}</td>
                 <td
-                  style={{ maxWidth: 210, paddingRight: 20, cursor: 'pointer' }}
-                  onClick={() => setModal({ item: r, mode: 'old' })}
-                  title="Bấm để xem toàn bộ giá trị cũ"
+                  style={{ width: 175, maxWidth: 175, paddingRight: 16, cursor: r.oldValue ? 'pointer' : 'default' }}
+                  onClick={r.oldValue ? () => setModal({ item: r, mode: 'old' }) : undefined}
+                  title={r.oldValue ? 'Bấm để xem toàn bộ giá trị cũ' : undefined}
                 >
-                  <span className="ad-muted" style={{ fontSize: 12.5, wordBreak: 'break-word' }}>
+                  <div
+                    className="ad-muted"
+                    style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12.5 }}
+                  >
                     {summarizeRaw(r.oldValue)}
-                  </span>
+                  </div>
                 </td>
                 <td
-                  style={{ maxWidth: 210, paddingRight: 16, cursor: 'pointer' }}
-                  onClick={() => setModal({ item: r, mode: 'new' })}
-                  title="Bấm để xem toàn bộ giá trị mới"
+                  style={{ width: 175, maxWidth: 175, paddingRight: 16, cursor: effectiveNewValue ? 'pointer' : 'default' }}
+                  onClick={effectiveNewValue ? () => setModal({ item: r, mode: 'new' }) : undefined}
+                  title={effectiveNewValue ? 'Bấm để xem toàn bộ giá trị mới' : undefined}
                 >
-                  <span style={{ fontSize: 12.5, wordBreak: 'break-word' }}>
-                    {summarizeRaw(r.newValue)}
-                  </span>
+                  <div
+                    style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12.5 }}
+                  >
+                    {summarizeRaw(effectiveNewValue)}
+                  </div>
                 </td>
                 <td>
                   <button
@@ -423,7 +521,8 @@ export function AuditLogPage() {
                   </button>
                 </td>
               </tr>
-            ))}
+              )
+            })}
           </tbody>
         </table>
         {loading ? <div className="ap-empty">Đang tải nhật ký…</div> : rows.length === 0 ? <div className="ap-empty"><Shield size={20} /> Chưa có bản ghi kiểm toán nào khớp bộ lọc.</div> : null}

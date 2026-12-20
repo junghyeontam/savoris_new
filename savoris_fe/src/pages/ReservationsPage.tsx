@@ -198,7 +198,7 @@ export function ReservationsPage() {
     {!branchId && !chainWide && <div className="ap-empty">Tài khoản chưa được gán chi nhánh.</div>}
     {wholeChain && (
       <div className="ad-muted" style={{ marginBottom: 10, fontSize: 13 }}>
-        Đang xem đặt bàn toàn chuỗi · chọn một chi nhánh ở thanh <strong>Phạm vi</strong> phía trên để xem danh sách chờ bàn (Waitlist).
+        Đang xem đặt bàn toàn chuỗi · chọn một chi nhánh ở thanh <strong>Phạm vi</strong> phía trên để xem danh sách chờ bàn.
       </div>
     )}
     {(branchId || chainWide) && <>

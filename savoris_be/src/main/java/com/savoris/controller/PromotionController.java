@@ -58,7 +58,7 @@ public class PromotionController {
     public ResponseEntity<PromotionResponse> deactivate(@CurrentUser Integer staffId, @PathVariable Integer promotionId) {
         String beforeJson = snapshotPromotion(promotionId);
         PromotionResponse after = promotionService.deactivatePromotion(promotionId);
-        auditLogger.log(staffId, null, "PROMOTION_DEACTIVATED", "PROMOTION", promotionId, beforeJson, auditLogger.json(after));
+        auditLogger.log(staffId, null, "PROMOTION_DEACTIVATED", "PROMOTION", promotionId, beforeJson, null);
         return ResponseEntity.ok(after);
     }
 

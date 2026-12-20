@@ -237,15 +237,18 @@ public class SettingServiceImpl implements SettingService {
         if (!Objects.equals(before, value)) {
             Integer branchId = scopeKey.equals(CHAIN_SCOPE) ? null : scopeKey;
             auditLogger.log(staffId, branchId, "SETTING_CHANGED", "SETTING", saved.getId(),
-                before == null ? null : auditLogger.json(settingSnapshot(key, before)),
-                auditLogger.json(settingSnapshot(key, value)));
+                auditLogger.json(settingSnapshot(key, before == null ? "" : before, description)),
+                auditLogger.json(settingSnapshot(key, value == null ? "" : value, description)));
         }
     }
 
-    private static Map<String, Object> settingSnapshot(String key, String value) {
+    private static Map<String, Object> settingSnapshot(String key, String value, String description) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("key", key);
         m.put("value", value);
+        if (description != null) {
+            m.put("description", description);
+        }
         return m;
     }
 

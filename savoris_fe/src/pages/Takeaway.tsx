@@ -795,7 +795,7 @@ function TakeawayWorkspace({
                   </div>
 
                   <div className="svt-field">
-                    <label htmlFor="svt-promo-code">Mã giảm giá (Voucher)</label>
+                    <label htmlFor="svt-promo-code">Mã giảm giá</label>
                     <div className="svt-promo-row">
                       <input
                         id="svt-promo-code"
