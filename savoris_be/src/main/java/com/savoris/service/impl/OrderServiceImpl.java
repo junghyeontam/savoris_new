@@ -638,6 +638,48 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional
+    public OrderResponse dispatchTakeaway(Integer staffId, Integer orderId) {
+        OrderEntity order = findOrderForUpdateAny(staffId, orderId,
+            new Permission[]{Permission.TAKEAWAY_MANAGE, Permission.SERVE, Permission.PAYMENT_TAKE},
+            OrderStatus.OPEN);
+        if (order.getType() != OrderType.TAKEAWAY) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Chỉ áp dụng bàn giao cho đơn mang về");
+        }
+        List<OrderItemEntity> items = orderItemRepository.findByOrderId(orderId);
+        if (order.getTakeawayStage() == TakeawayStage.HANDED_OVER) {
+            return enrichResponse(order, items);
+        }
+        requireAllDishesPrepared(order, items);
+        if (!paymentRepository.existsByOrderIdAndStatus(orderId, PaymentStatus.PAID)) {
+            throw new AppException(ErrorCode.ORDER_NOT_PAID, "Đơn chưa thanh toán: thu ngân cần thu tiền trước khi bàn giao");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        for (OrderItemEntity item : items) {
+            if (item.getStatus() == OrderItemStatus.READY) {
+                item.setStatus(OrderItemStatus.SERVED);
+                item.setServedBy(staffId);
+                item.setUpdatedAt(now);
+            }
+        }
+        orderItemRepository.saveAll(items);
+        if (order.getPackedAt() == null) {
+            order.setPackedBy(staffId);
+            order.setPackedAt(now);
+        }
+        if (order.getReadyForPickupAt() == null) {
+            order.setReadyForPickupAt(now);
+        }
+        order.setTakeawayStage(TakeawayStage.HANDED_OVER);
+        order.setHandedOverBy(staffId);
+        order.setHandedOverAt(now);
+        orderRepository.save(order);
+        auditLogger.log(staffId, order.getBranchId(), "TAKEAWAY_HANDED_OVER", "ORDER", orderId, null,
+            auditLogger.json(Map.of("code", order.getCode(), "stage", TakeawayStage.HANDED_OVER.name())));
+        return enrichResponse(order, items);
+    }
+
+    @Override
+    @Transactional
     public OrderResponse handoverTakeaway(Integer staffId, Integer orderId) {
         OrderEntity order = findOrderForUpdateAny(staffId, orderId,
             new Permission[]{Permission.TAKEAWAY_MANAGE, Permission.SERVE, Permission.PAYMENT_TAKE},
@@ -665,6 +707,10 @@ public class OrderServiceImpl implements OrderService {
         }
         if (order.getReadyForPickupAt() == null) {
             order.setReadyForPickupAt(now);
+        }
+        if (order.getHandedOverAt() == null) {
+            order.setHandedOverBy(staffId);
+            order.setHandedOverAt(now);
         }
         order.setStatus(OrderStatus.COMPLETED);
         order.setTakeawayStage(TakeawayStage.COMPLETED);
@@ -732,9 +778,11 @@ public class OrderServiceImpl implements OrderService {
         List<OrderResponse> takeawayPool = enriched.stream().filter(o -> o.getOrderType() == OrderType.TAKEAWAY).toList();
         long twPending = takeawayPool.stream().filter(o -> o.getStatus() == OrderStatus.AWAITING_PAYMENT || o.getTakeawayStage() == TakeawayStage.PENDING).count();
         long twInProgress = takeawayPool.stream().filter(o -> o.getStatus() == OrderStatus.OPEN
-            && o.getTakeawayStage() != TakeawayStage.READY_FOR_PICKUP).count();
+            && o.getTakeawayStage() != TakeawayStage.READY_FOR_PICKUP
+            && o.getTakeawayStage() != TakeawayStage.HANDED_OVER).count();
         long twReady = takeawayPool.stream().filter(o -> o.getStatus() == OrderStatus.OPEN
-            && o.getTakeawayStage() == TakeawayStage.READY_FOR_PICKUP).count();
+            && (o.getTakeawayStage() == TakeawayStage.READY_FOR_PICKUP
+                || o.getTakeawayStage() == TakeawayStage.HANDED_OVER)).count();
         long twCompleted = takeawayPool.stream().filter(o -> o.getStatus() == OrderStatus.COMPLETED).count();
         long twCancelled = takeawayPool.stream().filter(o -> o.getStatus() == OrderStatus.CANCELLED).count();
         BigDecimal twRevenue = canSeePrice
@@ -1338,6 +1386,70 @@ public class OrderServiceImpl implements OrderService {
             log.info("Web takeaway {} cancelled: not paid within {} minutes", order.getCode(), minutes);
         }
         return cancelled;
+    }
+
+    @Override
+    @Transactional
+    public void confirmWebTakeawayReceivedByToken(String token) {
+        OrderEntity found = orderRepository.findByPublicToken(token)
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Unknown takeaway order"));
+        OrderEntity order = orderRepository.findByIdForUpdate(found.getId())
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Unknown takeaway order"));
+        if (order.getStatus() == OrderStatus.COMPLETED) {
+            return;
+        }
+        if (order.getStatus() != OrderStatus.OPEN || order.getTakeawayStage() != TakeawayStage.HANDED_OVER) {
+            throw new AppException(ErrorCode.INVALID_STATE,
+                "Đơn " + order.getCode() + " chưa được quán bàn giao nên chưa thể xác nhận đã nhận hàng");
+        }
+        if (!paymentRepository.existsByOrderIdAndStatus(order.getId(), PaymentStatus.PAID)) {
+            throw new AppException(ErrorCode.ORDER_NOT_PAID, "Đơn " + order.getCode() + " chưa thanh toán");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        order.setStatus(OrderStatus.COMPLETED);
+        order.setTakeawayStage(TakeawayStage.COMPLETED);
+        order.setCustomerConfirmedAt(now);
+        order.setClosedAt(now);
+        linkCustomerByPhoneIfMissing(order);
+        orderRepository.save(order);
+        takeawayNotifier.clearSubscriptions(order.getId());
+        loyaltyService.earn(order);
+        auditLogger.log(null, order.getBranchId(), "TAKEAWAY_CUSTOMER_CONFIRMED", "ORDER", order.getId(), null,
+            auditLogger.json(Map.of("code", order.getCode(), "total", order.getTotalAmount())));
+    }
+
+    @Override
+    @Transactional
+    public int autoCompleteHandedOverTakeaways(int minutes) {
+        if (minutes <= 0) {
+            return 0;
+        }
+        LocalDateTime cutoff = LocalDateTime.now().minusMinutes(minutes);
+        int completed = 0;
+        for (OrderEntity stale : orderRepository.findHandedOverTakeawaysBefore(cutoff)) {
+            OrderEntity order = orderRepository.findByIdForUpdate(stale.getId()).orElse(null);
+            if (order == null || order.getStatus() != OrderStatus.OPEN
+                || order.getTakeawayStage() != TakeawayStage.HANDED_OVER
+                || order.getHandedOverAt() == null || !order.getHandedOverAt().isBefore(cutoff)) {
+                continue;
+            }
+            if (!paymentRepository.existsByOrderIdAndStatus(order.getId(), PaymentStatus.PAID)) {
+                continue;
+            }
+            LocalDateTime now = LocalDateTime.now();
+            order.setStatus(OrderStatus.COMPLETED);
+            order.setTakeawayStage(TakeawayStage.COMPLETED);
+            order.setClosedAt(now);
+            linkCustomerByPhoneIfMissing(order);
+            orderRepository.save(order);
+            takeawayNotifier.clearSubscriptions(order.getId());
+            loyaltyService.earn(order);
+            auditLogger.log(null, order.getBranchId(), "TAKEAWAY_AUTO_COMPLETED", "ORDER", order.getId(), null,
+                auditLogger.json(Map.of("code", order.getCode(), "autoCompleteMinutes", minutes)));
+            completed++;
+            log.info("Takeaway {} auto-completed after {} minutes since handover", order.getCode(), minutes);
+        }
+        return completed;
     }
 
     private LocalDateTime resolveAsapPickupAt(Integer branchId, LocalDateTime now, int minPrep) {

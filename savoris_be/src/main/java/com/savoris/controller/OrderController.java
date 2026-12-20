@@ -115,6 +115,14 @@ public class OrderController {
         return ResponseEntity.ok(orderService.markTakeawayReadyForPickup(staffId, orderId));
     }
 
+    @PutMapping("/{orderId}/takeaway/dispatch")
+    @PreAuthorize(Can.TAKEAWAY_FULFILL)
+    @Operation(summary = "Bàn giao đơn mang về (chờ khách xác nhận)", description = "Đánh dấu HANDED_OVER khi quán bàn giao món cho shipper/khách; đơn chuyển COMPLETED khi khách xác nhận hoặc tự động sau thời hạn cấu hình")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<OrderResponse> dispatchTakeaway(@CurrentUser Integer staffId, @PathVariable Integer orderId) {
+        return ResponseEntity.ok(orderService.dispatchTakeaway(staffId, orderId));
+    }
+
     @PutMapping("/{orderId}/takeaway/handover")
     @PreAuthorize(Can.TAKEAWAY_FULFILL)
     @Operation(summary = "Bàn giao món và hoàn thành đơn mang về", description = "Yêu cầu toàn bộ món đã sẵn sàng và đơn đã được thanh toán")

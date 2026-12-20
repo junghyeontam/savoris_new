@@ -42,7 +42,10 @@ public record WebTakeawayResponse(
     BankAccount bankAccount,
     boolean autoConfirm,
     boolean canCancel,
-    LocalDateTime paymentExpiresAt
+    LocalDateTime paymentExpiresAt,
+    LocalDateTime handedOverAt,
+    LocalDateTime customerConfirmedAt,
+    LocalDateTime autoCompleteAt
 ) {
 
     @Schema(name = "TakeawayOrderItem")

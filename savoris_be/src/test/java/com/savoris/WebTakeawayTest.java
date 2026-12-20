@@ -230,6 +230,61 @@ class WebTakeawayTest extends IntegrationTestSupport {
             .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void dispatchedWebTakeawayCompletesWhenGuestConfirmsOrAutoCompletes() throws Exception {
+        // 1. Place two paid web takeaway orders and ready their dishes
+        String res1 = order("BANK_TRANSFER").andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String token1 = JsonPath.read(res1, "$.token");
+        Integer orderId1 = JsonPath.read(res1, "$.orderId");
+
+        String res2 = order("BANK_TRANSFER").andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String token2 = JsonPath.read(res2, "$.token");
+        Integer orderId2 = JsonPath.read(res2, "$.orderId");
+
+        // Confirm payment via cashier for both
+        ensureCashSessionOpen(cashier);
+        mockMvc.perform(post("/payments").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"orderId\":" + orderId1 + ",\"paymentMethod\":\"BANK_TRANSFER\"}"))
+            .andExpect(status().isCreated());
+        mockMvc.perform(post("/payments").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"orderId\":" + orderId2 + ",\"paymentMethod\":\"BANK_TRANSFER\"}"))
+            .andExpect(status().isCreated());
+
+        // Mark dishes ready in DB to simulate kitchen completion
+        jdbcTemplate.update("update order_items set status = 'READY' where order_id in (?, ?)", orderId1, orderId2);
+
+        // Guest cannot confirm receipt before cashier dispatches
+        mockMvc.perform(post("/public/takeaway-orders/" + token1 + "/confirm-received"))
+            .andExpect(status().isConflict());
+
+        // Cashier dispatches both -> HANDED_OVER
+        mockMvc.perform(put("/orders/" + orderId1 + "/takeaway/dispatch").with(as(cashier)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("OPEN"))
+            .andExpect(jsonPath("$.takeawayStage").value("HANDED_OVER"))
+            .andExpect(jsonPath("$.handedOverAt").exists());
+        mockMvc.perform(put("/orders/" + orderId2 + "/takeaway/dispatch").with(as(cashier)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.takeawayStage").value("HANDED_OVER"));
+
+        // Guest 1 clicks "Tôi đã nhận được hàng" -> COMPLETED
+        mockMvc.perform(post("/public/takeaway-orders/" + token1 + "/confirm-received"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("COMPLETED"))
+            .andExpect(jsonPath("$.takeawayStage").value("COMPLETED"))
+            .andExpect(jsonPath("$.customerConfirmedAt").exists());
+
+        // Guest 2 forgets -> auto-completes after 120 minutes
+        jdbcTemplate.update("update orders set handed_over_at = now() - interval '125 minutes' where id = ?", orderId2);
+        int autoCompleted = orderService.autoCompleteHandedOverTakeaways(120);
+        org.assertj.core.api.Assertions.assertThat(autoCompleted).isGreaterThanOrEqualTo(1);
+
+        mockMvc.perform(get("/public/takeaway-orders/" + token2))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("COMPLETED"))
+            .andExpect(jsonPath("$.takeawayStage").value("COMPLETED"));
+    }
+
     private ResultActions order(String payMethod) throws Exception {
         return mockMvc.perform(post("/public/takeaway-orders").contentType(MediaType.APPLICATION_JSON)
             .content("{\"branchId\":" + branch.getId() + ",\"guestName\":\"Lan\",\"guestPhone\":\"0912345678\","

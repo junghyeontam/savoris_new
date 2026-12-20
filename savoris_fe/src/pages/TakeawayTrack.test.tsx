@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { get } from '../api/client'
+import { get, post } from '../api/client'
 import * as customerClient from '../api/customer-client'
 import { TakeawayTrack } from './TakeawayTrack'
 
@@ -129,9 +129,10 @@ describe('TakeawayTrack', () => {
 
     expect(await screen.findByText('Chờ chuyển khoản xác nhận')).toBeInTheDocument()
     expect(screen.getByText('Chờ chuyển khoản')).toBeInTheDocument()
-    expect(screen.getByText('Đã xác nhận')).toBeInTheDocument()
-    expect(screen.getByText('Đang chế biến')).toBeInTheDocument()
+    expect(screen.getByText('Đang chuẩn bị')).toBeInTheDocument()
     expect(screen.getByText('Sẵn sàng nhận món')).toBeInTheDocument()
+    expect(screen.getByText('Đã bàn giao')).toBeInTheDocument()
+    expect(screen.getByText('Hoàn thành')).toBeInTheDocument()
     expect(screen.getByText('Hoàn thành')).toBeInTheDocument()
     expect(screen.getByText('Chuyển khoản VietQR')).toBeInTheDocument()
     expect(await screen.findByRole('timer', { name: 'Thời gian chuyển khoản còn lại' })).toHaveTextContent(/Còn 14:/)
@@ -229,5 +230,55 @@ describe('TakeawayTrack', () => {
       comment: 'Rất ngon',
     }))
     expect(await screen.findByText(/Đã đánh giá 5★/)).toBeInTheDocument()
+  })
+
+  it('lets customer confirm receipt when order is HANDED_OVER', async () => {
+    vi.mocked(get).mockResolvedValueOnce({
+      code: 'B1-261220-0010',
+      status: 'OPEN',
+      takeawayStage: 'HANDED_OVER',
+      branchName: 'Hoàn Kiếm',
+      branchAddress: 'Hoàn Kiếm',
+      guestName: 'Nguyễn Ngọc Nam',
+      payMethod: 'BANK_TRANSFER',
+      paid: true,
+      canCancel: false,
+      handedOverAt: '2026-12-20T16:40:00',
+      autoCompleteAt: '2026-12-20T18:40:00',
+      subtotal: 95000,
+      vatAmount: 7600,
+      totalAmount: 102600,
+      items: [{ menuItemId: 12, itemName: 'Bún đậu mắm tôm', quantity: 1, amount: 95000, status: 'SERVED' }],
+    } as never)
+    vi.mocked(post).mockResolvedValueOnce({} as never)
+    vi.mocked(get).mockResolvedValueOnce({
+      code: 'B1-261220-0010',
+      status: 'COMPLETED',
+      takeawayStage: 'COMPLETED',
+      branchName: 'Hoàn Kiếm',
+      branchAddress: 'Hoàn Kiếm',
+      guestName: 'Nguyễn Ngọc Nam',
+      payMethod: 'BANK_TRANSFER',
+      paid: true,
+      canCancel: false,
+      subtotal: 95000,
+      vatAmount: 7600,
+      totalAmount: 102600,
+      items: [{ menuItemId: 12, itemName: 'Bún đậu mắm tôm', quantity: 1, amount: 95000, status: 'SERVED' }],
+    } as never)
+
+    render(
+      <MemoryRouter initialEntries={['/mang-ve/don/tok-handed']}>
+        <Routes>
+          <Route path="/mang-ve/don/:token" element={<TakeawayTrack />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const confirmBtn = await screen.findByRole('button', { name: /Tôi đã nhận được hàng/ })
+    fireEvent.click(confirmBtn)
+
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/public/takeaway-orders/tok-handed/confirm-received'))
+    expect(await screen.findByText('Đã bàn giao & hoàn thành.')).toBeInTheDocument()
   })
 })

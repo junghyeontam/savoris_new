@@ -397,6 +397,7 @@ export type TakeawayStage =
   | 'PREPARING'
   | 'PACKING'
   | 'READY_FOR_PICKUP'
+  | 'HANDED_OVER'
   | 'COMPLETED'
   | 'CANCELLED'
   | 'REJECTED';
@@ -506,6 +507,9 @@ export interface OrderResponse {
   packedByName?: string;
   packedAt?: string;
   readyForPickupAt?: string;
+  handedOverBy?: number;
+  handedOverAt?: string;
+  customerConfirmedAt?: string;
   handledByName?: string;
   branchCode?: string;
   branchName?: string;
@@ -893,6 +897,9 @@ export interface WebTakeawayResponse {
   autoConfirm?: boolean;
   canCancel?: boolean;
   paymentExpiresAt?: string;
+  handedOverAt?: string;
+  customerConfirmedAt?: string;
+  autoCompleteAt?: string;
 }
 
 export interface TakeawayEstimateResponse {

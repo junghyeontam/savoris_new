@@ -14,6 +14,8 @@ public enum TakeawayStage {
     PACKING,
     /** Packed and waiting at the counter for customer pickup */
     READY_FOR_PICKUP,
+    /** Handed over to shipper / dispatched from counter, awaiting customer receipt confirmation */
+    HANDED_OVER,
     /** Paid and handed over to the customer */
     COMPLETED,
     /** Cancelled before completion */

@@ -27,11 +27,16 @@ public interface OrderService {
     void cancelCustomerTakeaway(Integer customerId, String customerPhone, Integer orderId, String reason);
     // Web takeaway never paid within the time limit (and the guest did not say they transferred) is cancelled
     int cancelExpiredWebTakeaways(int minutes);
+    // Dispatched web takeaway (HANDED_OVER) auto-completes after the configured window if guest hasn't confirmed
+    int autoCompleteHandedOverTakeaways(int minutes);
+    // Guest confirms receipt of a HANDED_OVER takeaway order using their public tracking token
+    void confirmWebTakeawayReceivedByToken(String token);
     // Takeaway operational lifecycle
     OrderResponse confirmTakeaway(Integer staffId, Integer orderId);
     OrderResponse rejectTakeaway(Integer staffId, Integer orderId, String reason);
     OrderResponse packTakeaway(Integer staffId, Integer orderId);
     OrderResponse markTakeawayReadyForPickup(Integer staffId, Integer orderId);
+    OrderResponse dispatchTakeaway(Integer staffId, Integer orderId);
     OrderResponse handoverTakeaway(Integer staffId, Integer orderId);
     default OrderManagementResponse getManagedOrders(Integer staffId, Integer branchId, OrderType orderType, OrderStatus status,
                                                      TakeawayStage takeawayStage, Boolean paid, String search, LocalDate from, LocalDate to) {

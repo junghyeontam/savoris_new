@@ -22,6 +22,8 @@ public interface GuestTakeawayService {
     WebTakeawayResponse cancelOrder(String token, String reason);
     // The guest says they have transferred: the order no longer expires, the cashier checks the bank
     WebTakeawayResponse claimTransfer(String token);
+    // The guest confirms they received the handed-over takeaway order -> transitions to COMPLETED
+    WebTakeawayResponse confirmReceived(String token);
     void subscribe(String token, String endpoint, String p256dh, String auth);
     String pushPublicKey();
 }

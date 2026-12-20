@@ -268,6 +268,8 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
   const allPrepared = items.length > 0 && items.every((i) => i.status === 'READY' || i.status === 'SERVED')
   const canHandover = order.orderType !== 'DINE_IN' && order.status === 'OPEN' && readyItems.length > 0
   const isTakeaway = order.orderType === 'TAKEAWAY'
+  const isWebTakeaway = isTakeaway && order.orderSource === 'WEB_TAKEAWAY'
+  const isHandedOver = isTakeaway && order.takeawayStage === 'HANDED_OVER'
   const canCompleteTakeawayHandover = isTakeaway && order.status === 'OPEN' && allPrepared
   const discountPending = order.pendingApprovals?.includes('DISCOUNT')
   const canSplitBill = !paid && !discountPending
@@ -786,15 +788,34 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
       </div>
     </>}
     {paid && <div className="ad-actions" style={{ flexWrap: 'wrap' }}>
-      <p>Đã thu tiền.{canCompleteTakeawayHandover
-        ? ' Món mang về đã xong — bấm Bàn giao & Hoàn tất đơn khi giao khách.'
-        : unfinished
-          ? (canHandover ? ' Đã có món xong — có thể giao trước phần đã ra.' : ' Còn món chưa ra: hoàn tất khi bếp làm xong và bàn giao đủ món.')
-          : ' Tất cả món đã giao, sẵn sàng hoàn tất.'}</p>
+      <p>Đã thu tiền.{isHandedOver
+        ? ` Đã bàn giao${order.handedOverAt ? ` lúc ${new Intl.DateTimeFormat('vi-VN', { timeStyle: 'short' }).format(new Date(order.handedOverAt))}` : ''} — đang chờ khách xác nhận đã nhận hàng (tự hoàn tất sau 2 giờ).`
+        : canCompleteTakeawayHandover
+          ? (isWebTakeaway
+            ? ' Món mang về đã xong — bấm Bàn giao để chuyển trạng thái chờ khách xác nhận nhận hàng.'
+            : ' Món mang về đã xong — bấm Bàn giao & Hoàn tất đơn khi giao khách.')
+          : unfinished
+            ? (canHandover ? ' Đã có món xong — có thể giao trước phần đã ra.' : ' Còn món chưa ra: hoàn tất khi bếp làm xong và bàn giao đủ món.')
+            : ' Tất cả món đã giao, sẵn sàng hoàn tất.'}</p>
       {canHandover && !canCompleteTakeawayHandover && (
         <button disabled={handoverBusy} onClick={() => void handoverReadyItems()}>Đã giao món cho khách ({readyItems.length})</button>
       )}
-      {canCompleteTakeawayHandover && (
+      {canCompleteTakeawayHandover && isWebTakeaway && !isHandedOver && (
+        <>
+          <button onClick={() => void run('Đã bàn giao đơn mang về · chờ khách xác nhận', () => put(`/orders/${order.id}/takeaway/dispatch`))}>
+            <Check size={15} /> Bàn giao · Chờ khách xác nhận
+          </button>
+          <button className="ap-secondary" onClick={() => void run('Đã bàn giao & hoàn tất đơn mang về', () => put(`/orders/${order.id}/takeaway/handover`))}>
+            Hoàn tất ngay
+          </button>
+        </>
+      )}
+      {canCompleteTakeawayHandover && isHandedOver && (
+        <button className="ap-secondary" onClick={() => void run('Đã hoàn tất đơn mang về thay khách', () => put(`/orders/${order.id}/takeaway/handover`))}>
+          <Check size={15} /> Hoàn tất thay khách
+        </button>
+      )}
+      {canCompleteTakeawayHandover && !isWebTakeaway && !isHandedOver && (
         <button onClick={() => void run('Đã bàn giao & hoàn tất đơn mang về', () => put(`/orders/${order.id}/takeaway/handover`))}>
           <Check size={15} /> Bàn giao &amp; Hoàn tất đơn
         </button>

@@ -48,6 +48,7 @@ const STAGE_CLASS: Record<string, string> = {
   PREPARING: 'pending',
   PACKING: 'pending',
   READY_FOR_PICKUP: 'active',
+  HANDED_OVER: 'active',
   COMPLETED: 'active',
   CANCELLED: '',
   REJECTED: '',
@@ -56,7 +57,7 @@ const STAGE_CLASS: Record<string, string> = {
 function orderDotClass(o: OrderResponse): string {
   if (o.status === 'CANCELLED' || o.takeawayStage === 'REJECTED' || o.takeawayStage === 'CANCELLED') return 'is-cancel'
   if (o.status === 'COMPLETED' || o.takeawayStage === 'COMPLETED') return 'is-done'
-  if (o.takeawayStage === 'READY_FOR_PICKUP') return 'is-ready'
+  if (o.takeawayStage === 'READY_FOR_PICKUP' || o.takeawayStage === 'HANDED_OVER') return 'is-ready'
   if (o.status === 'AWAITING_PAYMENT' || o.takeawayStage === 'PENDING') return 'is-pending'
   return 'is-open'
 }
@@ -467,7 +468,7 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
                 </span>
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {selected.status === 'OPEN' && isTakeaway && allDishesReady && stage !== 'PACKING' && stage !== 'READY_FOR_PICKUP' ? (
+                {selected.status === 'OPEN' && isTakeaway && allDishesReady && stage !== 'PACKING' && stage !== 'READY_FOR_PICKUP' && stage !== 'HANDED_OVER' ? (
                   <span className="ap-status pending">Bếp đã xong · Chờ đóng gói</span>
                 ) : selected.takeawayStage ? (
                   <span className={`ap-status ${STAGE_CLASS[selected.takeawayStage] ?? ''}`}>
@@ -610,7 +611,27 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
                   </button>
                 )}
 
-                {canFulfill && selected.status === 'OPEN' && allDishesReady && selected.paid && (
+                {canFulfill && selected.status === 'OPEN' && allDishesReady && selected.paid && stage !== 'HANDED_OVER' && selected.orderSource === 'WEB_TAKEAWAY' && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={() => void runAction('dispatch', `Đã bàn giao đơn ${selected.code} · chờ khách xác nhận`, () => put(`/orders/${selected.id}/takeaway/dispatch`))}
+                    >
+                      <CheckCircle2 size={15} /> Bàn giao · Chờ khách xác nhận
+                    </button>
+                    <button
+                      type="button"
+                      className="ap-secondary"
+                      disabled={busyAction !== null}
+                      onClick={() => void runAction('handover', `Đã bàn giao & hoàn thành đơn ${selected.code}`, () => put(`/orders/${selected.id}/takeaway/handover`))}
+                    >
+                      Hoàn thành ngay
+                    </button>
+                  </>
+                )}
+
+                {canFulfill && selected.status === 'OPEN' && allDishesReady && selected.paid && stage !== 'HANDED_OVER' && selected.orderSource !== 'WEB_TAKEAWAY' && (
                   <button
                     type="button"
                     disabled={busyAction !== null}
@@ -618,6 +639,22 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
                   >
                     <CheckCircle2 size={15} /> Bàn giao &amp; Hoàn thành
                   </button>
+                )}
+
+                {canFulfill && selected.status === 'OPEN' && stage === 'HANDED_OVER' && (
+                  <>
+                    <span className="ad-muted" style={{ fontSize: 12.5 }}>
+                      Đã bàn giao{selected.handedOverAt ? ` lúc ${new Intl.DateTimeFormat('vi-VN', { timeStyle: 'short' }).format(new Date(selected.handedOverAt))}` : ''} — đang chờ khách xác nhận nhận hàng (tự hoàn tất sau 2 giờ).
+                    </span>
+                    <button
+                      type="button"
+                      className="ap-secondary"
+                      disabled={busyAction !== null}
+                      onClick={() => void runAction('handover', `Đã hoàn thành đơn ${selected.code} thay khách`, () => put(`/orders/${selected.id}/takeaway/handover`))}
+                    >
+                      <CheckCircle2 size={15} /> Hoàn thành thay khách
+                    </button>
+                  </>
                 )}
 
                 {canTakePayment && !selected.paid && selected.status === 'OPEN' && !hasServedItems && (

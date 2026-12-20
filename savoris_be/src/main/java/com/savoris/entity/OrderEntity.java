@@ -171,6 +171,15 @@ public class OrderEntity {
     @Column(name = "ready_for_pickup_at")
     private LocalDateTime readyForPickupAt;
 
+    @Column(name = "handed_over_by")
+    private Integer handedOverBy;
+
+    @Column(name = "handed_over_at")
+    private LocalDateTime handedOverAt;
+
+    @Column(name = "customer_confirmed_at")
+    private LocalDateTime customerConfirmedAt;
+
     @Builder.Default
     @Column(name = "order_source", nullable = false, length = 20)
     private String orderSource = "POS";

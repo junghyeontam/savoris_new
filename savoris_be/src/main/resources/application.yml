@@ -69,6 +69,8 @@ savoris:
   takeaway:
     # Web takeaway not paid within this many minutes is cancelled (unless the guest said they transferred)
     payment-timeout-minutes: ${TAKEAWAY_PAYMENT_TIMEOUT_MINUTES:15}
+    # Dispatched web takeaway (HANDED_OVER) auto-completes after this many minutes if guest doesn't confirm receipt
+    auto-complete-minutes: ${TAKEAWAY_AUTO_COMPLETE_MINUTES:120}
   cloudinary:
     # cloudinary://API_KEY:API_SECRET@CLOUD_NAME (Cloudinary dashboard > API Keys). Empty = no photo upload;
     # the bank QR is then kept in the database

@@ -26,10 +26,11 @@ const ITEM_PILL_CLASS: Record<string, string> = {
 
 const STAGE_LABEL: Record<TakeawayStage, string> = {
   PENDING: 'Chờ chi nhánh xác nhận',
-  CONFIRMED: 'Đã xác nhận · chờ bếp',
-  PREPARING: 'Bếp đang chế biến',
+  CONFIRMED: 'Đã xác nhận · đang chuẩn bị',
+  PREPARING: 'Quán đang chuẩn bị món',
   PACKING: 'Đang đóng gói',
   READY_FOR_PICKUP: 'Sẵn sàng nhận món',
+  HANDED_OVER: 'Đã bàn giao · chờ xác nhận nhận hàng',
   COMPLETED: 'Đã bàn giao & hoàn thành',
   CANCELLED: 'Đã hủy',
   REJECTED: 'Đã từ chối',
@@ -38,13 +39,12 @@ const STAGE_LABEL: Record<TakeawayStage, string> = {
 function stageStepIndex(o: WebTakeawayResponse): number {
   const stage = o.takeawayStage
   if (stage === 'COMPLETED' || o.status === 'COMPLETED') return 5
-  if (stage === 'READY_FOR_PICKUP' || stage === 'PACKING') return 3
-  if (stage === 'PREPARING') return 2
-  if (stage === 'CONFIRMED') return 1
+  if (stage === 'HANDED_OVER') return 3
+  if (stage === 'READY_FOR_PICKUP' || stage === 'PACKING') return 2
+  if (stage === 'PREPARING' || stage === 'CONFIRMED') return 1
   if (o.status === 'OPEN') {
     const live = (o.items ?? []).filter((i) => i.status !== 'CANCELLED')
-    if (live.length > 0 && live.every((i) => i.status === 'READY' || i.status === 'SERVED')) return 3
-    if (live.some((i) => i.status === 'COOKING' || i.status === 'READY')) return 2
+    if (live.length > 0 && live.every((i) => i.status === 'READY' || i.status === 'SERVED')) return 2
     return 1
   }
   return 0
@@ -56,6 +56,7 @@ export function TakeawayTrack() {
   const order = useData(() => get<WebTakeawayResponse>(`/public/takeaway-orders/${token}`), [token], 5000)
   const [push, setPush] = useState<PushState>(initialPushState)
   const [claiming, setClaiming] = useState(false)
+  const [confirmingReceived, setConfirmingReceived] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [customerSession, setCustomerSession] = useState<CustomerSession | null>(getCustomerSession)
   const [reviewingDishId, setReviewingDishId] = useState<number | null>(null)
@@ -179,6 +180,19 @@ export function TakeawayTrack() {
     }
   }
 
+  async function confirmReceived() {
+    setConfirmingReceived(true)
+    try {
+      await post(`/public/takeaway-orders/${token}/confirm-received`)
+      await order.reload()
+      toast('Đã xác nhận nhận hàng! Cảm ơn bạn đã ủng hộ Savoris.')
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'Chưa xác nhận được, vui lòng thử lại', true)
+    } finally {
+      setConfirmingReceived(false)
+    }
+  }
+
   async function cancelSelf() {
     const ok = await confirmDialog({
       title: `Hủy đơn mang về ${o?.code}?`,
@@ -234,7 +248,7 @@ export function TakeawayTrack() {
   }
 
   const isLegacyCash = o.payMethod === 'CASH'
-  const steps = [isLegacyCash ? 'Chờ xác nhận' : 'Chờ chuyển khoản', 'Đã xác nhận', 'Đang chế biến', 'Sẵn sàng nhận món', 'Hoàn thành']
+  const steps = [isLegacyCash ? 'Chờ xác nhận' : 'Chờ chuyển khoản', 'Đang chuẩn bị', 'Sẵn sàng nhận món', 'Đã bàn giao', 'Hoàn thành']
   const totalCount = liveItems.reduce((sum, i) => sum + (i.quantity ?? 0), 0)
 
   return (
@@ -328,13 +342,36 @@ export function TakeawayTrack() {
                 </section>
               )}
 
-              {step === 3 && !cancelled && (
+              {step === 2 && !cancelled && (
                 <section className="trk-banner">
                   <PartyPopper size={22} aria-hidden="true" />
                   <div>
                     <strong>Món đã sẵn sàng!</strong>
                     Bạn có thể đến quầy {branchDisplay} nhận bằng mã <span>{o.code}</span> hoặc chờ quán bàn giao cho shipper.
                   </div>
+                </section>
+              )}
+              {step === 3 && !cancelled && (
+                <section className="trk-banner" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 12 }}>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+                    <ShoppingBag size={22} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+                    <div>
+                      <strong>Đơn đã được quán bàn giao{o.handedOverAt ? ` lúc ${new Intl.DateTimeFormat('vi-VN', { timeStyle: 'short' }).format(new Date(o.handedOverAt))}` : ''}.</strong>
+                      {' '}Khi bạn đã nhận đủ món, vui lòng bấm xác nhận bên dưới để hoàn tất đơn hàng và đánh giá món ăn.
+                      {o.autoCompleteAt && (
+                        <> (Hệ thống sẽ tự động hoàn tất lúc {new Intl.DateTimeFormat('vi-VN', { timeStyle: 'short' }).format(new Date(o.autoCompleteAt))} nếu không có phản hồi.)</>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="trk-btn trk-btn--gold trk-btn--block"
+                    disabled={confirmingReceived}
+                    onClick={() => void confirmReceived()}
+                  >
+                    <Check size={15} aria-hidden="true" />
+                    {confirmingReceived ? 'Đang xác nhận…' : 'Tôi đã nhận được hàng'}
+                  </button>
                 </section>
               )}
               {step === 5 && !cancelled && (

@@ -29,6 +29,11 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Integer> {
     @Query("select o from OrderEntity o where o.status = com.savoris.constant.OrderStatus.AWAITING_PAYMENT "
         + "and o.publicToken is not null and o.transferClaimedAt is null and o.openedAt < :cutoff")
     List<OrderEntity> findExpiredWebTakeaways(@Param("cutoff") LocalDateTime cutoff);
+
+    @Query("select o from OrderEntity o where o.status = com.savoris.constant.OrderStatus.OPEN "
+        + "and o.takeawayStage = com.savoris.constant.TakeawayStage.HANDED_OVER "
+        + "and o.handedOverAt is not null and o.handedOverAt < :cutoff")
+    List<OrderEntity> findHandedOverTakeawaysBefore(@Param("cutoff") LocalDateTime cutoff);
     List<OrderEntity> findByBranchIdAndOpenedAtBetween(Integer branchId, LocalDateTime start, LocalDateTime end);
     List<OrderEntity> findByCustomerId(Integer customerId);
     boolean existsByCustomerId(Integer customerId);

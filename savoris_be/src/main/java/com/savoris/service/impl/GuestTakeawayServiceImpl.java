@@ -73,6 +73,9 @@ public class GuestTakeawayServiceImpl implements GuestTakeawayService {
     @org.springframework.beans.factory.annotation.Value("${savoris.takeaway.payment-timeout-minutes:15}")
     private int paymentTimeoutMinutes;
 
+    @org.springframework.beans.factory.annotation.Value("${savoris.takeaway.auto-complete-minutes:120}")
+    private int autoCompleteMinutes;
+
     private static final List<String> PUSH_HOSTS = List.of(
         "fcm.googleapis.com", "updates.push.services.mozilla.com", "push.services.mozilla.com",
         "notify.windows.com", "push.apple.com");
@@ -238,6 +241,10 @@ public class GuestTakeawayServiceImpl implements GuestTakeawayService {
             && order.getOpenedAt() != null
             ? order.getOpenedAt().plusMinutes(paymentTimeoutMinutes)
             : null;
+        LocalDateTime autoCompleteAt = stage == TakeawayStage.HANDED_OVER
+            && order.getHandedOverAt() != null && autoCompleteMinutes > 0
+            ? order.getHandedOverAt().plusMinutes(autoCompleteMinutes)
+            : null;
 
         return new WebTakeawayResponse(
             order.getId(),
@@ -267,7 +274,10 @@ public class GuestTakeawayServiceImpl implements GuestTakeawayService {
             account,
             account != null && sepay.enabled(),
             canCancel,
-            paymentExpiresAt
+            paymentExpiresAt,
+            order.getHandedOverAt(),
+            order.getCustomerConfirmedAt(),
+            autoCompleteAt
         );
     }
 
@@ -293,6 +303,12 @@ public class GuestTakeawayServiceImpl implements GuestTakeawayService {
             order.setTransferClaimedAt(LocalDateTime.now());
             orderRepository.save(order);
         }
+        return getOrder(token);
+    }
+
+    @Override
+    public WebTakeawayResponse confirmReceived(String token) {
+        orderService.confirmWebTakeawayReceivedByToken(token);
         return getOrder(token);
     }
 

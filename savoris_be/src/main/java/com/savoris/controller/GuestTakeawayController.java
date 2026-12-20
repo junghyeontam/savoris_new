@@ -135,6 +135,12 @@ public class GuestTakeawayController {
         return ResponseEntity.ok(guestTakeawayService.claimTransfer(token));
     }
 
+    @PostMapping("/takeaway-orders/{token}/confirm-received")
+    @Operation(summary = "Khách xác nhận đã nhận hàng", description = "Chuyển đơn mang về từ HANDED_OVER sang COMPLETED và mở đánh giá món")
+    public ResponseEntity<WebTakeawayResponse> confirmReceived(@PathVariable String token) {
+        return ResponseEntity.ok(guestTakeawayService.confirmReceived(token));
+    }
+
     @GetMapping("/push/public-key")
     @Operation(summary = "Khoá công khai Web Push (VAPID)", description = "Trình duyệt dùng để đăng ký nhận thông báo")
     public ResponseEntity<PushKey> pushPublicKey() {
