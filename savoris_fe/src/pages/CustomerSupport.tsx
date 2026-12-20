@@ -238,7 +238,7 @@ export function CustomerSupport() {
           </Link>
 
           <div className="cs-topbar__links">
-            <Link to="/thuc-don" className="cs-topbar__link">Thực đơn</Link>
+            <Link to="/#chi-nhanh" className="cs-topbar__link">Chi nhánh</Link>
             <Link to="/dat-ban" className="cs-topbar__cta">Đặt bàn</Link>
           </div>
         </div>

@@ -212,7 +212,7 @@ export function BookingPage() {
               ) : (
                 <>
                   <Link className="venue-button" to="/">Về trang chủ</Link>
-                  <Link className="venue-button venue-button--ghost" to="/thuc-don">Xem thực đơn</Link>
+                  <Link className="venue-button venue-button--ghost" to="/#chi-nhanh">Xem chi nhánh</Link>
                 </>
               )}
               <button

@@ -93,7 +93,7 @@ describe('StaffPage account creation per role', () => {
     render(<StaffPage />)
     await screen.findByText('Chủ chuỗi')
 
-    expect(screen.getByText(/Phân quyền 4 vai trò/)).toBeInTheDocument()
+    expect(screen.queryByText(/Phân quyền 4 vai trò/)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Thêm tài khoản/ }))
     fireEvent.change(screen.getByLabelText(/Vai trò/), { target: { value: 'CASHIER' } })
     fireEvent.change(screen.getByLabelText(/Tên tài khoản/), { target: { value: 'POS Quầy CN02' } })

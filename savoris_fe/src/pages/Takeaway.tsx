@@ -150,7 +150,7 @@ export function Takeaway() {
               <p>Chọn chi nhánh nhận món, điều chỉnh giỏ hàng và đặt giờ đến lấy — không phụ thu giao hàng.</p>
             </div>
             <div className="svt-hero-actions">
-              <Link to="/thuc-don" className="svt-btn svt-btn--outline">
+              <Link to="/#chi-nhanh" className="svt-btn svt-btn--outline">
                 <ArrowLeft size={14} /> Xem thực đơn chuỗi
               </Link>
               {activeBranch && (

@@ -314,7 +314,7 @@ export function TakeawayTrack() {
                 </div>
               </div>
               <div className="trk-hero-actions">
-                <Link to="/thuc-don" className="trk-btn"><ArrowLeft size={14} aria-hidden="true" /> Thực đơn</Link>
+                <Link to="/#chi-nhanh" className="trk-btn"><ArrowLeft size={14} aria-hidden="true" /> Chọn chi nhánh</Link>
                 <Link to="/mang-ve" className="trk-btn"><ShoppingBag size={14} aria-hidden="true" /> Đặt thêm đơn</Link>
               </div>
             </div>

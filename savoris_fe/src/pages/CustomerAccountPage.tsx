@@ -339,7 +339,7 @@ export function CustomerAccountPage() {
                     </div>
                   </div>
                   <div className="svc-member-actions">
-                    <Link className="svc-btn svc-btn--primary" to="/thuc-don">
+                    <Link className="svc-btn svc-btn--primary" to="/#chi-nhanh">
                       <UtensilsCrossed size={14} /> Thực đơn & đánh giá
                     </Link>
                     <Link className="svc-btn svc-btn--outline" to="/dat-ban">
@@ -469,7 +469,7 @@ export function CustomerAccountPage() {
                       <p>Các đơn dùng bữa tại bàn và đặt mang về bằng số điện thoại này sẽ hiển thị tại đây.</p>
                       <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
                         <Link className="svc-btn svc-btn--primary" to="/mang-ve"><ShoppingBag size={14} /> Đặt món mang về</Link>
-                        <Link className="svc-btn svc-btn--outline" to="/thuc-don">Khám phá thực đơn</Link>
+                        <Link className="svc-btn svc-btn--outline" to="/#chi-nhanh">Khám phá chi nhánh</Link>
                       </div>
                     </div>
                   ) : (

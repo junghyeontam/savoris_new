@@ -6,6 +6,7 @@ import { usePublicWebsiteBranches } from '../../api/site'
 import { websiteContent, type WebsiteBranch } from '../../content/website'
 import { applySeo } from '../../lib/seo'
 import { cartTotals, useTakeawayCart } from '../../lib/takeaway-cart'
+import { BranchMapSection } from './BranchMapSection'
 import { SiteMenuShowcase } from './SiteMenuShowcase'
 import { useScrollReveal } from './useScrollReveal'
 import { scrollToWebsiteSection, useSectionNavigation } from './useSectionNavigation'
@@ -20,6 +21,7 @@ export function WebsiteHeader({ branch }: WebsiteProps) {
   const cart = useTakeawayCart()
   const cartCount = cartTotals(cart).totalCount
   const menu = useRef<HTMLDialogElement>(null)
+  const venuesRef = useRef<HTMLDetailsElement>(null)
   const location = useLocation()
   const base = branch ? `/chi-nhanh/${branch.slug}` : '/'
   const booking = branch ? `/dat-ban?chi-nhanh=${branch.slug}` : '/dat-ban'
@@ -33,7 +35,29 @@ export function WebsiteHeader({ branch }: WebsiteProps) {
     window.addEventListener('scroll', update, { passive: true })
     return () => window.removeEventListener('scroll', update)
   }, [])
-  useEffect(() => { menu.current?.close?.() }, [location.pathname, location.hash])
+  useEffect(() => {
+    menu.current?.close?.()
+    venuesRef.current?.removeAttribute('open')
+  }, [location.pathname, location.hash])
+
+  useEffect(() => {
+    const onPointerDown = (e: MouseEvent) => {
+      if (venuesRef.current?.open && !venuesRef.current.contains(e.target as Node)) {
+        venuesRef.current.removeAttribute('open')
+      }
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && venuesRef.current?.open) {
+        venuesRef.current.removeAttribute('open')
+      }
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [])
 
   const scrollTo = (hash: string) => (e: React.MouseEvent) => {
     if (location.pathname === base || (base === '/' && (location.pathname === '' || location.pathname === '/'))) {
@@ -49,9 +73,9 @@ export function WebsiteHeader({ branch }: WebsiteProps) {
       <Link to="/" className="sv-wordmark" aria-label="Savoris — Trang chủ">SAVORIS<span>VIETNAMESE CUISINE</span></Link>
       <nav className="sv-desktop-nav" aria-label="Điều hướng chính">
         <Link to={`${base}#cau-chuyen`} onClick={scrollTo('#cau-chuyen')}>Câu chuyện</Link>
-        <Link to={`${base}#thuc-don`} onClick={scrollTo('#thuc-don')}>Thực đơn</Link>
+        {branch && <Link to={`${base}#thuc-don`} onClick={scrollTo('#thuc-don')}>Thực đơn</Link>}
         <Link to={`${base}#thu-vien`} onClick={scrollTo('#thu-vien')}>Thư viện</Link>
-        <details className="sv-venues"><summary>Chi nhánh <ChevronDown size={13}/></summary><div>{liveBranches.map(item => <Link key={item.code} to={`/chi-nhanh/${item.slug}`} onClick={event => event.currentTarget.closest('details')?.removeAttribute('open')}>{item.name}<span>{item.city}</span></Link>)}</div></details>
+        <details ref={venuesRef} className="sv-venues"><summary>{branch ? branch.name : 'Chi nhánh'} <ChevronDown size={13}/></summary><div>{liveBranches.map(item => <Link key={item.code} to={`/chi-nhanh/${item.slug}`} onClick={() => venuesRef.current?.removeAttribute('open')}>{item.name}<span>{item.city}</span></Link>)}</div></details>
       </nav>
       <div className="sv-header-actions">
         {cartCount > 0 && (
@@ -70,7 +94,14 @@ export function WebsiteHeader({ branch }: WebsiteProps) {
     </header>
     <dialog ref={menu} className="sv-menu-dialog" aria-label="Menu Savoris">
       <div className="sv-menu-top"><span className="sv-wordmark">SAVORIS</span><button onClick={() => menu.current?.close()} aria-label="Đóng menu"><X/></button></div>
-      <nav aria-label="Điều hướng di động">{[['Câu chuyện', `${base}#cau-chuyen`], ['Thực đơn', `${base}#thuc-don`], ['Thư viện ảnh', `${base}#thu-vien`], ['Các chi nhánh', `${base}#chi-nhanh`], ['Tài khoản hội viên', '/tai-khoan'], ['Liên hệ', `${base}#lien-he`]].map(([label, to]) => <Link key={label} to={to} onClick={(e) => {
+      <nav aria-label="Điều hướng di động">{[
+        ['Câu chuyện', `${base}#cau-chuyen`],
+        ...(branch ? [['Thực đơn', `${base}#thuc-don`]] : []),
+        ['Thư viện ảnh', `${base}#thu-vien`],
+        ['Các chi nhánh', `${base}#chi-nhanh`],
+        ['Tài khoản hội viên', '/tai-khoan'],
+        ['Liên hệ', `${base}#lien-he`],
+      ].map(([label, to]) => <Link key={label} to={to} onClick={(e) => {
         menu.current?.close()
         const hashIdx = to.indexOf('#')
         if (hashIdx >= 0 && (location.pathname === base || (base === '/' && (location.pathname === '' || location.pathname === '/')))) {
@@ -85,8 +116,13 @@ export function WebsiteHeader({ branch }: WebsiteProps) {
   </>
 }
 
-export function WebsiteFooter() {
-  return <footer className="sv-footer"><div className="sv-footer-top"><Link to="/" className="sv-wordmark">SAVORIS<span>VIETNAMESE CUISINE</span></Link><p>Hương vị Việt.<br/>Tinh tế trong từng khoảnh khắc.</p><nav aria-label="Liên kết cuối trang"><Link to="/dat-ban">Đặt bàn</Link><Link to="/thuc-don">Thực đơn</Link><Link to="/mang-ve">Đặt món mang về</Link><Link to="/tai-khoan">Tài khoản hội viên</Link><Link to="/ho-tro">Chăm sóc khách hàng</Link></nav></div><div className="sv-footer-bottom"><span>© {new Date().getFullYear()} Savoris.</span><span>HÀ NỘI, VIỆT NAM</span><a href="#sv-main">Về đầu trang</a></div></footer>
+export function WebsiteFooter({ branch }: WebsiteProps) {
+  const { branches: liveBranches } = usePublicWebsiteBranches()
+  const activeBranch = branch ?? liveBranches[0]
+  const menuLink = activeBranch ? `/chi-nhanh/${activeBranch.slug}/thuc-don` : '/#chi-nhanh'
+  const bookingLink = branch ? `/dat-ban?chi-nhanh=${branch.slug}` : '/dat-ban'
+  const takeawayLink = activeBranch ? `/mang-ve/${activeBranch.slug}` : '/mang-ve'
+  return <footer className="sv-footer"><div className="sv-footer-top"><Link to="/" className="sv-wordmark">SAVORIS<span>VIETNAMESE CUISINE</span></Link><p>Hương vị Việt.<br/>Tinh tế trong từng khoảnh khắc.</p><nav aria-label="Liên kết cuối trang"><Link to={bookingLink}>Đặt bàn</Link><Link to={menuLink}>Thực đơn</Link><Link to={takeawayLink}>Đặt món mang về</Link><Link to="/tai-khoan">Tài khoản hội viên</Link><Link to="/ho-tro">Chăm sóc khách hàng</Link></nav></div><div className="sv-footer-bottom"><span>© {new Date().getFullYear()} Savoris.</span><span>HÀ NỘI, VIỆT NAM</span><a href="#sv-main">Về đầu trang</a></div></footer>
 }
 
 function PhotoGallery() {
@@ -107,11 +143,13 @@ function PhotoGallery() {
 export function RestaurantWebsite({ branch }: WebsiteProps) {
   const { pathname } = useLocation()
   const { branches: liveBranches } = usePublicWebsiteBranches()
+  const [selectedHomeBranch, setSelectedHomeBranch] = useState<WebsiteBranch | undefined>(undefined)
   const revealRoot = useScrollReveal(pathname)
   useSectionNavigation()
+  const footerBranch = branch ?? selectedHomeBranch ?? liveBranches[0]
   const base = branch ? `/chi-nhanh/${branch.slug}` : '/'
   const booking = branch ? `/dat-ban?chi-nhanh=${branch.slug}` : '/dat-ban'
-  const menu = branch ? `/chi-nhanh/${branch.slug}/thuc-don` : '/thuc-don'
+  const menu = branch ? `/chi-nhanh/${branch.slug}/thuc-don` : '/#chi-nhanh'
   const hanoiFour = liveBranches.length === 4 && liveBranches.every((b) => /hà nội|ha noi/i.test(b.city))
 
   const scrollTo = (hash: string) => (e: React.MouseEvent) => {
@@ -142,17 +180,17 @@ export function RestaurantWebsite({ branch }: WebsiteProps) {
       <div className="sv-story-list sv-container" id="cau-chuyen">{websiteContent.stories.map((story, index) => <section className={`sv-story${index % 2 ? ' sv-story--reverse' : ''}`} key={story.title}>
         <div className="sv-story-copy"><span className="sv-eyebrow">{story.label}</span><h2>{story.title.split('\n').map((line, lineIndex) => <span key={line}>{lineIndex > 0 && <br/>}{lineIndex ? <em>{line}</em> : line}</span>)}</h2><p>{story.body}</p><Link className="sv-text-link" to={story.link.startsWith('#') ? `${pathname}${story.link}` : booking}>{story.linkText}</Link></div><div className="sv-story-image"><img src={story.image} alt={story.alt} loading="lazy" decoding="async"/></div>
       </section>)}</div>
-      <section className="sv-food sv-container" id="thuc-don"><div className="sv-section-heading"><div><span className="sv-eyebrow">CẢM HỨNG TỪ CĂN BẾP</span><h2>Vị ngon bắt đầu<br/>từ <em>điều giản dị.</em></h2></div><Link className="sv-text-link" to={menu}>Khám phá thực đơn</Link></div><div className="sv-dish-grid">{websiteContent.dishes.map(dish => <Link to={menu} className="sv-dish" key={dish.name}><div><img src={dish.image} alt={dish.alt} loading="lazy" decoding="async"/></div><span className="sv-eyebrow">{dish.category}</span><h3>{dish.name}</h3><p>{dish.description}</p></Link>)}</div></section>
+      <section className="sv-food sv-container" id="thuc-don"><div className="sv-section-heading"><div><span className="sv-eyebrow">CẢM HỨNG TỪ CĂN BẾP</span><h2>Vị ngon bắt đầu<br/>từ <em>điều giản dị.</em></h2></div>{branch && <Link className="sv-text-link" to={menu}>Khám phá thực đơn</Link>}</div><div className="sv-dish-grid">{websiteContent.dishes.map(dish => <Link to={branch ? menu : `${base}#chi-nhanh`} onClick={branch ? undefined : scrollTo('#chi-nhanh')} className="sv-dish" key={dish.name}><div><img src={dish.image} alt={dish.alt} loading="lazy" decoding="async"/></div><span className="sv-eyebrow">{dish.category}</span><h3>{dish.name}</h3><p>{dish.description}</p></Link>)}</div></section>
       <section className="sv-gathering" id="su-kien"><img src="/images/beef-steak-wine.webp" alt="Một bữa tối quây quần bên món ăn và ly rượu" loading="lazy" decoding="async"/><div className="sv-gathering-shade"/><div><span className="sv-eyebrow">NHỮNG CUỘC HẸN ĐÁNG NHỚ</span><h2>Cùng nhau,<br/><em>thêm một chút.</em></h2><p>Một lời chúc, một cuộc hội ngộ, hay chỉ là tối nay.<br/>Luôn có một lý do để ngồi lại bên nhau.</p><Link to={booking} className="sv-button sv-button--light">Lên lịch một cuộc hẹn</Link></div></section>
       <PhotoGallery/>
-      <section className="sv-branches sv-container" id="chi-nhanh"><div className="sv-section-heading"><div><span className="sv-eyebrow">HẸN GẶP BẠN TẠI</span><h2>{hanoiFour ? <>Một Hà Nội.<br/><em>Bốn điểm hẹn.</em></> : <>Hệ thống Savoris.<br/><em>{liveBranches.length} điểm hẹn.</em></>}</h2></div><p>Tìm một góc Savoris gần bạn.<br/>Mỗi cuộc gặp, một câu chuyện riêng.</p></div><div className="sv-branch-list">{liveBranches.map(item => <Link className="sv-branch-row" to={`/chi-nhanh/${item.slug}`} key={item.code}><span>{item.city}</span><h3>{item.name}</h3><span className="sv-branch-code">{item.code}</span><span className="sv-branch-discover">Khám phá chi nhánh</span></Link>)}</div></section>
-      <section className="sv-contact sv-container" id="lien-he"><span className="sv-eyebrow">BÀN ĐÃ SẴN SÀNG CHO CÂU CHUYỆN CỦA BẠN</span><h2>Hẹn bạn ở <em>Savoris.</em></h2><p>Chọn chi nhánh và thời gian phù hợp.<br/>Phần còn lại, hãy để bữa ăn dẫn lối.</p><div><Link className="sv-button sv-button--filled" to={booking}>Đặt bàn</Link><Link className="sv-text-link" to="/ho-tro">Liên hệ với chúng tôi</Link></div></section>
-    </main><WebsiteFooter/>
+      <BranchMapSection branches={liveBranches} hanoiFour={hanoiFour} onSelectBranch={setSelectedHomeBranch} />
+      <section className="sv-contact sv-container" id="lien-he"><span className="sv-eyebrow">BÀN ĐÃ SẴN SÀNG CHO CÂU CHUYỆN CỦA BẠN</span><h2>Hẹn bạn ở <em>Savoris.</em></h2><p>Chọn chi nhánh và thời gian phù hợp.<br/>Phần còn lại, hãy để bữa ăn dẫn lối.</p><div><Link className="sv-button sv-button--filled" to={booking}>Đặt bàn</Link><a className="sv-text-link" href="https://zalo.me/0376415814" target="_blank" rel="noopener noreferrer">Liên hệ với chúng tôi</a></div></section>
+    </main><WebsiteFooter branch={footerBranch}/>
   </div>
 }
 
 export function WebsiteMenu({ branch }: WebsiteProps) {
   const revealRoot = useScrollReveal(branch?.slug ?? 'menu')
   useEffect(() => { window.scrollTo(0, 0); applySeo({ title: `Thực đơn ${branch ? `Savoris ${branch.name}` : 'Savoris'} | Cảm hứng ẩm thực Việt`, description: websiteContent.description }) }, [branch])
-  return <div className="sv-site sv-menu-page" ref={revealRoot}><WebsiteHeader branch={branch}/><main id="sv-main"><section className="sv-menu-intro"><img className="sv-menu-intro-bg" src={branch?.image ?? '/images/gourmet-dishes.webp'} alt="" fetchPriority="high" decoding="async"/><div className="sv-menu-intro-shade" aria-hidden="true"/><div className="sv-menu-intro-inner sv-container"><span className="sv-eyebrow">{branch ? `THỰC ĐƠN · ${branch.code} ${branch.name.toUpperCase()}` : 'THỰC ĐƠN SAVORIS'}</span><h1>Hương vị<br/><em>để nhớ.</em></h1><p>Những món ăn thân quen, được thưởng thức theo cách của bạn.<br/>Chạm vào từng món để xem chi tiết, đặt mang về hoặc đánh giá.</p></div></section><SiteMenuShowcase branch={branch}/><section className="sv-menu-note sv-container"><p>Chạm vào từng món để đặt mang về ngay hoặc mở trang đặt mang về với giỏ hàng của bạn.</p><Link className="sv-button sv-button--filled" to={branch ? `/mang-ve/${branch.code.toLowerCase()}` : '/mang-ve'}>Xem món đang phục vụ</Link><Link className="sv-text-link" to={branch ? `/dat-ban?chi-nhanh=${branch.slug}` : '/dat-ban'}>Đặt bàn tại nhà hàng</Link></section></main><WebsiteFooter/></div>
+  return <div className="sv-site sv-menu-page" ref={revealRoot}><WebsiteHeader branch={branch}/><main id="sv-main"><section className="sv-menu-intro"><img className="sv-menu-intro-bg" src={branch?.image ?? '/images/gourmet-dishes.webp'} alt="" fetchPriority="high" decoding="async"/><div className="sv-menu-intro-shade" aria-hidden="true"/><div className="sv-menu-intro-inner sv-container"><span className="sv-eyebrow">{branch ? `THỰC ĐƠN · ${branch.code} ${branch.name.toUpperCase()}` : 'THỰC ĐƠN SAVORIS'}</span><h1>Hương vị<br/><em>để nhớ.</em></h1><p>Những món ăn thân quen, được thưởng thức theo cách của bạn.<br/>Chạm vào từng món để xem chi tiết, đặt mang về hoặc đánh giá.</p></div></section><SiteMenuShowcase branch={branch}/><section className="sv-menu-note sv-container"><p>Chạm vào từng món để đặt mang về ngay hoặc mở trang đặt mang về với giỏ hàng của bạn.</p><Link className="sv-button sv-button--filled" to={branch ? `/mang-ve/${branch.code.toLowerCase()}` : '/mang-ve'}>Xem món đang phục vụ</Link><Link className="sv-text-link" to={branch ? `/dat-ban?chi-nhanh=${branch.slug}` : '/dat-ban'}>Đặt bàn tại nhà hàng</Link></section></main><WebsiteFooter branch={branch}/></div>
 }

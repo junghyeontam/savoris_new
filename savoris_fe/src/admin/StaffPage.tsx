@@ -12,13 +12,12 @@ import {
   Eye,
   EyeOff,
   AlertCircle,
-  ShieldCheck,
 } from 'lucide-react'
 import { ApiError, get, post, put, del } from '../api/client'
 import type { BranchResponse, StaffResponse } from '../api/types'
 import { VN_PHONE_ERROR, isValidVnPhone, normalizeVnPhone } from '../lib/phone'
 import { useAuth } from '../auth'
-import { BRANCH_TEAM, CHAIN_ROLES, ROLE_MATRIX, ROLE_NAME, ROLES, type Role } from '../lib/access'
+import { BRANCH_TEAM, CHAIN_ROLES, ROLE_NAME, ROLES, type Role } from '../lib/access'
 import { useToast } from '../components/Toast'
 import { passwordProblem } from '../pages/ChangePassword'
 import './staff-page.css'
@@ -89,7 +88,6 @@ function suggestStaffCode(role: Role, existing: StaffResponse[], branchCode?: st
 export function StaffPage() {
   const { session, can, chainWide, branches } = useAuth()
   const toast = useToast()
-  const [tab, setTab] = useState<'staff' | 'roles'>('staff')
   const [staffList, setStaffList] = useState<StaffResponse[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -178,8 +176,8 @@ export function StaffPage() {
   }
 
   useEffect(() => {
-    if (tab === 'staff') void loadStaff()
-  }, [tab])
+    void loadStaff()
+  }, [])
 
   const defaultBranchForRole = (role: Role): number | null => {
     if (CHAIN_ROLES.includes(role)) return null
@@ -424,24 +422,8 @@ export function StaffPage() {
         )}
       </div>
 
-      {/* Tabs */}
-      <div className="account-tabs">
-        <button
-          className={`account-tab-btn ${tab === 'staff' ? 'is-active' : ''}`}
-          onClick={() => setTab('staff')}
-        >
-          <Users size={14} /> Danh sách tài khoản
-        </button>
-        <button
-          className={`account-tab-btn ${tab === 'roles' ? 'is-active' : ''}`}
-          onClick={() => setTab('roles')}
-        >
-          <ShieldCheck size={14} /> Phân quyền 4 vai trò
-        </button>
-      </div>
-
-      {tab === 'staff' ? (
-        <div>
+      {/* Danh sách tài khoản */}
+      <div>
           {/* Search and Filters bar */}
           <div className="account-filter-bar">
             <div className="account-search-wrap">
@@ -664,39 +646,6 @@ export function StaffPage() {
             )}
           </div>
         </div>
-      ) : (
-        <div className="account-card">
-          <div className="account-table-wrap">
-            <table className="account-table">
-              <thead>
-                <tr>
-                  <th className="account-th">VAI TRÒ</th>
-                  <th className="account-th">PHẠM VI</th>
-                  <th className="account-th">TRANG MẶC ĐỊNH</th>
-                  <th className="account-th">CHỨC NĂNG ĐƯỢC PHÉP</th>
-                  <th className="account-th">GIỚI HẠN / TÁCH BIỆT NHIỆM VỤ</th>
-                </tr>
-              </thead>
-              <tbody className="account-tbody">
-                {ROLE_MATRIX.map((r) => (
-                  <tr key={r.role}>
-                    <td className="account-td">
-                      <span className={`account-role-badge ${ROLE_DISPLAY[r.role]?.className ?? ''}`}>
-                        {r.label}
-                      </span>
-                      <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 4 }}>{r.role}</div>
-                    </td>
-                    <td className="account-td">{r.scope}</td>
-                    <td className="account-td"><code>{r.home}</code></td>
-                    <td className="account-td" style={{ lineHeight: 1.45 }}>{r.capabilities}</td>
-                    <td className="account-td" style={{ color: '#64748B', lineHeight: 1.45 }}>{r.restrictions}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
 
       {/* MODAL: ĐỔI MẬT KHẨU (CHANGE PASSWORD) */}
       {passwordStaff && (

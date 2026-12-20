@@ -44,7 +44,6 @@ function AppRoutes() {
       <Suspense fallback={<PageFallback />}>
         <Routes>
           <Route path="/" element={<PublicErrorBoundary><Home /></PublicErrorBoundary>} />
-          <Route path="/thuc-don" element={<PublicErrorBoundary><BranchMenu /></PublicErrorBoundary>} />
           <Route path="/chi-nhanh/:slug" element={<PublicErrorBoundary><PublicBranch /></PublicErrorBoundary>} />
           <Route path="/chi-nhanh/:slug/thuc-don" element={<PublicErrorBoundary><BranchMenu /></PublicErrorBoundary>} />
           <Route path="/dat-ban" element={<PublicErrorBoundary><BookingPage /></PublicErrorBoundary>} />
