@@ -23,7 +23,7 @@ export const ROLE_NAME: Record<string, string> = {
   OWNER: 'Quản trị chuỗi',
   BRANCH_MANAGER: 'Quản lý cơ sở',
   CASHIER: 'Máy POS Quầy',
-  KITCHEN: 'Màn hình Bếp & Bar',
+  KITCHEN: 'Màn hình Bếp',
 }
 
 // Roles a branch manager may create in their own branch; the owner creates any role
@@ -177,10 +177,10 @@ export const ROLE_MATRIX: RoleMatrixRow[] = [
   },
   {
     role: 'KITCHEN',
-    label: 'Màn hình Bếp & Bar',
-    scope: 'Trạm Bếp & Quầy bar tại chi nhánh được giao',
+    label: 'Màn hình Bếp',
+    scope: 'Trạm Bếp tại chi nhánh được giao',
     home: '/bep/kitchen',
-    capabilities: 'Màn hình KDS chung lọc linh hoạt Tất cả / Bếp / Quầy bar (bấm ra món trực tiếp), Báo sự cố món (hết nguyên liệu/chậm/không làm được), Bật/tắt trạng thái còn món tại chi nhánh.',
+    capabilities: 'Màn hình KDS hiển thị các món chế biến tại bếp (bấm ra món trực tiếp, xác nhận/từ chối hủy món), Báo sự cố món (hết nguyên liệu/chậm/không làm được), Bật/tắt trạng thái còn món tại chi nhánh.',
     restrictions: 'Không xem giá bán, hóa đơn, doanh thu hay thông tin khách hàng.',
   },
 ]

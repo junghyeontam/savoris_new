@@ -39,6 +39,8 @@ public class MenuItemServiceImpl implements MenuItemService {
         KitchenStation resolvedStation = request.getStation() != null
             ? request.getStation()
             : inferStationFromCategory(category.getName());
+        boolean needsKitchen = resolvedStation != KitchenStation.BAR
+            && (request.getNeedsKitchen() != null ? request.getNeedsKitchen() : true);
 
         MenuItemEntity item = MenuItemEntity.builder()
             .code(request.getCode())
@@ -49,7 +51,7 @@ public class MenuItemServiceImpl implements MenuItemService {
             .imageUrl(normalizeImageUrl(request.getImageUrl()))
             .unit(request.getUnit() != null ? request.getUnit() : "phần")
             .isActive(request.getIsActive() != null ? request.getIsActive() : true)
-            .needsKitchen(request.getNeedsKitchen() != null ? request.getNeedsKitchen() : true)
+            .needsKitchen(needsKitchen)
             .takeawayAvailable(request.getTakeawayAvailable() != null ? request.getTakeawayAvailable() : true)
             .station(resolvedStation)
             .build();
@@ -98,6 +100,9 @@ public class MenuItemServiceImpl implements MenuItemService {
         }
         if (request.getStation() != null) {
             item.setStation(request.getStation());
+            if (request.getStation() == KitchenStation.BAR) {
+                item.setNeedsKitchen(false);
+            }
         }
 
         MenuItemEntity updated = itemRepository.save(item);

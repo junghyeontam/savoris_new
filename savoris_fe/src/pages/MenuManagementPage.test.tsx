@@ -172,7 +172,7 @@ describe('MenuManagementPage', () => {
     })
   })
 
-  it('infers BAR station and needsKitchen=true when adding a new item under Đồ uống category', async () => {
+  it('marks Đồ uống items as needsKitchen=false (counter ready-made) with no Bar dropdown', async () => {
     vi.mocked(get).mockImplementation(async (path: string) => {
       if (path === '/menu-categories/search?q=') {
         return [
@@ -196,8 +196,8 @@ describe('MenuManagementPage', () => {
     fireEvent.change(within(dialog).getByLabelText('Danh mục'), { target: { value: '5' } })
     fireEvent.change(within(dialog).getByLabelText('Giá (VND)'), { target: { value: '45000' } })
 
-    expect(within(dialog).getByLabelText('Trạm')).toHaveValue('BAR')
-    expect(within(dialog).getByLabelText(/Qua màn hình Bếp \/ Bar/)).toBeChecked()
+    expect(within(dialog).queryByLabelText('Trạm')).not.toBeInTheDocument()
+    expect(within(dialog).getByLabelText(/Qua màn hình Bếp/)).not.toBeChecked()
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu món' }))
     await waitFor(() => expect(post).toHaveBeenCalledWith('/menu-items', expect.objectContaining({
@@ -205,7 +205,7 @@ describe('MenuManagementPage', () => {
       name: 'Trà sen vàng',
       categoryId: 5,
       station: 'BAR',
-      needsKitchen: true,
+      needsKitchen: false,
     })))
   })
 })

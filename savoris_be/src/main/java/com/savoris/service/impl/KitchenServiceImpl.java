@@ -72,14 +72,13 @@ public class KitchenServiceImpl implements KitchenService {
         branchAccessGuard.check(staffId, branchId, Permission.KITCHEN_VIEW);
 
         LocalDateTime now = LocalDateTime.now();
-        List<OrderItemEntity> items = new java.util.ArrayList<>(station == null
-            ? orderItemRepository.findKitchenQueue(branchId, QUEUE_STATUSES)
-            : orderItemRepository.findStationQueue(branchId, QUEUE_STATUSES, station));
+        // Bar station is disabled: Kitchen screen only ever receives KITCHEN food tickets (never BAR beverages)
+        KitchenStation effectiveStation = KitchenStation.KITCHEN;
+        List<OrderItemEntity> items = new java.util.ArrayList<>(
+            orderItemRepository.findStationQueue(branchId, QUEUE_STATUSES, effectiveStation));
         if (includeCancelled) {
             LocalDateTime cutoff = now.minusMinutes(30);
-            items.addAll(station == null
-                ? orderItemRepository.findRecentCancelledKitchenItems(branchId, cutoff)
-                : orderItemRepository.findRecentCancelledStationItems(branchId, station, cutoff));
+            items.addAll(orderItemRepository.findRecentCancelledStationItems(branchId, effectiveStation, cutoff));
         }
         Map<Integer, OrderEntity> orders = orderRepository
             .findAllById(items.stream().map(OrderItemEntity::getOrderId).distinct().toList())

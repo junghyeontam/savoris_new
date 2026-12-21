@@ -63,7 +63,7 @@ const ROLE_DISPLAY: Record<string, { label: string; className: string }> = {
   OWNER: { label: 'Quản trị chuỗi', className: 'role-owner' },
   BRANCH_MANAGER: { label: 'Quản lý cơ sở', className: 'role-manager' },
   CASHIER: { label: 'Máy POS Quầy', className: 'role-cashier' },
-  KITCHEN: { label: 'Màn hình Bếp & Bar', className: 'role-kitchen' },
+  KITCHEN: { label: 'Màn hình Bếp', className: 'role-kitchen' },
 }
 
 const ROLE_CODE_PREFIX: Record<Role, string> = {
@@ -412,7 +412,7 @@ export function StaffPage() {
           <p className="account-subtitle">
             {chainWide
               ? 'Quản lý tài khoản quản trị & máy trạm vận hành toàn hệ thống'
-              : 'Quản lý tài khoản máy trạm (Máy POS Quầy, Màn hình Bếp & Bar) thuộc chi nhánh của bạn'}
+              : 'Quản lý tài khoản máy trạm (Máy POS Quầy, Màn hình Bếp) thuộc chi nhánh của bạn'}
           </p>
         </div>
         {canManageStaff && (

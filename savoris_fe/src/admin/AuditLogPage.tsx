@@ -211,7 +211,7 @@ const VALUE_LABEL: Record<string, string> = {
   OWNER: 'Quản trị chuỗi',
   BRANCH_MANAGER: 'Quản lý cơ sở',
   CASHIER: 'Máy POS Quầy',
-  KITCHEN: 'Màn hình Bếp & Bar',
+  KITCHEN: 'Màn hình Bếp',
   BANK_CODE: 'Ngân hàng',
   BANK_ACCOUNT: 'Số tài khoản',
   BANK_ACCOUNT_NAME: 'Chủ tài khoản',

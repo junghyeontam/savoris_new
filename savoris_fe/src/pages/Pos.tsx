@@ -937,7 +937,7 @@ function OrderColumn(props: {
         </div>
       </div>
 
-      {order?.guestName && (
+      {order?.orderSource === 'WEB_TAKEAWAY' && order?.guestName && (
         <div className={`web-guest${awaiting ? ' waiting' : ''}`}>
           <Globe size={16} aria-hidden="true" />
           <div>
@@ -1298,7 +1298,7 @@ function ReadyMadeStock({ items, branchId, canToggle, onChanged }: { items: Bran
       {items.length === 0 ? <span className="muted">Tất cả món và đồ uống tại chi nhánh hiện đều đang phục vụ.</span> : (
         <div className="row">
           {items.map((m) => {
-            const stationTag = m.needsKitchen === false ? 'Có sẵn' : m.station === 'BAR' ? 'Bar' : 'Bếp'
+            const stationTag = m.needsKitchen === false || m.station === 'BAR' ? 'Có sẵn' : 'Bếp'
             return canToggle ? (
               <button key={m.menuItemId} className="chip-toggle on-light" aria-pressed={!m.available} disabled={busy === m.menuItemId || m.outOfStock}
                 title={m.outOfStock ? 'Hết trong kho: nhập thêm hàng ở Kho' : m.available ? 'Bấm để báo hết' : 'Bấm để bán lại'} onClick={() => toggle(m)}>

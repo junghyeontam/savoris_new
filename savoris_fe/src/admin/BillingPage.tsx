@@ -38,7 +38,7 @@ export function BillingPage({ branchId: forBranch, viewOnly: forcedView }: { bra
 
   return <div className={forBranch ? 'ad-embedded' : 'ap-page ad-billing'}>
     {!forBranch && <PageHeading kicker="SAVORIS · VẬN HÀNH" title="Thanh toán" viewOnly={viewOnly}
-      subtitle={cashier ? 'Thu tiền mặt / Thẻ / VietQR tại quầy, tạo đơn mang về, tách hóa đơn, giảm giá, hoàn tiền và chốt ca.' : decides ? 'Duyệt yêu cầu và theo dõi hóa đơn của chi nhánh.' : 'Hóa đơn đã thanh toán, ca thu ngân và đối soát.'} />}
+      subtitle={cashier ? 'Thu tiền mặt / VietQR tại quầy, tạo đơn mang về, tách hóa đơn, giảm giá, hoàn tiền và chốt ca.' : decides ? 'Duyệt yêu cầu và theo dõi hóa đơn của chi nhánh.' : 'Hóa đơn đã thanh toán, ca thu ngân và đối soát.'} />}
     <div className="ad-tabs" role="tablist" aria-label="Thanh toán">{tabs.map(([key, label]) =>
       <button key={key} role="tab" aria-selected={activeTab === key} className={activeTab === key ? 'is-on' : ''} onClick={() => setTab(key)}>{label}</button>)}
     </div>
@@ -192,7 +192,7 @@ function Till({ branchId }: { branchId: number }) {
               <Wallet size={28} />
               {session ? (
                 <>
-                  <p>Chọn một hóa đơn bên trái để <strong>thu tiền mặt / thẻ / VietQR</strong>, hoặc tạo đơn bán mang về trực tiếp tại quầy.</p>
+                  <p>Chọn một hóa đơn bên trái để <strong>thu tiền mặt / VietQR</strong>, hoặc tạo đơn bán mang về trực tiếp tại quầy.</p>
                   <button onClick={() => setComposing(true)}><ShoppingBag size={15} /> Tạo đơn mang về tại quầy</button>
                 </>
               ) : (
@@ -228,7 +228,7 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
   const [member, setMember] = useState<CustomerResponse | null>(null)
   const [pointsInput, setPointsInput] = useState(order.pointsUsed ? String(order.pointsUsed) : '')
   const [loyaltyBusy, setLoyaltyBusy] = useState(false)
-  const [method, setMethod] = useState<'CASH' | 'CARD' | 'BANK_TRANSFER'>(order.payMethod === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : 'CASH')
+  const [method, setMethod] = useState<'CASH' | 'BANK_TRANSFER'>(order.payMethod === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : 'CASH')
   useEffect(() => { setMethod(order.payMethod === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : 'CASH') }, [order.id, order.payMethod])
   useEffect(() => { setPromoCode(order.promotionCode ?? '') }, [order.id, order.promotionCode])
   useEffect(() => {
@@ -245,10 +245,9 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
     return () => { active = false }
   }, [order.id, order.customerId, order.pointsUsed])
   const [splitMode, setSplitMode] = useState(false)
-  const [splitMethod2, setSplitMethod2] = useState<'CASH' | 'CARD' | 'BANK_TRANSFER'>('CARD')
+  const [splitMethod2, setSplitMethod2] = useState<'CASH' | 'BANK_TRANSFER'>('BANK_TRANSFER')
   const [splitAmount1, setSplitAmount1] = useState('')
   const [cash, setCash] = useState('')
-  const [reference, setReference] = useState('')
   const [justPaid, setJustPaid] = useState(false)
   const [payBusy, setPayBusy] = useState(false)
   const [handoverBusy, setHandoverBusy] = useState(false)
@@ -281,7 +280,7 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
     && splittableItems.length > 1
   const canCancelUnpaid = !paid && order.orderType !== 'DINE_IN'
   const total = order.totalAmount ?? 0
-  const altSplitMethods = (['CASH', 'CARD', 'BANK_TRANSFER'] as const).filter((m) => m !== method)
+  const altSplitMethods = (['CASH', 'BANK_TRANSFER'] as const).filter((m) => m !== method)
   const effectiveSplitMethod2 = splitMethod2 === method ? altSplitMethods[0] : splitMethod2
   const part1 = splitMode ? Math.max(0, Number(splitAmount1) || 0) : total
   const part2 = splitMode ? Math.max(0, total - part1) : 0
@@ -434,11 +433,11 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
           ? {
               orderId: order.id,
               tenders: [
-                { method, amount: part1, cashReceived: method === 'CASH' ? Number(cash) : undefined, referenceCode: method !== 'CASH' ? (reference || undefined) : undefined },
-                { method: effectiveSplitMethod2, amount: part2, cashReceived: effectiveSplitMethod2 === 'CASH' ? Number(cash) : undefined, referenceCode: effectiveSplitMethod2 !== 'CASH' ? (reference || undefined) : undefined },
+                { method, amount: part1, cashReceived: method === 'CASH' ? Number(cash) : undefined },
+                { method: effectiveSplitMethod2, amount: part2, cashReceived: effectiveSplitMethod2 === 'CASH' ? Number(cash) : undefined },
               ],
             }
-          : { orderId: order.id, paymentMethod: method, cashReceived: method === 'CASH' ? Number(cash) : undefined, referenceCode: reference || undefined }
+          : { orderId: order.id, paymentMethod: method, cashReceived: method === 'CASH' ? Number(cash) : undefined }
         await postWithHeaders('/payments', body, { 'Idempotency-Key': idempotencyKey })
         setJustPaid(true)
         toast(change && change > 0 ? `Đã thu tiền · trả lại ${vnd(change)}` : 'Đã thu tiền')
@@ -702,13 +701,13 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
       {discountPending && <p className="ad-pending">Giảm giá vượt ngưỡng đang chờ quản lý duyệt: chưa thu tiền được.</p>}
       {voidPending && <p className="ad-pending">Đơn đang có món chờ Bếp xác nhận hủy — vui lòng đợi Bếp phản hồi trước khi thu tiền.</p>}
       <div className="ad-row" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
-        <div className="ad-seg" role="radiogroup" aria-label="Phương thức thanh toán">{(['CASH', 'CARD', 'BANK_TRANSFER'] as const).map((m) =>
+        <div className="ad-seg" role="radiogroup" aria-label="Phương thức thanh toán">{(['CASH', 'BANK_TRANSFER'] as const).map((m) =>
           <button key={m} role="radio" aria-checked={method === m} className={method === m ? 'is-on' : ''} onClick={() => setMethod(m)}>{PAYMENT_METHOD_LABEL[m]}</button>)}</div>
         <label className="ad-check"><input type="checkbox" checked={splitMode} onChange={(e) => { setSplitMode(e.target.checked); if (e.target.checked && !splitAmount1) setSplitAmount1(String(Math.floor(total / 2))) }} /> Chia nhiều phương thức</label>
       </div>
       {splitMode && <div className="ad-row">
         <label className="ad-field">Phần 1 ({PAYMENT_METHOD_LABEL[method]})<input type="number" min={1} max={Math.max(1, total - 1)} value={splitAmount1} onChange={(e) => setSplitAmount1(readIntInput(e, { max: Math.max(1, total - 1) }))} /></label>
-        <label className="ad-field">Phần 2 · {vnd(part2)}<select value={effectiveSplitMethod2} onChange={(e) => setSplitMethod2(e.target.value as 'CASH' | 'CARD' | 'BANK_TRANSFER')}>
+        <label className="ad-field">Phần 2 · {vnd(part2)}<select value={effectiveSplitMethod2} onChange={(e) => setSplitMethod2(e.target.value as 'CASH' | 'BANK_TRANSFER')}>
           {altSplitMethods.map((m) => <option key={m} value={m}>{PAYMENT_METHOD_LABEL[m]}</option>)}
         </select></label>
       </div>}
@@ -824,8 +823,8 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
           ) : null}
         </div>
       )}
-      <div className="ad-row">
-        {cashTarget > 0 && <label className="ad-field">Khách đưa tiền mặt (cần {vnd(cashTarget)})<input type="number" min={0} value={cash} onChange={(e) => setCash(readIntInput(e))} />
+      {cashTarget > 0 && <div className="ad-row">
+        <label className="ad-field">Khách đưa tiền mặt (cần {vnd(cashTarget)})<input type="number" min={0} value={cash} onChange={(e) => setCash(readIntInput(e))} />
           <div className="ad-row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
             {cashQuickOptions.map((amt, i) => (
               <button key={amt} type="button" className="ap-secondary" onClick={() => setCash(String(amt))}>
@@ -833,9 +832,8 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
               </button>
             ))}
           </div>
-          {change != null && <small className={change < 0 ? 'ad-down' : ''}>{change < 0 ? `Còn thiếu ${vnd(-change)}` : `Trả lại ${vnd(change)}`}</small>}</label>}
-        {(method !== 'CASH' || (splitMode && effectiveSplitMethod2 !== 'CASH')) && <label className="ad-field">Mã giao dịch thẻ / VietQR (không bắt buộc)<input value={reference} onChange={(e) => setReference(e.target.value)} /></label>}
-      </div>
+          {change != null && <small className={change < 0 ? 'ad-down' : ''}>{change < 0 ? `Còn thiếu ${vnd(-change)}` : `Trả lại ${vnd(change)}`}</small>}</label>
+      </div>}
       {splitBillOpen && canSplitBill && (
         <fieldset className="ad-field" style={{ marginBottom: 10 }}>
           <legend>Chọn món tách sang hóa đơn mới</legend>

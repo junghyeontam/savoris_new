@@ -63,7 +63,7 @@ export function BranchDetailPage() {
             <ShoppingBag size={15} style={{ verticalAlign: '-2px', marginRight: 5 }} /> Đơn hàng &amp; Mang về
           </button>
           <button role="tab" aria-selected={tab === 'kitchen'} className={tab === 'kitchen' ? 'is-on' : ''} onClick={() => setTab('kitchen')}>
-            <ChefHat size={15} style={{ verticalAlign: '-2px', marginRight: 5 }} /> Bếp & Bar
+            <ChefHat size={15} style={{ verticalAlign: '-2px', marginRight: 5 }} /> Bếp
           </button>
           <button role="tab" aria-selected={tab === 'billing'} className={tab === 'billing' ? 'is-on' : ''} onClick={() => setTab('billing')}>
             <ReceiptText size={15} style={{ verticalAlign: '-2px', marginRight: 5 }} /> Hóa đơn

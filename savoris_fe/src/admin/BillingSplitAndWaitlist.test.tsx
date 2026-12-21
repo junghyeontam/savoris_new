@@ -73,7 +73,11 @@ describe('V32 UI: split tender, service charge & waitlist', () => {
 
     expect(await screen.findByText(/Phí dịch vụ \(5%\)/)).toBeInTheDocument()
 
-    // Enable split tender mode: 60,000 CASH + 76,080 CARD
+    // CARD option and manual transaction reference input are removed
+    expect(screen.queryByRole('radio', { name: 'Thẻ' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/Mã giao dịch thẻ/)).not.toBeInTheDocument()
+
+    // Enable split tender mode: 60,000 CASH + 76,080 BANK_TRANSFER
     fireEvent.click(screen.getByLabelText(/Chia nhiều phương thức/))
     fireEvent.change(screen.getByLabelText(/Phần 1/), { target: { value: '60000' } })
     fireEvent.change(screen.getByLabelText(/Khách đưa tiền mặt/), { target: { value: '100000' } })
@@ -87,7 +91,7 @@ describe('V32 UI: split tender, service charge & waitlist', () => {
       orderId: 55,
       tenders: [
         { method: 'CASH', amount: 60000, cashReceived: 100000 },
-        { method: 'CARD', amount: 76080 },
+        { method: 'BANK_TRANSFER', amount: 76080 },
       ],
     })
   })

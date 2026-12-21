@@ -82,20 +82,18 @@ class BeverageKdsWorkflowTest extends IntegrationTestSupport {
     }
 
     @Test
-    void v53RoutesSeededBeveragesThroughBarKds_andInfersBarStationOnCreate() throws Exception {
+    void v57MarksSeededBeveragesAsCounterReady_andNewBeveragesSkipKitchen() throws Exception {
         for (String code : List.of("DU01", "DU02", "DU03", "DU04", "DU05", "DU06", "TM01", "TM02", "TM03")) {
             MenuItemEntity item = menuItemRepository.findByCode(code).orElseThrow();
-            assertThat(item.getStation()).as("station of %s", code).isEqualTo(KitchenStation.BAR);
-            assertThat(item.getNeedsKitchen()).as("needsKitchen of %s", code).isTrue();
+            assertThat(item.getNeedsKitchen()).as("needsKitchen of %s", code).isFalse();
         }
 
-        // Public branch menu shows beverage with station=BAR and needsKitchen=true
+        // Public branch menu shows beverage with needsKitchen=false
         mockMvc.perform(get("/public/branches/" + branch.getId() + "/menu"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.menu[?(@.code == 'DU06')].station", hasItem("BAR")))
-            .andExpect(jsonPath("$.menu[?(@.code == 'DU06')].needsKitchen", hasItem(true)));
+            .andExpect(jsonPath("$.menu[?(@.code == 'DU06')].needsKitchen", hasItem(false)));
 
-        // Creating a new dish under category "Đồ uống" without explicit station infers BAR + needsKitchen=true
+        // Creating a new dish under category "Đồ uống" automatically skips Kitchen (needsKitchen=false)
         Integer drinkCatId = menuCategoryRepository.findByNameContainingIgnoreCase("Đồ uống").stream()
             .findFirst().orElseThrow().getId();
         String newCode = "DU" + unique();
@@ -103,15 +101,14 @@ class BeverageKdsWorkflowTest extends IntegrationTestSupport {
                 .content("{\"code\":\"" + newCode + "\",\"name\":\"Nước ép dứa " + unique() + "\",\"categoryId\":"
                     + drinkCatId + ",\"basePrice\":45000,\"unit\":\"Ly\",\"isActive\":true,\"takeawayAvailable\":true}"))
             .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.station").value("BAR"))
-            .andExpect(jsonPath("$.needsKitchen").value(true))
+            .andExpect(jsonPath("$.needsKitchen").value(false))
             .andReturn().getResponse().getContentAsString();
         assertThat(JsonPath.<String>read(created, "$.code")).isEqualTo(newCode);
     }
 
     @Test
-    void dineInBeverageGoesToBarQueue_deductsStockOnStart_completesThroughServedAndTableClean() throws Exception {
-        // Attach a recipe to peachTea so FEFO deduction on Bar /start is verified
+    void dineInBeverageSkipsKitchenScreen_deductsStockImmediately_andCompletesCleanly() throws Exception {
+        // Attach a recipe to peachTea so immediate FEFO deduction on counter-ready order is verified
         String ingName = "Tra dao syrup " + unique();
         mockMvc.perform(post("/inventory/branch/" + branch.getId() + "/import").with(as(manager))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -130,58 +127,27 @@ class BeverageKdsWorkflowTest extends IntegrationTestSupport {
                     .content(orderJson(branch, "DINE_IN", t1, dish(pho, 1), dish(peachTea, 2))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.items[0].status").value("PENDING"))
-                .andExpect(jsonPath("$.items[1].status").value("PENDING"))
+                .andExpect(jsonPath("$.items[1].status").value("READY"))
                 .andReturn().getResponse().getContentAsString();
             int orderId = JsonPath.read(orderJson, "$.id");
             int phoItemId = JsonPath.read(orderJson, "$.items[0].id");
             int teaItemId = JsonPath.read(orderJson, "$.items[1].id");
             long total = ((Number) JsonPath.read(orderJson, "$.totalAmount")).longValue();
 
-            // Queue checks: ALL shows both, KITCHEN shows pho only, BAR shows peachTea only
+            // Queue checks: Kitchen screen NEVER shows peachTea regardless of station parameter
             String allQ = mockMvc.perform(get("/kitchen/branches/" + branch.getId() + "/queue").with(as(kitchenBar)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-            assertThat(JsonPath.<List<Integer>>read(allQ, "$[*].itemId")).containsExactlyInAnyOrder(phoItemId, teaItemId);
-
-            String kitchenQ = mockMvc.perform(get("/kitchen/branches/" + branch.getId() + "/queue?station=KITCHEN").with(as(kitchenBar)))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-            assertThat(JsonPath.<List<Integer>>read(kitchenQ, "$[*].itemId")).containsExactly(phoItemId);
+            assertThat(JsonPath.<List<Integer>>read(allQ, "$[*].itemId")).containsExactly(phoItemId);
 
             String barQ = mockMvc.perform(get("/kitchen/branches/" + branch.getId() + "/queue?station=BAR").with(as(kitchenBar)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-            assertThat(JsonPath.<List<Integer>>read(barQ, "$[*].itemId")).containsExactly(teaItemId);
-            assertThat(JsonPath.<String>read(barQ, "$[0].station")).isEqualTo("BAR");
+            assertThat(JsonPath.<List<Integer>>read(barQ, "$[*].itemId")).doesNotContain(teaItemId);
 
-            // Stock NOT deducted before Bar clicks start (500 ml still intact)
-            assertThat(remainingStock(branch.getId(), ingId)).isEqualByComparingTo("500");
-
-            // Bar starts & finishes drink -> deducts 2 * 50 = 100 ml
-            mockMvc.perform(put("/kitchen/items/" + teaItemId + "/start").with(as(kitchenBar)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("COOKING"))
-                .andExpect(jsonPath("$.station").value("BAR"));
+            // Stock deducted immediately on order for counter-ready drink (500 - 2 * 50 = 400 ml)
             assertThat(remainingStock(branch.getId(), ingId)).isEqualByComparingTo("400");
 
-            // Also verify Manager rejecting a void request restores beverage back to COOKING cleanly
-            mockMvc.perform(put("/orders/" + orderId + "/items/" + teaItemId + "/void-request").with(as(cashier))
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"reason\":\"Nhầm đơn\"}"))
-                .andExpect(status().isOk());
-            int approvalId = JsonPath.<List<Integer>>read(
-                mockMvc.perform(get("/approvals").with(as(manager))).andReturn().getResponse().getContentAsString(),
-                "$[?(@.orderId == " + orderId + ")].id").get(0);
-            mockMvc.perform(put("/approvals/" + approvalId + "/reject").with(as(manager))
-                    .contentType(MediaType.APPLICATION_JSON).content("{\"note\":\"Khách vẫn uống\"}"))
-                .andExpect(status().isOk());
-            OrderItemEntity restoredTea = orderItemRepository.findById(teaItemId).orElseThrow();
-            assertThat(restoredTea.getStatus()).isEqualTo(OrderItemStatus.COOKING);
-
-            mockMvc.perform(put("/kitchen/items/" + teaItemId + "/ready").with(as(kitchenBar)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("READY"));
-            mockMvc.perform(put("/kitchen/items/" + phoItemId + "/start").with(as(kitchenBar))).andExpect(status().isOk());
+            // Kitchen finishes only pho -> POS serves both -> pay -> complete -> table CLEANING -> AVAILABLE
             mockMvc.perform(put("/kitchen/items/" + phoItemId + "/ready").with(as(kitchenBar))).andExpect(status().isOk());
-
-            // POS serves both items -> Cashier collects payment -> Complete order -> Table moves to CLEANING -> AVAILABLE
             mockMvc.perform(put("/kitchen/items/" + teaItemId + "/served").with(as(cashier))).andExpect(status().isOk());
             mockMvc.perform(put("/kitchen/items/" + phoItemId + "/served").with(as(cashier))).andExpect(status().isOk());
             pay(cashier, orderId, total).andExpect(status().isCreated());
@@ -203,35 +169,29 @@ class BeverageKdsWorkflowTest extends IntegrationTestSupport {
     }
 
     @Test
-    void posTakeawayAndWebTakeawayCashAndSepayRouteBeveragesThroughBarKdsEndToEnd() throws Exception {
-        // Channel A: POS Takeaway order with beer (DU06)
+    void posTakeawayAndWebTakeawayBeveragesSkipKitchenScreenEndToEnd() throws Exception {
+        // Channel A: POS Takeaway order with beer (DU06) is READY_FOR_PICKUP immediately without kitchen
         String posTkJson = mockMvc.perform(post("/orders").with(as(cashier)).contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branch, "TAKEAWAY", null, dish(beer, 2))))
             .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.takeawayStage").value("PREPARING"))
-            .andExpect(jsonPath("$.items[0].status").value("PENDING"))
-            .andExpect(jsonPath("$.items[0].station").value("BAR"))
+            .andExpect(jsonPath("$.takeawayStage").value("READY_FOR_PICKUP"))
+            .andExpect(jsonPath("$.items[0].status").value("READY"))
             .andReturn().getResponse().getContentAsString();
         int posTkId = JsonPath.read(posTkJson, "$.id");
         int posTkItemId = JsonPath.read(posTkJson, "$.items[0].id");
         long posTkTotal = ((Number) JsonPath.read(posTkJson, "$.totalAmount")).longValue();
 
-        String barQueueA = mockMvc.perform(get("/kitchen/branches/" + branch.getId() + "/queue?station=BAR").with(as(kitchenBar)))
+        String queueA = mockMvc.perform(get("/kitchen/branches/" + branch.getId() + "/queue").with(as(kitchenBar)))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(JsonPath.<List<Integer>>read(barQueueA, "$[*].itemId")).contains(posTkItemId);
+        assertThat(JsonPath.<List<Integer>>read(queueA, "$[*].itemId")).doesNotContain(posTkItemId);
 
-        mockMvc.perform(put("/kitchen/items/" + posTkItemId + "/start").with(as(kitchenBar)))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.takeawayStage").value("PREPARING"));
-        mockMvc.perform(put("/kitchen/items/" + posTkItemId + "/ready").with(as(kitchenBar)))
-            .andExpect(status().isOk());
         pay(cashier, posTkId, posTkTotal).andExpect(status().isCreated());
         mockMvc.perform(put("/orders/" + posTkId + "/takeaway/handover").with(as(cashier)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("COMPLETED"))
             .andExpect(jsonPath("$.takeawayStage").value("COMPLETED"));
 
-        // Channel B: WEB_TAKEAWAY (BANK_TRANSFER) -> out of Bar queue until cashier confirms transfer -> enters Bar queue after payment
+        // Channel B: WEB_TAKEAWAY (BANK_TRANSFER) -> never enters kitchen screen -> READY_FOR_PICKUP once paid
         String webBankJson = mockMvc.perform(post("/public/takeaway-orders").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId() + ",\"guestName\":\"Anh Minh\",\"guestPhone\":\"0913334445\","
                     + "\"payMethod\":\"BANK_TRANSFER\",\"items\":[{\"menuItemId\":" + peachTea.getId() + ",\"quantity\":1}]}"))
@@ -241,22 +201,16 @@ class BeverageKdsWorkflowTest extends IntegrationTestSupport {
         String webBankToken = JsonPath.read(webBankJson, "$.token");
         int webBankItemId = orderItemRepository.findByOrderId(webBankId).get(0).getId();
 
-        String barBeforeConfirm = mockMvc.perform(get("/kitchen/branches/" + branch.getId() + "/queue?station=BAR").with(as(kitchenBar)))
-            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(JsonPath.<List<Integer>>read(barBeforeConfirm, "$[*].itemId")).doesNotContain(webBankItemId);
-
         mockMvc.perform(put("/orders/" + webBankId + "/takeaway/confirm").with(as(cashier)))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("ORDER_NOT_PAID"));
 
         payTransfer(cashier, webBankId).andExpect(status().isCreated());
 
-        String barAfterConfirm = mockMvc.perform(get("/kitchen/branches/" + branch.getId() + "/queue?station=BAR").with(as(kitchenBar)))
+        String queueAfterConfirm = mockMvc.perform(get("/kitchen/branches/" + branch.getId() + "/queue").with(as(kitchenBar)))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(JsonPath.<List<Integer>>read(barAfterConfirm, "$[*].itemId")).contains(webBankItemId);
+        assertThat(JsonPath.<List<Integer>>read(queueAfterConfirm, "$[*].itemId")).doesNotContain(webBankItemId);
 
-        mockMvc.perform(put("/kitchen/items/" + webBankItemId + "/start").with(as(kitchenBar))).andExpect(status().isOk());
-        mockMvc.perform(put("/kitchen/items/" + webBankItemId + "/ready").with(as(kitchenBar))).andExpect(status().isOk());
         mockMvc.perform(get("/public/takeaway-orders/" + webBankToken))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.takeawayStage").value("READY_FOR_PICKUP"));
@@ -268,7 +222,7 @@ class BeverageKdsWorkflowTest extends IntegrationTestSupport {
             .andExpect(jsonPath("$.takeawayStage").value("COMPLETED"))
             .andExpect(jsonPath("$.paid").value(true));
 
-        // Channel C: WEB_TAKEAWAY (BANK_TRANSFER via SePay) -> enters Bar queue automatically on webhook payment
+        // Channel C: WEB_TAKEAWAY (BANK_TRANSFER via SePay) -> never enters kitchen screen -> READY_FOR_PICKUP on webhook
         String webQrJson = mockMvc.perform(post("/public/takeaway-orders").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"branchId\":" + branch.getId() + ",\"guestName\":\"Chị Hoa\",\"guestPhone\":\"0915556667\","
                     + "\"payMethod\":\"BANK_TRANSFER\",\"items\":[{\"menuItemId\":" + beer.getId() + ",\"quantity\":1}]}"))
@@ -290,12 +244,10 @@ class BeverageKdsWorkflowTest extends IntegrationTestSupport {
             .andExpect(jsonPath("$.success").value(true))
             .andExpect(jsonPath("$.order").value(webQrCode));
 
-        String barAfterSepay = mockMvc.perform(get("/kitchen/branches/" + branch.getId() + "/queue?station=BAR").with(as(kitchenBar)))
+        String queueAfterSepay = mockMvc.perform(get("/kitchen/branches/" + branch.getId() + "/queue").with(as(kitchenBar)))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(JsonPath.<List<Integer>>read(barAfterSepay, "$[*].itemId")).contains(webQrItemId);
+        assertThat(JsonPath.<List<Integer>>read(queueAfterSepay, "$[*].itemId")).doesNotContain(webQrItemId);
 
-        mockMvc.perform(put("/kitchen/items/" + webQrItemId + "/start").with(as(kitchenBar))).andExpect(status().isOk());
-        mockMvc.perform(put("/kitchen/items/" + webQrItemId + "/ready").with(as(kitchenBar))).andExpect(status().isOk());
         mockMvc.perform(get("/public/takeaway-orders/" + webQrToken))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.takeawayStage").value("READY_FOR_PICKUP"));

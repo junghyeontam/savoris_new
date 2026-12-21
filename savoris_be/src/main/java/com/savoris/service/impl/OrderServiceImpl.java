@@ -1452,9 +1452,10 @@ public class OrderServiceImpl implements OrderService {
             item.setAmount(unitPrice.multiply(BigDecimal.valueOf(itemReq.getQuantity())));
             item.setNote(itemReq.getNotes());
             item.setAllergyNote(itemReq.getAllergyNote() == null || itemReq.getAllergyNote().isBlank() ? null : itemReq.getAllergyNote().trim());
-            item.setStation(menuItem.getStation() != null ? menuItem.getStation() : KitchenStation.KITCHEN);
-            // Ready-made dishes skip the kitchen and bar: ready to hand out the moment they are ordered
-            boolean kitchen = !Boolean.FALSE.equals(menuItem.getNeedsKitchen());
+            KitchenStation itemStation = menuItem.getStation() != null ? menuItem.getStation() : KitchenStation.KITCHEN;
+            item.setStation(itemStation);
+            // Drinks (BAR) and ready-made dishes skip the kitchen screen: ready immediately at the counter
+            boolean kitchen = !Boolean.FALSE.equals(menuItem.getNeedsKitchen()) && itemStation != KitchenStation.BAR;
             item.setNeedsKitchen(kitchen);
             item.setStatus(kitchen ? OrderItemStatus.PENDING : OrderItemStatus.READY);
             if (!kitchen) {
