@@ -300,7 +300,7 @@ function buildSingleRows(raw?: string): Array<{ field: string; value: string }> 
   return Object.entries(parsed).map(([k, v]) => ({ field: fieldLabel(k), value: formatCellValue(v) }))
 }
 
-function buildDiffRows(oldRaw?: string, newRaw?: string): Array<{ field: string; before: string; after: string; changed: boolean }> {
+function buildDiffRows(oldRaw?: string, newRaw?: string, entityType?: string): Array<{ field: string; before: string; after: string; changed: boolean }> {
   const oldParsed = parseJsonValue(oldRaw)
   const newParsed = parseJsonValue(newRaw)
 
@@ -313,8 +313,15 @@ function buildDiffRows(oldRaw?: string, newRaw?: string): Array<{ field: string;
     return [{ field: 'Giá trị', before, after, changed: before !== after }]
   }
 
-  const oldObj = (oldParsed ?? {}) as Record<string, unknown>
+  const oldObj: Record<string, unknown> = { ...((oldParsed ?? {}) as Record<string, unknown>) }
   const newObj = (newParsed ?? {}) as Record<string, unknown>
+  if (entityType === 'REFUND' && Object.keys(oldObj).length > 0) {
+    for (const k of ['order', 'amount', 'reason']) {
+      if (oldObj[k] === undefined && newObj[k] !== undefined) {
+        oldObj[k] = newObj[k]
+      }
+    }
+  }
   const keys = Array.from(new Set([...Object.keys(oldObj), ...Object.keys(newObj)]))
   return keys.map((k) => {
     const before = formatCellValue(oldObj[k])
@@ -455,7 +462,7 @@ export function AuditLogPage() {
 
   const diffRows = useMemo(
     () => (modal && modal.mode === 'compare'
-      ? buildDiffRows(modal.item.oldValue, toCrudAction(modal.item.action) === 'DELETE' ? undefined : modal.item.newValue)
+      ? buildDiffRows(modal.item.oldValue, toCrudAction(modal.item.action) === 'DELETE' ? undefined : modal.item.newValue, modal.item.entityType)
       : []),
     [modal],
   )
