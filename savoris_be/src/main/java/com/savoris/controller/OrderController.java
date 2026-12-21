@@ -232,6 +232,14 @@ public class OrderController {
         return ResponseEntity.ok(orderService.applyPromotionCode(staffId, orderId, request.code()));
     }
 
+    @DeleteMapping("/{orderId}/promotion")
+    @PreAuthorize(Can.DISCOUNT_APPLY)
+    @Operation(summary = "Gỡ mã giảm giá khỏi đơn hàng đang mở")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<OrderResponse> removePromotion(@CurrentUser Integer staffId, @PathVariable Integer orderId) {
+        return ResponseEntity.ok(orderService.removePromotionCode(staffId, orderId));
+    }
+
     public record ApplyLoyaltyRequest(Integer customerId, @jakarta.validation.constraints.Min(0) Integer pointsToUse) {
     }
 

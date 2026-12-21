@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Award, Ban, Check, CheckCircle2, Copy, Download, FileSpreadsheet, Landmark, Maximize2, Printer, QrCode, RefreshCw, Scissors, Search, ShoppingBag, Undo2, Wallet, X } from 'lucide-react'
-import { ApiError, get, post, postWithHeaders, put, subscribeEvents } from '../api/client'
+import { AlertTriangle, Award, Ban, Check, CheckCircle2, Copy, Download, FileSpreadsheet, Landmark, Maximize2, Printer, QrCode, RefreshCw, Scissors, Search, ShoppingBag, Ticket, Undo2, Wallet, X } from 'lucide-react'
+import { ApiError, del, get, post, postWithHeaders, put, subscribeEvents } from '../api/client'
 import { mediaUrl } from '../api/site'
 import type { CustomerResponse, OrderResponse } from '../api/types'
 import type { ApprovalResponse, CashSessionResponse, InvoiceResponse, OrderVietQrResponse } from '../api/admin-types'
@@ -222,12 +222,15 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
   const toast = useToast()
   const [percent, setPercent] = useState('')
   const [reason, setReason] = useState('')
+  const [promoCode, setPromoCode] = useState(order.promotionCode ?? '')
+  const [promoBusy, setPromoBusy] = useState(false)
   const [memberPhone, setMemberPhone] = useState('')
   const [member, setMember] = useState<CustomerResponse | null>(null)
   const [pointsInput, setPointsInput] = useState(order.pointsUsed ? String(order.pointsUsed) : '')
   const [loyaltyBusy, setLoyaltyBusy] = useState(false)
   const [method, setMethod] = useState<'CASH' | 'CARD' | 'BANK_TRANSFER'>(order.payMethod === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : 'CASH')
   useEffect(() => { setMethod(order.payMethod === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : 'CASH') }, [order.id, order.payMethod])
+  useEffect(() => { setPromoCode(order.promotionCode ?? '') }, [order.id, order.promotionCode])
   useEffect(() => {
     setPointsInput(order.pointsUsed ? String(order.pointsUsed) : '')
     if (!order.customerId) {
@@ -359,6 +362,35 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
       await onChanged()
     } catch (e) { toast(e instanceof ApiError ? e.message : 'Không giảm giá được', true) }
   }
+  async function applyPromo() {
+    const code = promoCode.trim().toUpperCase()
+    if (!code || promoBusy) return
+    setPromoBusy(true)
+    try {
+      const result = await put<OrderResponse>(`/orders/${order.id}/promotion`, { code })
+      setPromoCode(result.promotionCode ?? code)
+      toast(`Đã áp mã ${result.promotionCode ?? code} (−${vnd(result.discountAmount)})`)
+      await onChanged()
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'Không áp dụng được mã giảm giá', true)
+    } finally {
+      setPromoBusy(false)
+    }
+  }
+  async function removePromo() {
+    if (promoBusy) return
+    setPromoBusy(true)
+    try {
+      await del<OrderResponse>(`/orders/${order.id}/promotion`)
+      setPromoCode('')
+      toast('Đã gỡ mã giảm giá')
+      await onChanged()
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'Không gỡ được mã giảm giá', true)
+    } finally {
+      setPromoBusy(false)
+    }
+  }
   const currentPointsUsed = order.pointsUsed ?? 0
   const memberAvailableTotal = (member?.points ?? 0) + (member && member.id === order.customerId ? currentPointsUsed : 0)
   const maxBillPoints = Math.floor(Math.max(0, (order.subtotal ?? 0) - (order.discountAmount ?? 0)) / 1000)
@@ -447,7 +479,7 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
           {i.notes ? <small>{i.notes}</small> : null}</td><td>{vnd(i.amount)}</td></tr>)}
       </tbody><tfoot>
         <tr><td>Tạm tính</td><td>{vnd(order.subtotal)}</td></tr>
-        {(order.discountAmount ?? 0) > 0 && <tr><td>Mã giảm giá</td><td>−{vnd(order.discountAmount)}</td></tr>}
+        {(order.discountAmount ?? 0) > 0 && <tr><td>Mã giảm giá{order.promotionCode ? ` (${order.promotionCode})` : ''}</td><td>−{vnd(order.discountAmount)}</td></tr>}
         {(order.pointsDiscount ?? 0) > 0 && <tr><td>Điểm thưởng</td><td>−{vnd(order.pointsDiscount)}</td></tr>}
         {(order.manualDiscountAmount ?? 0) > 0 && <tr><td>Giảm {order.manualDiscountPercent}% ({order.manualDiscountReason})</td><td>−{vnd(order.manualDiscountAmount)}</td></tr>}
         {(orderExt.serviceChargeAmount ?? 0) > 0 && <tr><td>Phí dịch vụ ({orderExt.serviceChargePercent}%)</td><td>{vnd(orderExt.serviceChargeAmount)}</td></tr>}
@@ -550,6 +582,59 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
               )}
             </div>
           )}
+        </div>
+      )}
+      {(order.status === 'OPEN' || order.status === 'AWAITING_PAYMENT') && (
+        <div
+          style={{
+            display: 'grid',
+            gap: 8,
+            padding: '10px 12px',
+            marginBottom: 12,
+            borderRadius: 8,
+            background: '#F8FAFC',
+            border: '1px solid #E2E8F0',
+            fontSize: 13,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <Ticket size={15} aria-hidden="true" /> Mã giảm giá
+            </strong>
+            {(order.promotionId != null || (order.discountAmount ?? 0) > 0) && (
+              <span style={{ color: '#15803D', fontWeight: 500 }}>
+                Đang áp dụng{order.promotionCode ? `: ${order.promotionCode}` : ''} (−{vnd(order.discountAmount)})
+              </span>
+            )}
+          </div>
+          <div className="ad-row" style={{ gap: 8, padding: 0, flexWrap: 'wrap', alignItems: 'center' }}>
+            <input
+              aria-label="Mã giảm giá"
+              placeholder="Nhập mã giảm giá"
+              value={promoCode}
+              disabled={promoBusy || discountPending}
+              onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+              onKeyDown={(e) => e.key === 'Enter' && void applyPromo()}
+              style={{ flex: 1, minWidth: 160, textTransform: 'uppercase' }}
+            />
+            <button
+              type="button"
+              disabled={promoBusy || !promoCode.trim() || discountPending}
+              onClick={() => void applyPromo()}
+            >
+              Áp dụng
+            </button>
+            {(order.promotionId != null || (order.discountAmount ?? 0) > 0) && (
+              <button
+                type="button"
+                className="ap-secondary"
+                disabled={promoBusy || discountPending}
+                onClick={() => void removePromo()}
+              >
+                Bỏ mã
+              </button>
+            )}
+          </div>
         </div>
       )}
       {isTakeaway && (order.status === 'AWAITING_PAYMENT' || order.takeawayStage === 'PENDING') && (

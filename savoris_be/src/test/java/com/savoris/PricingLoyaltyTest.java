@@ -32,6 +32,7 @@ import java.util.concurrent.Future;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -282,6 +283,32 @@ class PricingLoyaltyTest extends IntegrationTestSupport {
             + "\"minOrderAmount\":0,\"usageLimit\":1,\"startAt\":\"" + start + "\",\"endAt\":\"" + end + "\",\"branchIds\":[]}";
         mockMvc.perform(put("/promotions/" + usedTwice.getId()).with(as(owner)).contentType(MediaType.APPLICATION_JSON).content(shrinkBody))
             .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void applyAndRemovePromotionCodeOnOpenOrderUpdatesTotalsAndUsageCount() throws Exception {
+        PromotionEntity promo = promotion("BILL" + unique(), DiscountType.FIXED_AMOUNT, 15000, null, 50000, 10, null);
+        // 2 x 50.000 = 100.000
+        int orderId = JsonPath.read(order(body(2, null, null, null))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.id");
+
+        mockMvc.perform(put("/orders/" + orderId + "/promotion").with(as(cashierOf(branch.getId())))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"" + promo.getCode() + "\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.promotionId").value(promo.getId()))
+            .andExpect(jsonPath("$.promotionCode").value(promo.getCode()))
+            .andExpect(jsonPath("$.discountAmount").value(15000))
+            .andExpect(jsonPath("$.totalAmount").value(85000));
+        assertThat(promotionRepository.findById(promo.getId()).orElseThrow().getUsedCount()).isEqualTo(1);
+
+        mockMvc.perform(delete("/orders/" + orderId + "/promotion").with(as(cashierOf(branch.getId()))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.promotionId").doesNotExist())
+            .andExpect(jsonPath("$.promotionCode").doesNotExist())
+            .andExpect(jsonPath("$.discountAmount").value(0))
+            .andExpect(jsonPath("$.totalAmount").value(100000));
+        assertThat(promotionRepository.findById(promo.getId()).orElseThrow().getUsedCount()).isEqualTo(0);
     }
 
     // ---------------------------------------------------------------- loyalty points

@@ -75,19 +75,24 @@ describe('ReservationsPage', () => {
   })
 
   it('surfaces PENDING reservations from other dates above the daily table with direct confirm and jump-to-date', async () => {
+    const t = new Date()
+    t.setDate(t.getDate() + 1)
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const tIso = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`
+    const tLabel = `${pad(t.getDate())}/${pad(t.getMonth() + 1)}`
     const tomorrowBooking = booking({
       id: 8,
       customerName: 'Nguyễn Ngọc Nam',
       customerPhone: '0374838483',
       numberOfGuests: 2,
-      reservationDate: '2026-12-21T12:00:00',
-      endsAt: '2026-12-21T14:00:00',
-      holdExpiresAt: '2026-12-20T18:05:00',
+      reservationDate: `${tIso}T12:00:00`,
+      endsAt: `${tIso}T14:00:00`,
+      holdExpiresAt: `${tIso}T11:05:00`,
       status: 'PENDING',
     })
     vi.mocked(get).mockImplementation(async (path: string) => {
       if (path === '/reservations/branch/2?status=PENDING') return [tomorrowBooking] as never
-      if (path.startsWith('/reservations/branch/2?date=2026-12-21')) return [tomorrowBooking] as never
+      if (path.startsWith(`/reservations/branch/2?date=${tIso}`)) return [tomorrowBooking] as never
       if (path.startsWith('/reservations/branch/2?date=')) return [] as never
       return [] as never
     })
@@ -96,12 +101,12 @@ describe('ReservationsPage', () => {
 
     const alert = await screen.findByRole('region', { name: /Yêu cầu đặt bàn chờ xác nhận ở ngày khác/ })
     expect(alert).toHaveTextContent('Nguyễn Ngọc Nam')
-    expect(alert).toHaveTextContent('12:00 · 21/12')
+    expect(alert).toHaveTextContent(`12:00 · ${tLabel}`)
 
     fireEvent.click(screen.getByRole('button', { name: /Xác nhận/ }))
     await waitFor(() => expect(put).toHaveBeenCalledWith('/reservations/8/confirm', {}))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Xem ngày 21/12' }))
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/reservations/branch/2?date=2026-12-21'))
+    fireEvent.click(screen.getByRole('button', { name: `Xem ngày ${tLabel}` }))
+    await waitFor(() => expect(get).toHaveBeenCalledWith(`/reservations/branch/2?date=${tIso}`))
   })
 })

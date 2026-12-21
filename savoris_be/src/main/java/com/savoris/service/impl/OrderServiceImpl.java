@@ -40,6 +40,7 @@ import com.savoris.repository.MenuItemRepository;
 import com.savoris.repository.OrderItemRepository;
 import com.savoris.repository.OrderRepository;
 import com.savoris.repository.PaymentRepository;
+import com.savoris.repository.PromotionRepository;
 import com.savoris.security.BranchAccessGuard;
 import com.savoris.security.Permission;
 import com.savoris.service.ApprovalPolicy;
@@ -93,6 +94,7 @@ public class OrderServiceImpl implements OrderService {
     private final BranchMenuItemRepository branchMenuItemRepository;
     private final BranchAccessGuard branchAccessGuard;
     private final OrderCodeGenerator orderCodeGenerator;
+    private final PromotionRepository promotionRepository;
     private final KitchenService kitchenService;
     private final PaymentRepository paymentRepository;
     private final CashSessionRepository cashSessionRepository;
@@ -1150,6 +1152,31 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional
+    public OrderResponse removePromotionCode(Integer staffId, Integer orderId) {
+        OrderEntity order = findOrderForUpdateAny(staffId, orderId,
+            new Permission[]{Permission.DISCOUNT_APPLY, Permission.MENU_MANAGE},
+            OrderStatus.OPEN, OrderStatus.AWAITING_PAYMENT);
+        if (paymentRepository.findByOrderId(orderId).isPresent()) {
+            throw new AppException(ErrorCode.ALREADY_PAID, "Order " + order.getCode() + " has already been paid");
+        }
+        if (approvalRequestRepository.existsByOrderIdAndTypeAndStatus(orderId, ApprovalType.DISCOUNT, ApprovalStatus.PENDING)) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Đơn đã có yêu cầu giảm giá đang chờ duyệt");
+        }
+        if (order.getPromotionId() != null) {
+            Integer oldPromoId = order.getPromotionId();
+            BigDecimal oldDiscount = order.getDiscountAmount() != null ? order.getDiscountAmount() : BigDecimal.ZERO;
+            String oldCode = promotionRepository.findById(oldPromoId).map(PromotionEntity::getCode).orElse(String.valueOf(oldPromoId));
+            promotionService.release(oldPromoId);
+            order.setPromotionId(null);
+            recalculate(order);
+            auditLogger.log(staffId, order.getBranchId(), "DISCOUNT_CODE_REMOVED", "ORDER", orderId,
+                auditLogger.json(Map.of("code", oldCode, "discount", oldDiscount)), null);
+        }
+        return toResponse(order, orderItemRepository.findByOrderId(orderId));
+    }
+
+    @Override
+    @Transactional
     public OrderResponse applyLoyalty(Integer staffId, Integer orderId, Integer customerId, Integer pointsToUse) {
         OrderEntity order = findOrderForUpdateAny(staffId, orderId,
             new Permission[]{Permission.PAYMENT_TAKE, Permission.ORDER_TAKE, Permission.DISCOUNT_APPLY},
@@ -1850,15 +1877,25 @@ public class OrderServiceImpl implements OrderService {
         Map<Integer, String> staffNames = staffIds.isEmpty() ? Map.of()
             : staffRepository.findAllById(staffIds).stream()
                 .collect(Collectors.toMap(StaffEntity::getId, StaffEntity::getFullName, (a, b) -> a));
+        List<Integer> promoIds = orders.stream().map(OrderEntity::getPromotionId).filter(Objects::nonNull).distinct().toList();
+        Map<Integer, String> promoCodes = promoIds.isEmpty() ? Map.of()
+            : promotionRepository.findAllById(promoIds).stream()
+                .collect(Collectors.toMap(PromotionEntity::getId, PromotionEntity::getCode, (a, b) -> a));
         return orders.stream()
-            .map(order -> withMeta(OrderResponse.from(order,
-                itemsByOrder.getOrDefault(order.getId(), List.of()).stream().map(OrderItemResponse::from).toList(),
-                loyaltyService.pointValue()), pending.get(order.getId()), paymentStatusByOrder.get(order.getId()),
-                refundedByOrder.getOrDefault(order.getId(), BigDecimal.ZERO),
-                branchesById.get(order.getBranchId()),
-                order.getTableId() != null ? tableNames.get(order.getTableId()) : null,
-                order.getCustomerId() != null ? customersById.get(order.getCustomerId()) : null,
-                staffNames, order))
+            .map(order -> {
+                OrderResponse r = withMeta(OrderResponse.from(order,
+                    itemsByOrder.getOrDefault(order.getId(), List.of()).stream().map(OrderItemResponse::from).toList(),
+                    loyaltyService.pointValue()), pending.get(order.getId()), paymentStatusByOrder.get(order.getId()),
+                    refundedByOrder.getOrDefault(order.getId(), BigDecimal.ZERO),
+                    branchesById.get(order.getBranchId()),
+                    order.getTableId() != null ? tableNames.get(order.getTableId()) : null,
+                    order.getCustomerId() != null ? customersById.get(order.getCustomerId()) : null,
+                    staffNames, order);
+                if (order.getPromotionId() != null) {
+                    r.setPromotionCode(promoCodes.get(order.getPromotionId()));
+                }
+                return r;
+            })
             .toList();
     }
 
@@ -1887,9 +1924,13 @@ public class OrderServiceImpl implements OrderService {
         Map<Integer, String> staffNames = staffIds.isEmpty() ? Map.of()
             : staffRepository.findAllById(staffIds).stream()
                 .collect(Collectors.toMap(StaffEntity::getId, StaffEntity::getFullName, (a, b) -> a));
-        return withMeta(OrderResponse.from(order,
+        OrderResponse resp = withMeta(OrderResponse.from(order,
             items.stream().map(OrderItemResponse::from).toList(),
             loyaltyService.pointValue()), pending, payStatus, refundedAmount, branch, tableName, customer, staffNames, order);
+        if (order.getPromotionId() != null) {
+            promotionRepository.findById(order.getPromotionId()).ifPresent(p -> resp.setPromotionCode(p.getCode()));
+        }
+        return resp;
     }
 
     private static int paymentPriority(PaymentStatus s) {

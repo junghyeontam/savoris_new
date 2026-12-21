@@ -1,5 +1,5 @@
 import { Suspense, lazy, type ReactNode } from 'react'
-import { NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { Award, BarChart3, Building2, CalendarClock, CalendarDays, ChefHat, Headset, History, LayoutDashboard, LogOut, Package, ReceiptText, Settings, ShieldAlert, ShoppingBag, Soup, Star, Store, Tag, UserCheck, Users, Utensils } from 'lucide-react'
 import { STAFF, useAuth } from '../auth'
 import { MENU, ROLE_NAME, homePath, portalPath, roleBase, type Can } from '../lib/access'
@@ -113,7 +113,7 @@ function AdminLayout() {
   const scoped = SCOPED_SUBPATHS.some((p) => subPath.startsWith(p))
   return <div className="ap-layout">
     <aside className="ap-sidebar">
-      <a className="ap-brand" href={base}><img src={logo} alt="Savoris" /><span>SAVORIS<small>QUẢN TRỊ HỆ THỐNG</small></span></a>
+      <Link className="ap-brand" to={base}><img src={logo} alt="Savoris" /><span>SAVORIS<small>QUẢN TRỊ HỆ THỐNG</small></span></Link>
       <div className="ap-side-scroll">
         {groups.map(({ g, items }) => <div key={g} className="ad-nav-group">
           <div className="ap-side-caption">{g.toLocaleUpperCase('vi')}</div>

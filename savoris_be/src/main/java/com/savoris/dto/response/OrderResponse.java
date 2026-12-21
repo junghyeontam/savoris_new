@@ -31,6 +31,7 @@ public class OrderResponse {
     private String notes;
     private BigDecimal subtotal;
     private Integer promotionId;
+    private String promotionCode;
     private BigDecimal discountAmount;
     private Integer pointsUsed;
     private BigDecimal pointsDiscount;

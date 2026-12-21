@@ -399,7 +399,7 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
         assertThat(branchInventoryRepository.findByBranchIdAndIngredientId(branchA.getId(), ing.getId())
             .orElseThrow().getQuantity()).isEqualByComparingTo(BigDecimal.valueOf(600));
 
-        // Cancelling a PENDING kitchen item directly succeeds and does NOT phantom-restock (stays 600g)
+        // Cancelling a PENDING kitchen item requests kitchen confirmation (VOID_REQUESTED), then kitchen approves -> CANCELLED and does NOT phantom-restock (stays 600g)
         String pendingCancelBody = mockMvc.perform(post("/orders").with(as(cashierA))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson(branchA, "TAKEAWAY", null, dish(bunDau, 1))))
@@ -409,7 +409,11 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
         mockMvc.perform(put("/orders/" + pendingCancelOrderId + "/items/" + pendingCancelItemId + "/cancel").with(as(cashierA))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Hủy trước khi nấu\"}"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.items[0].status").value("CANCELLED"));
+            .andExpect(jsonPath("$.items[0].status").value("VOID_REQUESTED"));
+        mockMvc.perform(put("/kitchen/items/" + pendingCancelItemId + "/void-decision").with(as(kitchenA))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"approve\":true}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("CANCELLED"));
         assertThat(branchInventoryRepository.findByBranchIdAndIngredientId(branchA.getId(), ing.getId())
             .orElseThrow().getQuantity()).isEqualByComparingTo(BigDecimal.valueOf(600));
 

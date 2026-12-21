@@ -58,6 +58,7 @@ public interface OrderService {
     /** A discount the manager approved */
     void applyApprovedDiscount(ApprovalRequestEntity request);
     OrderResponse applyPromotionCode(Integer staffId, Integer orderId, String code);
+    OrderResponse removePromotionCode(Integer staffId, Integer orderId);
     OrderResponse applyLoyalty(Integer staffId, Integer orderId, Integer customerId, Integer pointsToUse);
     OrderResponse moveTable(Integer staffId, Integer orderId, Integer tableId);
     OrderResponse mergeInto(Integer staffId, Integer orderId, Integer targetOrderId);

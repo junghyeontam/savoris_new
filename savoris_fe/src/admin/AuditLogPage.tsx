@@ -54,6 +54,12 @@ function toCrudAction(action?: string): CrudAction {
   return 'UPDATE'
 }
 
+const CRUD_LABEL: Record<CrudAction, string> = {
+  CREATE: 'Tạo mới',
+  UPDATE: 'Cập nhật',
+  DELETE: 'Xóa',
+}
+
 const CRUD_BADGE_STYLE: Record<CrudAction, { background: string; color: string; border: string }> = {
   CREATE: { background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0' },
   UPDATE: { background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe' },
@@ -209,6 +215,28 @@ const VALUE_LABEL: Record<string, string> = {
   BANK_CODE: 'Ngân hàng',
   BANK_ACCOUNT: 'Số tài khoản',
   BANK_ACCOUNT_NAME: 'Chủ tài khoản',
+  PENDING: 'Chờ xử lý',
+  CONFIRMED: 'Đã xác nhận',
+  PREPARING: 'Đang chế biến',
+  COOKING: 'Đang nấu',
+  READY: 'Đã ra món',
+  READY_FOR_PICKUP: 'Sẵn sàng nhận món',
+  HANDED_OVER: 'Đã bàn giao',
+  SERVED: 'Đã phục vụ',
+  COMPLETED: 'Hoàn thành',
+  CANCELLED: 'Đã hủy',
+  REJECTED: 'Đã từ chối',
+  APPROVED: 'Đã duyệt',
+  EXECUTED: 'Đã thực hiện',
+  FAILED: 'Thất bại',
+  VOID_REQUESTED: 'Chờ bếp xác nhận hủy',
+  OPEN: 'Đang mở',
+  PAID: 'Đã thanh toán',
+  UNPAID: 'Chưa thanh toán',
+  AWAITING_PAYMENT: 'Chờ thanh toán',
+  REFUNDED: 'Đã hoàn tiền',
+  DINE_IN: 'Ăn tại bàn',
+  TAKEAWAY: 'Mang về',
 }
 
 function formatLocalIsoDate(d: Date): string {
@@ -476,9 +504,9 @@ export function AuditLogPage() {
           Hành động
           <select value={action} onChange={(e) => setAction(e.target.value)}>
             <option value="">Tất cả hành động</option>
-            <option value="CREATE">CREATE</option>
-            <option value="UPDATE">UPDATE</option>
-            <option value="DELETE">DELETE</option>
+            <option value="CREATE">Tạo mới</option>
+            <option value="UPDATE">Cập nhật</option>
+            <option value="DELETE">Xóa</option>
           </select>
         </label>
         <label className="ad-field">
@@ -520,7 +548,7 @@ export function AuditLogPage() {
                     className="ap-status"
                     style={{ ...CRUD_BADGE_STYLE[crud], fontWeight: 600 }}
                   >
-                    {crud}
+                    {CRUD_LABEL[crud]}
                   </span>
                 </td>
                 <td>{entityDisplay(r)}</td>

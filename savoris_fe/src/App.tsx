@@ -25,7 +25,7 @@ function PageFallback() {
 
 function AppRoutes() {
   const { session, role } = useAuth()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
 
   // An initial, reset or default password must be replaced before any staff screen (the server enforces it too)
   const portalPrefixes = ['/admin', '/quanly', '/quan-ly', '/thungan', '/thu-ngan', '/bep', '/phuc-vu', STAFF]
@@ -36,11 +36,11 @@ function AppRoutes() {
 
   if (pathname === '/quan-ly' || pathname.startsWith('/quan-ly/')) {
     const rest = pathname.slice('/quan-ly'.length)
-    return <Navigate to={`/quanly${rest}`} replace />
+    return <Navigate to={`/quanly${rest}${search}`} replace />
   }
   if (pathname === '/thu-ngan' || pathname.startsWith('/thu-ngan/')) {
     const rest = pathname.slice('/thu-ngan'.length)
-    return <Navigate to={`/thungan${rest}`} replace />
+    return <Navigate to={`/thungan${rest}${search}`} replace />
   }
   if (
     pathname === '/admin' || pathname.startsWith('/admin/')

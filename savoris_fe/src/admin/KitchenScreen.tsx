@@ -21,7 +21,6 @@ interface Ticket extends KitchenTicketResponse {
 
 const VOID_REJECT_REASONS = [
   'Đang chế biến gần xong',
-  'Đã thả chảo, không kịp dừng',
   'Món sắp ra đĩa',
 ] as const
 

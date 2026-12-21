@@ -477,6 +477,7 @@ export interface OrderResponse {
   notes?: string;
   subtotal?: number;
   promotionId?: number;
+  promotionCode?: string;
   discountAmount?: number;
   pointsUsed?: number;
   pointsDiscount?: number;
