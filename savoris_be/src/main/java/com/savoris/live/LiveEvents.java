@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -24,6 +25,8 @@ public class LiveEvents {
     public static final String APPROVALS_UPDATED = "approvals-updated";
     // Something on the floor of a branch changed: orders, dishes, tables or approvals
     public static final String BRANCH_UPDATED = "branch-updated";
+    // A customer's own reservation or takeaway order changed
+    public static final String CUSTOMER_UPDATED = "customer-updated";
 
     // A stream lives at most this long; the browser reconnects by itself and reloads what it may have missed
     private static final long STREAM_TIMEOUT_MS = 30 * 60 * 1000L;
@@ -50,16 +53,51 @@ public class LiveEvents {
         return "branch:" + branchId;
     }
 
+    public static String reservation(Integer reservationId) {
+        return "reservation:" + reservationId;
+    }
+
+    public static String takeaway(String token) {
+        return "takeaway:" + token;
+    }
+
+    public static String customer(Integer customerId) {
+        return "customer:" + customerId;
+    }
+
+    public static String customerPhone(String phone) {
+        return "customer-phone:" + phone;
+    }
+
     public SseEmitter subscribe(String topic) {
+        return subscribe(Set.of(topic));
+    }
+
+    public SseEmitter subscribe(Collection<String> topicNames) {
         SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MS);
-        Set<SseEmitter> listeners = topics.computeIfAbsent(topic, key -> ConcurrentHashMap.newKeySet());
-        listeners.add(emitter);
-        Runnable remove = () -> listeners.remove(emitter);
+        Set<String> valid = new java.util.LinkedHashSet<>();
+        for (String t : topicNames) {
+            if (t != null && !t.isBlank()) {
+                valid.add(t);
+            }
+        }
+        for (String topic : valid) {
+            topics.computeIfAbsent(topic, key -> ConcurrentHashMap.newKeySet()).add(emitter);
+        }
+        Runnable remove = () -> {
+            for (String topic : valid) {
+                Set<SseEmitter> listeners = topics.get(topic);
+                if (listeners != null) {
+                    listeners.remove(emitter);
+                }
+            }
+        };
         emitter.onCompletion(remove);
         emitter.onTimeout(remove);
         emitter.onError(error -> remove.run());
         // First bytes out at once, so the browser knows the stream is open
-        send(topic, emitter, SseEmitter.event().name("ready").data("ok"));
+        String primary = valid.isEmpty() ? "empty" : valid.iterator().next();
+        send(primary, emitter, SseEmitter.event().name("ready").data("ok"));
         return emitter;
     }
 

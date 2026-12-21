@@ -232,4 +232,64 @@ describe('KitchenScreen unified KDS station filter, issues & sold-out controls',
     fireEvent.click(screen.getByRole('button', { name: /Đã hiểu/ }))
     await waitFor(() => expect(screen.queryByText('ĐÃ HỦY')).not.toBeInTheDocument())
   })
+
+  it('lets kitchen confirm or reject VOID_REQUESTED items and broadcasts VOID_DECISION to POS', async () => {
+    const postMessage = vi.fn()
+    const close = vi.fn()
+    vi.stubGlobal('BroadcastChannel', class {
+      postMessage = postMessage
+      close = close
+    })
+    vi.mocked(get).mockImplementation(async (path: string) => {
+      if (path.includes('/queue')) {
+        return [{
+          itemId: 105,
+          orderId: 30,
+          orderCode: 'B1-261221-0008',
+          orderType: 'DINE_IN',
+          tableId: 5,
+          tableName: 'S5',
+          itemName: 'Chả giò giòn rụm',
+          quantity: 1,
+          status: 'VOID_REQUESTED',
+          voidReason: 'Khách đổi ý',
+          station: 'KITCHEN',
+          orderedAt: new Date().toISOString(),
+        }] as never
+      }
+      return { loadPercent: 5, status: 'NORMAL' } as never
+    })
+
+    render(<KitchenScreen />)
+    expect(await screen.findByText('YÊU CẦU HỦY')).toBeInTheDocument()
+    expect(screen.getByText(/Thu ngân báo hủy: Khách đổi ý/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Ra món/ })).not.toBeInTheDocument()
+
+    // Test reject flow with preset reason
+    fireEvent.click(screen.getByRole('button', { name: /Từ chối/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi từ chối' }))
+
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith('/kitchen/items/105/void-decision', {
+        approve: false,
+        reason: 'Đang chế biến gần xong',
+      }),
+    )
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'VOID_DECISION',
+      itemId: 105,
+      approve: false,
+      reason: 'Đang chế biến gần xong',
+      itemName: 'Chả giò giòn rụm',
+    }))
+
+    // Test confirm approve flow
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận hủy/ }))
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith('/kitchen/items/105/void-decision', {
+        approve: true,
+        reason: undefined,
+      }),
+    )
+  })
 })

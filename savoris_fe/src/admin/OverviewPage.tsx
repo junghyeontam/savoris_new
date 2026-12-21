@@ -5,13 +5,13 @@ import { ApiError, get } from '../api/client'
 import type { OverviewResponse } from '../api/admin-types'
 import { useAuth } from '../auth'
 import { ErrorNotice } from '../components/Feedback'
-import { BRANCH_STATUS_LABEL, isOwner } from '../lib/access'
+import { BRANCH_STATUS_LABEL, isOwner, portalPath } from '../lib/access'
 import { PageHeading, clock, useLiveBranch, useLiveChainOrders, vnd } from './shared'
 
 const KITCHEN_LABEL: Record<string, string> = { NORMAL: 'Bình thường', BUSY: 'Tải cao', OVERLOADED: 'Quá tải' }
 
 export function OverviewPage() {
-  const { branchId, chainWide, can, branches } = useAuth()
+  const { branchId, chainWide, can, branches, role } = useAuth()
   const navigate = useNavigate()
   const owner = isOwner(can)
   const [data, setData] = useState<OverviewResponse | null>(null)
@@ -43,7 +43,7 @@ export function OverviewPage() {
   const completedToday = data ? data.branches.reduce((sum, b) => sum + b.completedToday, 0) : 0
   const tablesInUse = data ? data.branches.reduce((sum, b) => sum + b.tablesInUse, 0) : 0
   const tablesTotal = data ? data.branches.reduce((sum, b) => sum + b.tablesTotal, 0) : 0
-  const openBranch = (id: number) => navigate(owner ? `/admin/branches/${id}` : '/admin/floor')
+  const openBranch = (id: number) => navigate(owner ? `/admin/branches/${id}` : portalPath('/floor', role))
 
   return <div className="ap-page ap-overview">
     <PageHeading

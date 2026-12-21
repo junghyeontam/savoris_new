@@ -36,6 +36,7 @@ import '../components/site/takeaway-site.css'
 import { findWebsiteBranch } from '../content/website'
 import { cloudinaryDeliveryUrl } from '../lib/cloudinary'
 import { money } from '../lib/format'
+import { formatGuestOrderItems, saveGuestOrder, useGuestHistory } from '../lib/guest-history'
 import { applySeo } from '../lib/seo'
 import {
   addItemToCart,
@@ -153,6 +154,7 @@ export function Takeaway() {
               <Link to="/#chi-nhanh" className="svt-btn svt-btn--outline">
                 <ArrowLeft size={14} /> Xem thực đơn chuỗi
               </Link>
+              <GuestHistoryTakeawayButton />
               {activeBranch && (
                 <button type="button" className="svt-btn svt-btn--outline" onClick={() => setPickingBranch((v) => !v)}>
                   <MapPin size={14} /> Đổi chi nhánh
@@ -203,6 +205,18 @@ export function Takeaway() {
       </main>
       <WebsiteFooter />
     </div>
+  )
+}
+
+function GuestHistoryTakeawayButton() {
+  const [customerSession, setCustomerSession] = useState<CustomerSession | null>(getCustomerSession)
+  const guestHistory = useGuestHistory()
+  useEffect(() => onCustomerSessionChange(setCustomerSession), [])
+  if (customerSession || guestHistory.totalCount === 0) return null
+  return (
+    <Link to="/tai-khoan#lich-su-thiet-bi" className="svt-btn svt-btn--outline">
+      <ShoppingBag size={14} /> Lịch sử đã đặt ({guestHistory.totalCount})
+    </Link>
   )
 }
 
@@ -546,6 +560,16 @@ function TakeawayWorkspace({
       )
       if (customerSession && safePoints > 0) {
         void fetchCustomerMe().catch(() => null)
+      }
+      if (!customerSession) {
+        const summary = formatGuestOrderItems(
+          validItems.map((i) => ({ menuItemName: i.name, quantity: i.quantity })),
+        )
+        saveGuestOrder(created, {
+          branchName: branchLabel(branch),
+          itemSummary: summary.summary,
+          itemCount: summary.count,
+        })
       }
       clearTakeawayCart(true)
       navigate(`/don-mang-ve/${created.token}`)

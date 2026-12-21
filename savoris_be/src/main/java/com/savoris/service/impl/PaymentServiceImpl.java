@@ -128,8 +128,9 @@ public class PaymentServiceImpl implements PaymentService {
         if (approvalRequestRepository.existsByOrderIdAndTypeAndStatus(order.getId(), ApprovalType.DISCOUNT, ApprovalStatus.PENDING)) {
             throw new AppException(ErrorCode.APPROVAL_REQUIRED, "Giảm giá của đơn " + order.getCode() + " đang chờ quản lý duyệt");
         }
-        if (approvalRequestRepository.existsByOrderIdAndTypeAndStatus(order.getId(), ApprovalType.VOID_ITEM, ApprovalStatus.PENDING)) {
-            throw new AppException(ErrorCode.APPROVAL_REQUIRED, "Đơn " + order.getCode() + " đang có yêu cầu hủy món chờ quản lý duyệt");
+        if (approvalRequestRepository.existsByOrderIdAndTypeAndStatus(order.getId(), ApprovalType.VOID_ITEM, ApprovalStatus.PENDING)
+            || orderItemRepository.countByOrderIdAndStatusIn(order.getId(), List.of(com.savoris.constant.OrderItemStatus.VOID_REQUESTED)) > 0) {
+            throw new AppException(ErrorCode.APPROVAL_REQUIRED, "Đơn " + order.getCode() + " đang có món chờ bếp xác nhận hủy — vui lòng đợi bếp phản hồi trước khi thu tiền");
         }
         BigDecimal total = order.getTotalAmount();
         List<CreatePaymentRequest.Tender> splitTenders = request.getTenders();
@@ -166,7 +167,9 @@ public class PaymentServiceImpl implements PaymentService {
         }
         PaymentEntity saved = paymentRepository.save(payment);
 
-        if (order.getStatus() == OrderStatus.AWAITING_PAYMENT) {
+        if (order.getStatus() == OrderStatus.AWAITING_PAYMENT
+            || (order.getType() == com.savoris.constant.OrderType.TAKEAWAY
+                && order.getTakeawayStage() == com.savoris.constant.TakeawayStage.PENDING)) {
             sendToKitchen(order, staffId);
         }
         auditLogger.log(staffId, order.getBranchId(), "PAYMENT_RECEIVED", "PAYMENT", saved.getId(), null,
@@ -252,7 +255,9 @@ public class PaymentServiceImpl implements PaymentService {
         }
         List<com.savoris.entity.PaymentTenderEntity> savedTenders = paymentTenderRepository.saveAll(entities);
 
-        if (order.getStatus() == OrderStatus.AWAITING_PAYMENT) {
+        if (order.getStatus() == OrderStatus.AWAITING_PAYMENT
+            || (order.getType() == com.savoris.constant.OrderType.TAKEAWAY
+                && order.getTakeawayStage() == com.savoris.constant.TakeawayStage.PENDING)) {
             sendToKitchen(order, staffId);
         }
         auditLogger.log(staffId, order.getBranchId(), "PAYMENT_SPLIT_TENDER", "PAYMENT", saved.getId(), null,

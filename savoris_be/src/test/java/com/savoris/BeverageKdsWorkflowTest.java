@@ -260,7 +260,8 @@ class BeverageKdsWorkflowTest extends IntegrationTestSupport {
         mockMvc.perform(get("/public/takeaway-orders/" + webBankToken))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.takeawayStage").value("READY_FOR_PICKUP"));
-        mockMvc.perform(put("/orders/" + webBankId + "/takeaway/handover").with(as(cashier))).andExpect(status().isOk());
+        mockMvc.perform(put("/orders/" + webBankId + "/takeaway/dispatch").with(as(cashier))).andExpect(status().isOk());
+        mockMvc.perform(post("/public/takeaway-orders/" + webBankToken + "/confirm-received")).andExpect(status().isOk());
 
         mockMvc.perform(get("/public/takeaway-orders/" + webBankToken))
             .andExpect(status().isOk())
@@ -298,7 +299,8 @@ class BeverageKdsWorkflowTest extends IntegrationTestSupport {
         mockMvc.perform(get("/public/takeaway-orders/" + webQrToken))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.takeawayStage").value("READY_FOR_PICKUP"));
-        mockMvc.perform(put("/orders/" + webQrId + "/takeaway/handover").with(as(cashier))).andExpect(status().isOk());
+        mockMvc.perform(put("/orders/" + webQrId + "/takeaway/dispatch").with(as(cashier))).andExpect(status().isOk());
+        mockMvc.perform(post("/public/takeaway-orders/" + webQrToken + "/confirm-received")).andExpect(status().isOk());
 
         mockMvc.perform(get("/public/takeaway-orders/" + webQrToken))
             .andExpect(status().isOk())

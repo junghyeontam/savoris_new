@@ -88,3 +88,5 @@
 .sv-desktop-nav>a:hover,.sv-venues summary:hover,.sv-venues>div>a:hover,.sv-venues>div>a:hover>span,.sv-account-link:hover,.sv-footer-top nav a:hover{color:#60a5fa}
 .sv-venues>div>a{transition:color .18s,background .18s,padding-left .18s}
 .sv-venues>div>a:hover{background:#3b82f61a;padding-left:6px}
+
+.sv-history-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#c8a45d;color:#0e0d0b;font-style:normal;font-size:11px;font-weight:700;line-height:1;margin-left:2px}

@@ -195,13 +195,13 @@ describe('Pos', () => {
     expect(await screen.findByRole('button', { name: /Còn 1 món bếp đang làm/ })).toBeDisabled()
   })
 
-  it('routes to unified BillingPage (/admin/billing?order=99) for payment, discounts, and bill splitting', async () => {
+  it('routes to unified BillingPage (/thungan/billing?order=99) for payment, discounts, and bill splitting', async () => {
     const servedOrder = { ...openOrder, items: [{ id: 501, itemName: 'Phở bò', quantity: 1, amount: 85000, status: 'SERVED' as const }] }
     setupApi(servedOrder)
     renderPos()
     fireEvent.click(await screen.findByRole('button', { name: /Bàn B01/ }))
     fireEvent.click(await screen.findByRole('button', { name: /Thanh toán \/ Giảm giá \/ Tách bill/ }))
-    expect(mockNavigate).toHaveBeenCalledWith('/admin/billing?order=99')
+    expect(mockNavigate).toHaveBeenCalledWith('/thungan/billing?order=99')
   })
 
   it('keeps an unpaid web transfer pending and out of the kitchen flow', async () => {

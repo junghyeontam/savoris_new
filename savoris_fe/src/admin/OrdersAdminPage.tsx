@@ -14,13 +14,13 @@ import {
   ShoppingBag,
   Wallet,
 } from 'lucide-react'
-import { ApiError, get, put } from '../api/client'
+import { ApiError, get, postWithHeaders, put } from '../api/client'
 import type { OrderManagementResponse, OrderResponse, TakeawayStage } from '../api/types'
 import { useAuth } from '../auth'
 import { ErrorNotice } from '../components/Feedback'
 import { useToast } from '../components/Toast'
 import { confirmDialog } from '../components/ui/Dialog'
-import { PAYMENT_METHOD_LABEL, TAKEAWAY_FILTER_STAGES, TAKEAWAY_STAGE_LABEL, isChainWide, isOwner } from '../lib/access'
+import { PAYMENT_METHOD_LABEL, TAKEAWAY_FILTER_STAGES, TAKEAWAY_STAGE_LABEL, isChainWide, isOwner, portalPath } from '../lib/access'
 import { ITEM_STATUS_LABEL, ORDER_TYPE_LABEL } from '../lib/format'
 import { PageHeading, clock, dayTime, shiftIso, todayIso, useLiveBranch, useLiveChainOrders, vnd } from './shared'
 
@@ -63,7 +63,7 @@ function orderDotClass(o: OrderResponse): string {
 }
 
 export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: { branchId?: number; viewOnly?: boolean }) {
-  const { can, branchId: ownBranchId } = useAuth()
+  const { can, branchId: ownBranchId, role } = useAuth()
   const toast = useToast()
   const navigate = useNavigate()
   const chain = isChainWide(can)
@@ -218,6 +218,24 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
     } finally {
       setBusyAction(null)
     }
+  }
+
+  async function confirmTransferPayment(order: OrderResponse) {
+    if (!order.id) return
+    const ok = await confirmDialog({
+      title: `Xác nhận đã nhận chuyển khoản đơn ${order.code}?`,
+      message: `${!order.transferClaimedAt ? 'Khách chưa bấm "Tôi đã chuyển khoản". ' : ''}Nếu đã thấy đủ ${vnd(order.totalAmount)} về tài khoản chi nhánh, bấm xác nhận để chuyển đơn sang Đã thanh toán và đẩy thẳng xuống Bếp ngay.`,
+      confirmLabel: 'Xác nhận đã nhận tiền',
+    })
+    if (!ok) return
+    const key = `pay-transfer-${order.id}-${Date.now()}`
+    await runAction('confirm-transfer', `Đã xác nhận chuyển khoản đơn ${order.code} và chuyển xuống bếp`, () =>
+      postWithHeaders(
+        '/payments',
+        { orderId: order.id, paymentMethod: 'BANK_TRANSFER' },
+        { 'Idempotency-Key': key },
+      ),
+    )
   }
 
   async function confirmOrder(order: OrderResponse) {
@@ -619,30 +637,40 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
                   </>
                 )}
 
-                {canTakePayment && !selected.paid && (
-                  <button type="button" onClick={() => navigate(`/admin/billing?order=${selected.id}`)}>
-                    <Wallet size={15} /> {selected.status === 'AWAITING_PAYMENT' ? 'Xác nhận đã chuyển khoản' : 'Thu tiền tại quầy'}
-                  </button>
-                )}
-
-                {canFulfill && selected.status === 'OPEN' && allDishesReady && selected.paid && stage !== 'HANDED_OVER' && selected.orderSource === 'WEB_TAKEAWAY' && (
+                {canTakePayment && !selected.paid && selected.status === 'AWAITING_PAYMENT' && (
                   <>
                     <button
                       type="button"
                       disabled={busyAction !== null}
-                      onClick={() => void runAction('dispatch', `Đã bàn giao đơn ${selected.code} · chờ khách xác nhận`, () => put(`/orders/${selected.id}/takeaway/dispatch`))}
+                      onClick={() => void confirmTransferPayment(selected)}
                     >
-                      <CheckCircle2 size={15} /> Bàn giao · Chờ khách xác nhận
+                      <Wallet size={15} /> {busyAction === 'confirm-transfer' ? 'Đang xác nhận…' : 'Xác nhận đã chuyển khoản'}
                     </button>
                     <button
                       type="button"
                       className="ap-secondary"
                       disabled={busyAction !== null}
-                      onClick={() => void runAction('handover', `Đã bàn giao & hoàn thành đơn ${selected.code}`, () => put(`/orders/${selected.id}/takeaway/handover`))}
+                      onClick={() => navigate(portalPath(`/billing?order=${selected.id}`, role))}
                     >
-                      Hoàn thành ngay
+                      Mở trang Thanh toán
                     </button>
                   </>
+                )}
+
+                {canTakePayment && !selected.paid && selected.status !== 'AWAITING_PAYMENT' && (
+                  <button type="button" onClick={() => navigate(portalPath(`/billing?order=${selected.id}`, role))}>
+                    <Wallet size={15} /> Thu tiền tại quầy
+                  </button>
+                )}
+
+                {canFulfill && selected.status === 'OPEN' && allDishesReady && selected.paid && stage !== 'HANDED_OVER' && selected.orderSource === 'WEB_TAKEAWAY' && (
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() => void runAction('dispatch', `Đã bàn giao đơn ${selected.code} · chờ khách xác nhận`, () => put(`/orders/${selected.id}/takeaway/dispatch`))}
+                  >
+                    <CheckCircle2 size={15} /> Bàn giao · Chờ khách xác nhận
+                  </button>
                 )}
 
                 {canFulfill && selected.status === 'OPEN' && allDishesReady && selected.paid && stage !== 'HANDED_OVER' && selected.orderSource !== 'WEB_TAKEAWAY' && (
@@ -656,19 +684,9 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
                 )}
 
                 {canFulfill && selected.status === 'OPEN' && stage === 'HANDED_OVER' && (
-                  <>
-                    <span className="ad-muted" style={{ fontSize: 12.5 }}>
-                      Đã bàn giao{selected.handedOverAt ? ` lúc ${new Intl.DateTimeFormat('vi-VN', { timeStyle: 'short' }).format(new Date(selected.handedOverAt))}` : ''} — đang chờ khách xác nhận nhận hàng (tự hoàn tất sau 2 giờ).
-                    </span>
-                    <button
-                      type="button"
-                      className="ap-secondary"
-                      disabled={busyAction !== null}
-                      onClick={() => void runAction('handover', `Đã hoàn thành đơn ${selected.code} thay khách`, () => put(`/orders/${selected.id}/takeaway/handover`))}
-                    >
-                      <CheckCircle2 size={15} /> Hoàn thành thay khách
-                    </button>
-                  </>
+                  <span className="ad-muted" style={{ fontSize: 12.5 }}>
+                    Đã bàn giao{selected.handedOverAt ? ` lúc ${new Intl.DateTimeFormat('vi-VN', { timeStyle: 'short' }).format(new Date(selected.handedOverAt))}` : ''} — đang chờ khách xác nhận nhận hàng (tự hoàn tất sau 2 giờ).
+                  </span>
                 )}
 
                 {canTakePayment && !selected.paid && selected.status === 'OPEN' && !hasServedItems && (
@@ -692,7 +710,7 @@ export function OrdersAdminPage({ branchId: forBranch, viewOnly: forcedView }: {
 
             {!viewOnly && !isTakeaway && canTakePayment && !selected.paid && selected.status !== 'COMPLETED' && selected.status !== 'CANCELLED' && (
               <div className="ad-actions" style={{ marginTop: 6, flexWrap: 'wrap' }}>
-                <button type="button" onClick={() => navigate(`/admin/billing?order=${selected.id}`)}>
+                <button type="button" onClick={() => navigate(portalPath(`/billing?order=${selected.id}`, role))}>
                   <Wallet size={15} /> Thu tiền tại quầy
                 </button>
                 {selected.status === 'OPEN' && !hasServedItems && (

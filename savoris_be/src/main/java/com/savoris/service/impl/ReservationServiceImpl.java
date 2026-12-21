@@ -388,6 +388,24 @@ public class ReservationServiceImpl implements ReservationService {
             .toList();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public ReservationResponse getGuestReservation(Integer reservationId, String phone) {
+        String normalized = PhoneNumbers.normalizeRequired(phone);
+        ReservationEntity reservation = reservationRepository.findById(reservationId)
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Không tìm thấy lịch đặt bàn"));
+        String storedPhone = reservation.getCustomerPhone();
+        if (storedPhone == null && reservation.getCustomerId() != null) {
+            storedPhone = customerRepository.findById(reservation.getCustomerId())
+                .map(CustomerEntity::getPhone)
+                .orElse(null);
+        }
+        if (storedPhone == null || !normalized.equals(storedPhone)) {
+            throw new AppException(ErrorCode.NOT_FOUND, "Không tìm thấy lịch đặt bàn");
+        }
+        return ReservationResponse.from(reservation);
+    }
+
     /** Public: the slots of that day inside the branch's opening windows (no branch-wide capacity cap) */
     @Override
     @Transactional(readOnly = true)

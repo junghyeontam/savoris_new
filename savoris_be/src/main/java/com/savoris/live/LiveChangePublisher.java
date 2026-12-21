@@ -50,23 +50,45 @@ public class LiveChangePublisher {
 
     private static final class Pending {
         final Set<Integer> reservationBranches = new HashSet<>();
+        final Set<Integer> reservationIds = new HashSet<>();
         final Set<Integer> kitchenBranches = new HashSet<>();
         final Set<Integer> orderIds = new HashSet<>();
         final Set<Integer> paymentOrderIds = new HashSet<>();
+        final Set<String> takeawayTokens = new HashSet<>();
+        final Set<Integer> customerIds = new HashSet<>();
+        final Set<String> customerPhones = new HashSet<>();
         final Set<Integer> approvalBranches = new HashSet<>();
         final Set<Integer> floorBranches = new HashSet<>();
         final Set<Integer> areaIds = new HashSet<>();
     }
 
     void reservationChanged(Integer branchId) {
-        if (branchId != null) {
-            record(pending -> pending.reservationBranches.add(branchId));
+        reservationChanged(branchId, null, null, null);
+    }
+
+    void reservationChanged(Integer branchId, Integer reservationId, Integer customerId, String customerPhone) {
+        if (branchId != null || reservationId != null || customerId != null || (customerPhone != null && !customerPhone.isBlank())) {
+            record(pending -> {
+                if (branchId != null) pending.reservationBranches.add(branchId);
+                if (reservationId != null) pending.reservationIds.add(reservationId);
+                if (customerId != null) pending.customerIds.add(customerId);
+                if (customerPhone != null && !customerPhone.isBlank()) pending.customerPhones.add(customerPhone);
+            });
         }
     }
 
     void orderChanged(Integer branchId) {
-        if (branchId != null) {
-            record(pending -> pending.kitchenBranches.add(branchId));
+        orderChanged(branchId, null, null, null);
+    }
+
+    void orderChanged(Integer branchId, String publicToken, Integer customerId, String guestPhone) {
+        if (branchId != null || (publicToken != null && !publicToken.isBlank()) || customerId != null || (guestPhone != null && !guestPhone.isBlank())) {
+            record(pending -> {
+                if (branchId != null) pending.kitchenBranches.add(branchId);
+                if (publicToken != null && !publicToken.isBlank()) pending.takeawayTokens.add(publicToken);
+                if (customerId != null) pending.customerIds.add(customerId);
+                if (guestPhone != null && !guestPhone.isBlank()) pending.customerPhones.add(guestPhone);
+            });
         }
     }
 
@@ -148,18 +170,43 @@ public class LiveChangePublisher {
                 events.publish(LiveEvents.RESERVATIONS_CHAIN, LiveEvents.RESERVATIONS_UPDATED);
             }
             Set<Integer> kitchens = new HashSet<>(pending.kitchenBranches);
+            Set<String> tokens = new HashSet<>(pending.takeawayTokens);
+            Set<Integer> customers = new HashSet<>(pending.customerIds);
+            Set<String> phones = new HashSet<>(pending.customerPhones);
             if (!pending.orderIds.isEmpty()) {
-                orderRepository.findAllById(pending.orderIds).stream().map(OrderEntity::getBranchId).forEach(kitchens::add);
+                for (OrderEntity order : orderRepository.findAllById(pending.orderIds)) {
+                    if (order.getBranchId() != null) kitchens.add(order.getBranchId());
+                    if (order.getPublicToken() != null && !order.getPublicToken().isBlank()) tokens.add(order.getPublicToken());
+                    if (order.getCustomerId() != null) customers.add(order.getCustomerId());
+                    if (order.getGuestPhone() != null && !order.getGuestPhone().isBlank()) phones.add(order.getGuestPhone());
+                }
             }
             for (Integer branchId : kitchens) {
                 events.publish(LiveEvents.kitchen(branchId), LiveEvents.QUEUE_UPDATED);
             }
             Set<Integer> paymentBranches = new HashSet<>();
             if (!pending.paymentOrderIds.isEmpty()) {
-                orderRepository.findAllById(pending.paymentOrderIds).stream().map(OrderEntity::getBranchId).forEach(paymentBranches::add);
+                for (OrderEntity order : orderRepository.findAllById(pending.paymentOrderIds)) {
+                    if (order.getBranchId() != null) paymentBranches.add(order.getBranchId());
+                    if (order.getPublicToken() != null && !order.getPublicToken().isBlank()) tokens.add(order.getPublicToken());
+                    if (order.getCustomerId() != null) customers.add(order.getCustomerId());
+                    if (order.getGuestPhone() != null && !order.getGuestPhone().isBlank()) phones.add(order.getGuestPhone());
+                }
             }
             if (!kitchens.isEmpty() || !paymentBranches.isEmpty()) {
                 events.publish(LiveEvents.ORDERS_CHAIN, LiveEvents.BRANCH_UPDATED);
+            }
+            for (Integer reservationId : pending.reservationIds) {
+                events.publish(LiveEvents.reservation(reservationId), LiveEvents.CUSTOMER_UPDATED);
+            }
+            for (String token : tokens) {
+                events.publish(LiveEvents.takeaway(token), LiveEvents.CUSTOMER_UPDATED);
+            }
+            for (Integer customerId : customers) {
+                events.publish(LiveEvents.customer(customerId), LiveEvents.CUSTOMER_UPDATED);
+            }
+            for (String phone : phones) {
+                events.publish(LiveEvents.customerPhone(phone), LiveEvents.CUSTOMER_UPDATED);
             }
             for (Integer branchId : pending.approvalBranches) {
                 events.publish(LiveEvents.approvals(branchId), LiveEvents.APPROVALS_UPDATED);

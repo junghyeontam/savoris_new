@@ -1,15 +1,20 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { get } from '../api/client'
+import { get, postWithHeaders } from '../api/client'
 import type { OrderManagementResponse } from '../api/types'
 import { OrdersAdminPage } from './OrdersAdminPage'
 
 vi.mock('../api/client', () => ({
   ApiError: class ApiError extends Error {},
   get: vi.fn(),
+  postWithHeaders: vi.fn(),
   put: vi.fn(),
   subscribeEvents: vi.fn(() => () => {}),
+}))
+
+vi.mock('../components/ui/Dialog', () => ({
+  confirmDialog: vi.fn(async () => true),
 }))
 
 vi.mock('../components/Toast', () => ({ useToast: () => vi.fn() }))
@@ -260,6 +265,70 @@ describe('OrdersAdminPage compact master-detail and filters', () => {
     await waitFor(() => {
       const lastUrl = String(vi.mocked(get).mock.calls.at(-1)?.[0] ?? '')
       expect(lastUrl).toContain('paymentStatus=REFUNDED')
+    })
+  })
+
+  it('lets cashier directly confirm BANK_TRANSFER on an unclaimed AWAITING_PAYMENT order', async () => {
+    let paid = false
+    vi.mocked(postWithHeaders).mockImplementation(async () => {
+      paid = true
+      return { id: 500 } as never
+    })
+    vi.mocked(get).mockImplementation(async () => ({
+      summary: {
+        totalOrders: 1,
+        takeawayTotal: 1,
+        takeawayPending: paid ? 0 : 1,
+        takeawayInProgress: paid ? 1 : 0,
+        takeawayReady: 0,
+        takeawayCompleted: 0,
+        takeawayCancelled: 0,
+        takeawayRevenue: paid ? 81000 : 0,
+      },
+      orders: [
+        {
+          id: 401,
+          code: 'B1-261220-0016',
+          branchId: 1,
+          branchCode: 'CN01',
+          branchName: 'Hoàn Kiếm',
+          orderType: 'TAKEAWAY',
+          orderSource: 'WEB_TAKEAWAY',
+          status: paid ? 'OPEN' : 'AWAITING_PAYMENT',
+          takeawayStage: paid ? 'PREPARING' : 'PENDING',
+          payMethod: 'BANK_TRANSFER',
+          paid,
+          paymentStatus: paid ? 'PAID' : 'UNPAID',
+          guestName: 'Vũ Hoàng Dương',
+          guestPhone: '0488883382',
+          subtotal: 75000,
+          vatAmount: 6000,
+          totalAmount: 81000,
+          createdAt: '2026-12-20T23:36:00',
+          items: [{ id: 1, itemName: 'Chả giò giòn rụm', quantity: 1, amount: 75000, status: 'PENDING' }],
+        },
+      ],
+    }) as never)
+
+    render(
+      <MemoryRouter>
+        <OrdersAdminPage />
+      </MemoryRouter>,
+    )
+
+    const confirmBtn = await screen.findByRole('button', { name: /Xác nhận đã chuyển khoản/ })
+    fireEvent.click(confirmBtn)
+
+    await waitFor(() =>
+      expect(postWithHeaders).toHaveBeenCalledWith(
+        '/payments',
+        { orderId: 401, paymentMethod: 'BANK_TRANSFER' },
+        expect.objectContaining({ 'Idempotency-Key': expect.stringMatching(/^pay-transfer-401-/) }),
+      ),
+    )
+    await waitFor(() => {
+      const detail = screen.getByRole('region', { name: 'Chi tiết đơn B1-261220-0016' })
+      expect(within(detail).getByText('Đã thanh toán')).toBeInTheDocument()
     })
   })
 })

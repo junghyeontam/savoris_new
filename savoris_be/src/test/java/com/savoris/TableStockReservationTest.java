@@ -268,6 +268,41 @@ class TableStockReservationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void guestReservationLookupRequiresExactMatchingPhone() throws Exception {
+        String day = java.time.LocalDate.now().plusDays(2).toString();
+        String phone = "0977" + String.format("%06d", unique());
+        String created = mockMvc.perform(post("/reservations/guest").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"branchId\":" + branch.getId() + ",\"guestName\":\"Khach Vang Lai\",\"guestPhone\":\"" + phone
+                    + "\",\"reservationDate\":\"" + day + "T19:00:00\",\"numberOfGuests\":3}"))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        int id = JsonPath.read(created, "$.id");
+
+        // Exact phone returns PENDING reservation without JWT
+        mockMvc.perform(get("/reservations/guest/" + id).param("phone", phone))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(id))
+            .andExpect(jsonPath("$.status").value("PENDING"));
+
+        // Mismatched phone returns 404 (never leaks another guest's reservation)
+        mockMvc.perform(get("/reservations/guest/" + id).param("phone", "0900000001"))
+            .andExpect(status().isNotFound());
+
+        // After manager confirms, public exact-phone lookup reflects live CONFIRMED status
+        mockMvc.perform(put("/reservations/" + id + "/confirm").with(as(manager)))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/reservations/guest/" + id).param("phone", phone))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("CONFIRMED"));
+
+        // Guest SSE endpoint requires exact matching phone (200 text/event-stream vs 404 mismatch)
+        mockMvc.perform(get("/reservations/guest/" + id + "/events").param("phone", "0900000001"))
+            .andExpect(status().isNotFound());
+        mockMvc.perform(get("/reservations/guest/" + id + "/events").param("phone", phone))
+            .andExpect(status().isOk());
+    }
+
+    @Test
     void floorLayoutCrudAndDineInOrderingPerTable_fullFlow() throws Exception {
         StaffEntity owner = createStaff(StaffRole.OWNER, null);
         BranchEntity otherBranch = createBranch(null);
@@ -376,13 +411,18 @@ class TableStockReservationTest extends IntegrationTestSupport {
         int sodaItemId = JsonPath.read(order1Json, "$.items[1].id");
         assertThat(tableStatus(tNewId)).isEqualTo(TableStatus.OCCUPIED);
 
-        // Both ready-made READY soda and kitchen PENDING pho can be cancelled directly by POS (200) without manager approval
+        // Ready-made READY soda cancels directly; kitchen PENDING pho enters VOID_REQUESTED and chef confirms -> CANCELLED
         mockMvc.perform(put("/orders/" + order1Id + "/items/" + sodaItemId + "/cancel").with(as(cashier))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Khách đổi đồ uống\"}"))
             .andExpect(status().isOk());
         mockMvc.perform(put("/orders/" + order1Id + "/items/" + phoItemId + "/cancel").with(as(cashier))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Hủy trực tiếp món bếp\"}"))
-            .andExpect(status().isOk());
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].status").value("VOID_REQUESTED"));
+        mockMvc.perform(put("/kitchen/items/" + phoItemId + "/void-decision").with(as(chef))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"approve\":true}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("CANCELLED"));
 
         // Add 2 separate lines of Pho -> split into 2 orders -> move 2nd order -> merge back -> pay & complete
         mockMvc.perform(post("/orders/" + order1Id + "/items").with(as(cashier))

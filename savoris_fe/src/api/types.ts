@@ -456,6 +456,9 @@ export interface OrderItemResponse {
   notes?: string;
   cancelReason?: string;
   voidReason?: string;
+  voidDecision?: 'APPROVED' | 'REJECTED' | string;
+  voidRejectReason?: string;
+  voidDecidedAt?: string;
   readyAt?: string;
   station?: 'KITCHEN' | 'BAR';
   needsKitchen?: boolean;
@@ -702,8 +705,9 @@ export interface ReservationResponse {
   tableId?: number;
   reservationDate?: string;
   numberOfGuests?: number;
-  status?: 'PENDING' | 'CONFIRMED' | 'SEATED' | 'CANCELLED' | 'NO_SHOW';
+  status?: 'PENDING' | 'CONFIRMED' | 'CHECKED_IN' | 'SEATED' | 'COMPLETED' | 'CANCELLED' | 'REJECTED' | 'NO_SHOW' | 'EXPIRED';
   notes?: string;
+  statusReason?: string;
   createdAt?: string;
   updatedAt?: string;
 }

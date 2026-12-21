@@ -91,6 +91,18 @@ public class OrderItemEntity {
     @Column(name = "void_requested_by")
     private Integer voidRequestedBy;
 
+    @Column(name = "void_decided_by")
+    private Integer voidDecidedBy;
+
+    @Column(name = "void_decided_at")
+    private LocalDateTime voidDecidedAt;
+
+    @Column(name = "void_decision", length = 20)
+    private String voidDecision;
+
+    @Column(name = "void_reject_reason", length = 255)
+    private String voidRejectReason;
+
     // Copied from the dish when ordered: false = handed out by the floor staff, never on the kitchen screen
     @Builder.Default
     @Column(name = "needs_kitchen", nullable = false)

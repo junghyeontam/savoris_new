@@ -260,12 +260,16 @@ class TakeawayWorkflowFullTest extends IntegrationTestSupport {
         mockMvc.perform(put("/orders/" + posUnpaidId + "/takeaway/handover").with(as(cashierA)))
             .andExpect(status().isConflict());
 
-        // TC29: Handover now completes the takeaway order
-        mockMvc.perform(put("/orders/" + orderId + "/takeaway/handover").with(as(cashierA)))
+        // TC29: Cashier dispatches the web takeaway order (HANDED_OVER), then customer confirms receipt -> COMPLETED
+        mockMvc.perform(put("/orders/" + orderId + "/takeaway/dispatch").with(as(cashierA)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("OPEN"))
+            .andExpect(jsonPath("$.takeawayStage").value("HANDED_OVER"))
+            .andExpect(jsonPath("$.paid").value(true));
+        mockMvc.perform(post("/public/takeaway-orders/" + publicToken + "/confirm-received"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("COMPLETED"))
-            .andExpect(jsonPath("$.takeawayStage").value("COMPLETED"))
-            .andExpect(jsonPath("$.paid").value(true));
+            .andExpect(jsonPath("$.takeawayStage").value("COMPLETED"));
 
         // TC30 + TC34: Customer1 sees order in history; Customer2 does NOT and gets 403 trying to cancel Customer1's order
         mockMvc.perform(get("/customer/me/orders").header("Authorization", "Bearer " + cust1Token))

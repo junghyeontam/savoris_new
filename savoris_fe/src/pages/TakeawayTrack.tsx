@@ -2,6 +2,7 @@ import { ArrowLeft, BellRing, Check, Clock, Copy, ExternalLink, Landmark, MapPin
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError, get, post } from '../api/client'
+import { subscribeCustomerEvents } from '../api/customer-events'
 import { fetchMyReviews, getCustomerSession, onCustomerSessionChange, submitDishReview, type CustomerSession } from '../api/customer-client'
 import { formatBranchAddress, mediaUrl, publicBranchDisplayName } from '../api/site'
 import type { TakeawayStage, WebTakeawayResponse } from '../api/types'
@@ -12,6 +13,7 @@ import { useToast } from '../components/Toast'
 import { confirmDialog } from '../components/ui/Dialog'
 import { chime, unlockSound } from '../lib/chime'
 import { ITEM_STATUS_LABEL, money } from '../lib/format'
+import { saveGuestOrder } from '../lib/guest-history'
 import { initialPushState, subscribeToOrder, type PushState } from '../lib/push'
 import { useData } from '../lib/useData'
 import './takeaway-track.css'
@@ -53,7 +55,14 @@ function stageStepIndex(o: WebTakeawayResponse): number {
 export function TakeawayTrack() {
   const { token = '' } = useParams()
   const toast = useToast()
-  const order = useData(() => get<WebTakeawayResponse>(`/public/takeaway-orders/${token}`), [token], 5000)
+  const order = useData(() => get<WebTakeawayResponse>(`/public/takeaway-orders/${token}`), [token], 15000)
+
+  useEffect(() => {
+    if (!token || typeof subscribeCustomerEvents !== 'function') return
+    return subscribeCustomerEvents(`/public/takeaway-orders/${encodeURIComponent(token)}/events`, () => {
+      order.reload()
+    })
+  }, [token, order.reload])
   const [push, setPush] = useState<PushState>(initialPushState)
   const [claiming, setClaiming] = useState(false)
   const [confirmingReceived, setConfirmingReceived] = useState(false)
@@ -82,6 +91,12 @@ export function TakeawayTrack() {
   const [remainingSec, setRemainingSec] = useState<number | null>(null)
   const expiredReloadedRef = useRef(false)
   useEffect(() => onCustomerSessionChange(setCustomerSession), [])
+
+  useEffect(() => {
+    if (!customerSession && order.data?.token) {
+      saveGuestOrder(order.data)
+    }
+  }, [customerSession, order.data])
 
   const isCompletedOrder = order.data?.status === 'COMPLETED' || order.data?.takeawayStage === 'COMPLETED'
   useEffect(() => {

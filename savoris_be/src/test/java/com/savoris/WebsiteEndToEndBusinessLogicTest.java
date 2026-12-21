@@ -158,6 +158,7 @@ class WebsiteEndToEndBusinessLogicTest extends IntegrationTestSupport {
             .andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
         String code = JsonPath.read(placed, "$.code");
+        String token = JsonPath.read(placed, "$.token");
         Integer orderId = orderRepository.findByCode(code).orElseThrow().getId();
 
         // Guest registers on /tai-khoan with same phone after ordering
@@ -174,7 +175,8 @@ class WebsiteEndToEndBusinessLogicTest extends IntegrationTestSupport {
         Integer itemId = JsonPath.read(orderDetail, "$.items[0].id");
         mockMvc.perform(put("/kitchen/items/" + itemId + "/start").with(as(chef))).andExpect(status().isOk());
         mockMvc.perform(put("/kitchen/items/" + itemId + "/ready").with(as(chef))).andExpect(status().isOk());
-        mockMvc.perform(put("/orders/" + orderId + "/takeaway/handover").with(as(cashier))).andExpect(status().isOk());
+        mockMvc.perform(put("/orders/" + orderId + "/takeaway/dispatch").with(as(cashier))).andExpect(status().isOk());
+        mockMvc.perform(post("/public/takeaway-orders/" + token + "/confirm-received")).andExpect(status().isOk());
 
         CustomerEntity reloaded = customerRepository.findById(customerId).orElseThrow();
         assertThat(reloaded.getPoints()).isGreaterThan(0);

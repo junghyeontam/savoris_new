@@ -72,15 +72,37 @@ export const MENU: MenuEntry[] = [
   { to: '/admin/settings', label: 'Cài đặt hệ thống', group: 'Hệ thống', icon: 'settings', show: (can) => can('PAYMENT_SETTINGS') && can('CHAIN_SCOPE') },
 ]
 
+export type PortalBase = '/admin' | '/quanly' | '/thungan' | '/bep'
+
+export function roleBase(role?: string): PortalBase {
+  if (role === 'BRANCH_MANAGER') return '/quanly'
+  if (role === 'CASHIER') return '/thungan'
+  if (role === 'KITCHEN') return '/bep'
+  return '/admin'
+}
+
+export function portalPath(subPath: string, role?: string): string {
+  const base = roleBase(role)
+  const clean = subPath.startsWith('/admin/')
+    ? subPath.slice('/admin'.length)
+    : subPath === '/admin'
+      ? ''
+      : subPath.startsWith('/')
+        ? subPath
+        : `/${subPath}`
+  return `${base}${clean}`
+}
+
 /** Where an account lands right after signing in */
-export function homePath(can: Can): string {
-  if (can('DASHBOARD_VIEW')) return '/admin/overview'
-  if (can('ORDER_TAKE')) return '/admin/pos'
-  if (can('PAYMENT_TAKE')) return '/admin/billing'
-  if (can('RESERVATION_MANAGE')) return '/admin/reservations'
-  if (can('KITCHEN_WORK')) return '/admin/kitchen'
-  if (can('REPORT_VIEW')) return '/admin/reports'
-  return '/admin/no-access'
+export function homePath(can: Can, role?: string): string {
+  const base = roleBase(role)
+  if (can('DASHBOARD_VIEW')) return `${base}/overview`
+  if (can('ORDER_TAKE')) return `${base}/pos`
+  if (can('PAYMENT_TAKE')) return `${base}/billing`
+  if (can('RESERVATION_MANAGE')) return `${base}/reservations`
+  if (can('KITCHEN_WORK')) return `${base}/kitchen`
+  if (can('REPORT_VIEW')) return `${base}/reports`
+  return `${base}/no-access`
 }
 
 export const BRANCH_STATUS_LABEL: Record<string, string> = { ACTIVE: 'Đang hoạt động', INACTIVE: 'Tạm ngưng', CLOSED: 'Lưu trữ' }
@@ -141,7 +163,7 @@ export const ROLE_MATRIX: RoleMatrixRow[] = [
     role: 'BRANCH_MANAGER',
     label: 'Quản lý cơ sở',
     scope: 'Chi nhánh được giao',
-    home: '/admin/overview',
+    home: '/quanly/overview',
     capabilities: 'Tổng quan & Báo cáo CN, Quản lý & tiếp nhận Đơn hàng & Mang về, Đặt bàn & Hàng chờ, Sơ đồ bàn & Bố cục, Xem Bếp/Bar, Phê duyệt 2 cấp (giảm giá vượt ngưỡng, hoàn tiền), Kho & Nhập hàng & Kiểm kho/Báo hủy, Nhân sự & Chấm công CN (thêm/sửa/xóa hồ sơ NV, ca mẫu, điểm danh, chốt công tháng), Hỗ trợ KH, Bật/tắt món CN, Khách hàng, Giờ mở cửa CN, Tài khoản máy trạm CN (POS/KDS), Nhật ký CN.',
     restrictions: 'Không xem/sửa chi nhánh khác; không tạo/sửa thực đơn gốc, khuyến mãi, VAT, ngân hàng; không mở khóa kỳ công đã chốt; không tự duyệt yêu cầu của chính mình.',
   },
@@ -149,7 +171,7 @@ export const ROLE_MATRIX: RoleMatrixRow[] = [
     role: 'CASHIER',
     label: 'Máy POS Quầy',
     scope: 'Chi nhánh được giao',
-    home: '/admin/pos',
+    home: '/thungan/pos',
     capabilities: 'Bán hàng & Gọi món tại bàn (mở bàn, gọi thêm món, ghi chú dị ứng, bưng món SERVE, hủy món trực tiếp không cần quản lý duyệt), Thu tiền tại quầy (Tiền mặt/Thẻ/VietQR/Split Tender), Tạo đơn mang về tại quầy, Áp mã khuyến mãi & Giảm giá (≤ ngưỡng hoặc gửi duyệt), Tách hóa đơn, Hoàn tiền 2 cấp & Tất toán hoàn chuyển khoản, Mở/Chốt ca thu ngân, Đặt bàn & Waitlist & Xếp bàn, Sơ đồ bàn (nhận khách, chuyển/gộp bàn), Xử lý đơn mang về, Khách hàng & Hội viên, Hỗ trợ KH.',
     restrictions: 'Phải có ca thu ngân mở tại chi nhánh trước khi tạo đơn hàng và phải mở ca riêng trước khi thu tiền; không tự duyệt giảm giá vượt ngưỡng hay hoàn tiền; không sửa kho, thực đơn gốc, nhân sự hay bố cục bàn.',
   },
@@ -157,7 +179,7 @@ export const ROLE_MATRIX: RoleMatrixRow[] = [
     role: 'KITCHEN',
     label: 'Màn hình Bếp & Bar',
     scope: 'Trạm Bếp & Quầy bar tại chi nhánh được giao',
-    home: '/admin/kitchen',
+    home: '/bep/kitchen',
     capabilities: 'Màn hình KDS chung lọc linh hoạt Tất cả / Bếp / Quầy bar (bấm ra món trực tiếp), Báo sự cố món (hết nguyên liệu/chậm/không làm được), Bật/tắt trạng thái còn món tại chi nhánh.',
     restrictions: 'Không xem giá bán, hóa đơn, doanh thu hay thông tin khách hàng.',
   },

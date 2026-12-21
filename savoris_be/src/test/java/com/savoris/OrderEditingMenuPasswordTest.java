@@ -112,21 +112,36 @@ class OrderEditingMenuPasswordTest extends IntegrationTestSupport {
         int phoItem = JsonPath.read(created, "$.items[0].id");
         int teaItem = JsonPath.read(created, "$.items[1].id");
 
-        // Kitchen PENDING dish can be cancelled directly without manager approval
+        // Kitchen PENDING dish transitions to VOID_REQUESTED without manager approval, then chef approves -> CANCELLED
         mockMvc.perform(put("/orders/" + orderId + "/items/" + teaItem + "/cancel").with(as(pos))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"khach doi y\"}"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.items[1].status").value("CANCELLED"))
-            .andExpect(jsonPath("$.totalAmount").value(50000));
+            .andExpect(jsonPath("$.items[1].status").value("VOID_REQUESTED"));
 
         String queue = mockMvc.perform(get("/approvals").with(as(manager)))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(JsonPath.<List<Integer>>read(queue, "$[?(@.orderItemId == " + teaItem + ")].id")).isEmpty();
 
-        // Kitchen COOKING dish can also be cancelled directly without manager approval
+        mockMvc.perform(put("/kitchen/items/" + teaItem + "/void-decision").with(as(chef))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"approve\":true}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("CANCELLED"));
+        mockMvc.perform(get("/orders/" + orderId).with(as(pos)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[1].status").value("CANCELLED"))
+            .andExpect(jsonPath("$.totalAmount").value(50000));
+
+        // Kitchen COOKING dish also transitions to VOID_REQUESTED, then chef approves -> CANCELLED
         mockMvc.perform(put("/kitchen/items/" + phoItem + "/start").with(as(chef))).andExpect(status().isOk());
         mockMvc.perform(put("/orders/" + orderId + "/items/" + phoItem + "/cancel").with(as(pos))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"nau nham\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].status").value("VOID_REQUESTED"));
+        mockMvc.perform(put("/kitchen/items/" + phoItem + "/void-decision").with(as(chef))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"approve\":true}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("CANCELLED"));
+        mockMvc.perform(get("/orders/" + orderId).with(as(pos)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.items[0].status").value("CANCELLED"))
             .andExpect(jsonPath("$.totalAmount").value(0));
@@ -179,12 +194,16 @@ class OrderEditingMenuPasswordTest extends IntegrationTestSupport {
         assertThat((Integer) JsonPath.read(created, "$.totalAmount")).isEqualTo(10000);
         int orderId = JsonPath.read(created, "$.id");
 
-        // Customer changes their mind: cancel the 2-bowl line directly without manager approval
+        // Customer changes their mind: cashier requests void -> kitchen approves -> CANCELLED
         int phoItem = JsonPath.read(created, "$.items[0].id");
         mockMvc.perform(put("/orders/" + orderId + "/items/" + phoItem + "/cancel").with(as(pos))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"doi y\"}"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.items[0].status").value("CANCELLED"));
+            .andExpect(jsonPath("$.items[0].status").value("VOID_REQUESTED"));
+        mockMvc.perform(put("/kitchen/items/" + phoItem + "/void-decision").with(as(chef))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"approve\":true}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("CANCELLED"));
         mockMvc.perform(post("/orders/" + orderId + "/items").with(as(pos)).contentType(MediaType.APPLICATION_JSON)
                 .content(addJson(pho, 1)))
             .andExpect(status().isOk())

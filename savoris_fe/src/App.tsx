@@ -1,6 +1,7 @@
 import { Suspense, lazy } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider, STAFF, homeFor, useAuth } from './auth'
+import { portalPath } from './lib/access'
 import { ToastProvider } from './components/Toast'
 import { Home } from './pages/Home'
 import { PublicErrorBoundary } from './components/PublicErrorBoundary'
@@ -27,16 +28,30 @@ function AppRoutes() {
   const { pathname } = useLocation()
 
   // An initial, reset or default password must be replaced before any staff screen (the server enforces it too)
-  const staffArea = pathname.startsWith('/admin') || pathname.startsWith('/phuc-vu') || pathname.startsWith(STAFF)
+  const portalPrefixes = ['/admin', '/quanly', '/quan-ly', '/thungan', '/thu-ngan', '/bep', '/phuc-vu', STAFF]
+  const staffArea = portalPrefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`))
   if (staffArea && session?.staff?.mustChangePassword) {
     return <Suspense fallback={<PageFallback />}><ChangePassword /></Suspense>
   }
 
-  if (pathname.startsWith('/admin')) {
+  if (pathname === '/quan-ly' || pathname.startsWith('/quan-ly/')) {
+    const rest = pathname.slice('/quan-ly'.length)
+    return <Navigate to={`/quanly${rest}`} replace />
+  }
+  if (pathname === '/thu-ngan' || pathname.startsWith('/thu-ngan/')) {
+    const rest = pathname.slice('/thu-ngan'.length)
+    return <Navigate to={`/thungan${rest}`} replace />
+  }
+  if (
+    pathname === '/admin' || pathname.startsWith('/admin/')
+    || pathname === '/quanly' || pathname.startsWith('/quanly/')
+    || pathname === '/thungan' || pathname.startsWith('/thungan/')
+    || pathname === '/bep' || pathname.startsWith('/bep/')
+  ) {
     return <Suspense fallback={<PageFallback />}><AdminApp /></Suspense>
   }
-  if (pathname.startsWith('/phuc-vu')) {
-    return <Navigate to={session ? '/admin/pos' : `${STAFF}/dang-nhap`} replace />
+  if (pathname === '/phuc-vu' || pathname.startsWith('/phuc-vu/')) {
+    return <Navigate to={session ? homeFor(role) : `${STAFF}/dang-nhap`} replace />
   }
 
   if (!pathname.startsWith(STAFF)) {
@@ -70,15 +85,15 @@ function AppRoutes() {
       <Route path={STAFF}>
         <Route index element={<Navigate to={homeFor(role)} replace />} />
         <Route path="dang-nhap" element={<Navigate to={homeFor(role)} replace />} />
-        {/* Redirect legacy /nha-hang/* routes to canonical /admin/* screens */}
-        <Route path="chuoi" element={<Navigate to="/admin/overview" replace />} />
-        <Route path="chi-nhanh" element={<Navigate to="/admin/overview" replace />} />
-        <Route path="quan-ly" element={<Navigate to="/admin/overview" replace />} />
-        <Route path="kho" element={<Navigate to="/admin/stock" replace />} />
-        <Route path="ban-hang" element={<Navigate to="/admin/pos" replace />} />
-        <Route path="bep" element={<Navigate to="/admin/kitchen" replace />} />
-        <Route path="ho-tro" element={<Navigate to="/admin/support" replace />} />
-        <Route path="cai-dat" element={<Navigate to="/admin/settings" replace />} />
+        {/* Redirect legacy /nha-hang/* routes to current role's canonical prefix */}
+        <Route path="chuoi" element={<Navigate to={portalPath('/overview', role)} replace />} />
+        <Route path="chi-nhanh" element={<Navigate to={portalPath('/overview', role)} replace />} />
+        <Route path="quan-ly" element={<Navigate to={portalPath('/overview', role)} replace />} />
+        <Route path="kho" element={<Navigate to={portalPath('/stock', role)} replace />} />
+        <Route path="ban-hang" element={<Navigate to={portalPath('/pos', role)} replace />} />
+        <Route path="bep" element={<Navigate to={portalPath('/kitchen', role)} replace />} />
+        <Route path="ho-tro" element={<Navigate to={portalPath('/support', role)} replace />} />
+        <Route path="cai-dat" element={<Navigate to={portalPath('/settings', role)} replace />} />
         <Route path="*" element={<Navigate to={homeFor(role)} replace />} />
       </Route>
       <Route path="*" element={<NotFound />} />

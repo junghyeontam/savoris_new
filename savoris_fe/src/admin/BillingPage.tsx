@@ -272,6 +272,7 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
   const isHandedOver = isTakeaway && order.takeawayStage === 'HANDED_OVER'
   const canCompleteTakeawayHandover = isTakeaway && order.status === 'OPEN' && allPrepared
   const discountPending = order.pendingApprovals?.includes('DISCOUNT')
+  const voidPending = items.some((i) => i.status === 'VOID_REQUESTED')
   const canSplitBill = !paid && !discountPending
     && !(order.discountAmount ?? 0) && !(order.manualDiscountAmount ?? 0) && !(order.pointsDiscount ?? 0)
     && splittableItems.length > 1
@@ -568,15 +569,28 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
           }}
         >
           <span>
-            <strong>Đơn mang về chờ tiếp nhận.</strong> Bấm <strong>Xác nhận &amp; gửi bếp</strong> để bếp chế biến ngay (khách thanh toán khi nhận món), hoặc thu tiền trước bên dưới.
+            {order.status === 'AWAITING_PAYMENT' && !paid ? (
+              <>
+                <strong>Đơn mang về chờ xác nhận chuyển khoản (VietQR).</strong>{' '}
+                {order.transferClaimedAt
+                  ? 'Khách đã báo chuyển khoản — kiểm tra tiền về tài khoản rồi bấm xác nhận bên dưới để đẩy xuống bếp.'
+                  : 'Khách chưa bấm "Tôi đã chuyển khoản" — nếu bạn đã thấy tiền về tài khoản, vẫn có thể bấm xác nhận bên dưới để chuyển trạng thái và đẩy xuống bếp ngay.'}
+              </>
+            ) : (
+              <>
+                <strong>Đơn mang về chờ tiếp nhận.</strong> Bấm <strong>Xác nhận &amp; gửi bếp</strong> để bếp chế biến ngay.
+              </>
+            )}
           </span>
           <div className="ad-row" style={{ gap: 8 }}>
-            <button
-              type="button"
-              onClick={() => void run(`Đã xác nhận đơn ${order.code} và chuyển xuống bếp`, () => put(`/orders/${order.id}/takeaway/confirm`))}
-            >
-              <Check size={15} /> Xác nhận &amp; gửi bếp
-            </button>
+            {(order.status !== 'AWAITING_PAYMENT' || paid) && (
+              <button
+                type="button"
+                onClick={() => void run(`Đã xác nhận đơn ${order.code} và chuyển xuống bếp`, () => put(`/orders/${order.id}/takeaway/confirm`))}
+              >
+                <Check size={15} /> Xác nhận &amp; gửi bếp
+              </button>
+            )}
             <button
               type="button"
               className="ap-secondary"
@@ -601,6 +615,7 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
           <button className="ap-secondary" disabled={!percent || !reason || discountPending} onClick={() => void discount()}>Giảm</button></span></label>
       </div>
       {discountPending && <p className="ad-pending">Giảm giá vượt ngưỡng đang chờ quản lý duyệt: chưa thu tiền được.</p>}
+      {voidPending && <p className="ad-pending">Đơn đang có món chờ Bếp xác nhận hủy — vui lòng đợi Bếp phản hồi trước khi thu tiền.</p>}
       <div className="ad-row" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
         <div className="ad-seg" role="radiogroup" aria-label="Phương thức thanh toán">{(['CASH', 'CARD', 'BANK_TRANSFER'] as const).map((m) =>
           <button key={m} role="radio" aria-checked={method === m} className={method === m ? 'is-on' : ''} onClick={() => setMethod(m)}>{PAYMENT_METHOD_LABEL[m]}</button>)}</div>
@@ -778,7 +793,11 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
         </div>
       )}
       <div className="ad-actions">
-        <button disabled={!hasOpenSession || payBusy || discountPending || !splitValid || (cashTarget > 0 && (change == null || change < 0))} onClick={() => void pay()}>Thu {vnd(order.totalAmount)}</button>
+        <button disabled={!hasOpenSession || payBusy || discountPending || voidPending || !splitValid || (cashTarget > 0 && (change == null || change < 0))} onClick={() => void pay()}>
+          {order.status === 'AWAITING_PAYMENT' && method === 'BANK_TRANSFER' && !splitMode
+            ? `Xác nhận đã chuyển khoản · ${vnd(order.totalAmount)}`
+            : `Thu ${vnd(order.totalAmount)}`}
+        </button>
         {canSplitBill && <button type="button" className="ap-secondary" onClick={() => setSplitBillOpen((v) => !v)}><Scissors size={15} /> Tách hóa đơn</button>}
         <button type="button" className="ap-secondary" onClick={() => window.print()}><Printer size={15} /> In hóa đơn</button>
         {canCancelUnpaid && <button type="button" className="ap-secondary" onClick={async () => {
@@ -801,18 +820,8 @@ function BillDetail({ order, hasOpenSession, onOpenSession, onChanged }: { order
         <button disabled={handoverBusy} onClick={() => void handoverReadyItems()}>Đã giao món cho khách ({readyItems.length})</button>
       )}
       {canCompleteTakeawayHandover && isWebTakeaway && !isHandedOver && (
-        <>
-          <button onClick={() => void run('Đã bàn giao đơn mang về · chờ khách xác nhận', () => put(`/orders/${order.id}/takeaway/dispatch`))}>
-            <Check size={15} /> Bàn giao · Chờ khách xác nhận
-          </button>
-          <button className="ap-secondary" onClick={() => void run('Đã bàn giao & hoàn tất đơn mang về', () => put(`/orders/${order.id}/takeaway/handover`))}>
-            Hoàn tất ngay
-          </button>
-        </>
-      )}
-      {canCompleteTakeawayHandover && isHandedOver && (
-        <button className="ap-secondary" onClick={() => void run('Đã hoàn tất đơn mang về thay khách', () => put(`/orders/${order.id}/takeaway/handover`))}>
-          <Check size={15} /> Hoàn tất thay khách
+        <button onClick={() => void run('Đã bàn giao đơn mang về · chờ khách xác nhận', () => put(`/orders/${order.id}/takeaway/dispatch`))}>
+          <Check size={15} /> Bàn giao · Chờ khách xác nhận
         </button>
       )}
       {canCompleteTakeawayHandover && !isWebTakeaway && !isHandedOver && (

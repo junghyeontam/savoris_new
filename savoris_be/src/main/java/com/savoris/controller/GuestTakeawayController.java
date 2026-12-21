@@ -5,6 +5,7 @@ import com.savoris.dto.response.BranchPublicMenuResponse;
 import com.savoris.dto.response.PromotionCheckResponse;
 import com.savoris.dto.response.PublicBranchResponse;
 import com.savoris.dto.response.WebTakeawayResponse;
+import com.savoris.live.LiveEvents;
 import com.savoris.repository.StoredImageRepository;
 import com.savoris.security.CustomerPrincipal;
 import com.savoris.service.GuestTakeawayService;
@@ -24,6 +25,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -43,6 +45,7 @@ public class GuestTakeawayController {
     private final SettingService settingService;
     private final PromotionService promotionService;
     private final StoredImageRepository storedImageRepository;
+    private final LiveEvents liveEvents;
 
     @GetMapping("/images/menu/{key}")
     @Operation(summary = "Ảnh món ăn đã tải lên", description = "Phục vụ ảnh món ăn lưu trong cơ sở dữ liệu khi chưa cấu hình Cloudinary; 404 khi không tìm thấy")
@@ -158,6 +161,13 @@ public class GuestTakeawayController {
     @Operation(summary = "Theo dõi đơn mang về", description = "Trạng thái thanh toán, tiến độ chế biến/đóng gói, giờ nhận dự kiến và ảnh QR chuyển khoản")
     public ResponseEntity<WebTakeawayResponse> getOrder(@PathVariable String token) {
         return ResponseEntity.ok(guestTakeawayService.getOrder(token));
+    }
+
+    @GetMapping(path = "/takeaway-orders/{token}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @Operation(summary = "Luồng cập nhật trạng thái đơn mang về realtime (SSE)", description = "Sự kiện customer-updated mỗi khi thu ngân/bếp/hệ thống thay đổi trạng thái đơn")
+    public SseEmitter takeawayOrderEvents(@PathVariable String token) {
+        guestTakeawayService.getOrder(token);
+        return liveEvents.subscribe(LiveEvents.takeaway(token));
     }
 
     private static Integer currentCustomerIdOrNull() {

@@ -1,5 +1,5 @@
 import { AlertTriangle, Ban, Bell, Check, CupSoda, Globe, Minus, Plus, Search, Send, ShoppingBag, Ticket, Trash2, UtensilsCrossed, UserRound, Wallet, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, get, post, put } from '../api/client'
 import { mediaUrl } from '../api/site'
@@ -10,7 +10,7 @@ import type {
 } from '../api/types'
 import { useLiveBranch } from '../admin/shared'
 import { can, useAuth } from '../auth'
-import { TAKEAWAY_STAGE_LABEL, type Permission } from '../lib/access'
+import { TAKEAWAY_STAGE_LABEL, portalPath, type Permission } from '../lib/access'
 import { Strikable } from '../components/ChalkStrike'
 import { DishThumb } from '../components/DishThumb'
 import { TakeawayAlerts, useTakeawayReminders } from '../components/TakeawayAlerts'
@@ -148,12 +148,29 @@ export function Pos() {
     setTableSearch('')
   }, [branchId])
 
-  // Immediate bell + toast when kitchen marks dish ready
+  // Immediate bell + toast when kitchen marks dish ready or decides a void request
+  const notifiedVoidRef = useRef<Set<string>>(new Set())
+  const prevVoidPendingRef = useRef<Map<number, { itemName: string; where: string }>>(new Map())
+
   useEffect(() => {
     let ch: BroadcastChannel | null = null
     try {
       ch = new BroadcastChannel('savoris-kitchen')
       ch.onmessage = (ev) => {
+        if (ev.data?.type === 'VOID_DECISION') {
+          const { itemId, approve, reason, itemName: vName, quantity, orderType, tableName: tName, orderCode } = ev.data
+          const where = orderType === 'DINE_IN' ? `Bàn ${tName ?? ''}` : `Mang về #${orderCode?.split('-').pop()}`
+          const dedupeKey = `${itemId}:${approve ? 'APPROVED' : 'REJECTED'}:${reason ?? ''}`
+          notifiedVoidRef.current.add(dedupeKey)
+          chime(approve ? 1 : 2)
+          if (approve) {
+            toast(`✓ Bếp đã xác nhận hủy: ${quantity ?? 1} × ${vName} (${where})`)
+          } else {
+            toast(`⚠ Bếp từ chối hủy: ${quantity ?? 1} × ${vName} (${where})${reason ? ` — Lý do: ${reason}` : ''}`, true)
+          }
+          void orders.reload()
+          return
+        }
         if (ev.data?.type === 'VOID_RESOLVED') {
           const { resolution, itemName: vName } = ev.data
           const label = resolution === 'ACCEPT' ? 'Bếp chấp nhận hủy' : resolution === 'REMAKE' ? 'Bếp làm lại' : 'Bếp giữ, khách vẫn trả'
@@ -169,7 +186,35 @@ export function Pos() {
       }
     } catch { /* BroadcastChannel not supported */ }
     return () => ch?.close()
-  }, [toast])
+  }, [toast, orders.reload])
+
+  // Also detect kitchen void decisions via SSE / live reload across separate devices
+  useEffect(() => {
+    const prev = prevVoidPendingRef.current
+    const nextPending = new Map<number, { itemName: string; where: string }>()
+    for (const o of openOrders) {
+      const tName = tables.data?.find((t) => t.id === o.tableId)?.name
+      const where = o.orderType === 'DINE_IN' ? `Bàn ${tName ?? o.tableId ?? ''}` : `Mang về #${o.code?.split('-').pop()}`
+      for (const it of o.items ?? []) {
+        if (it.id == null) continue
+        if (it.status === 'VOID_REQUESTED') {
+          nextPending.set(it.id, { itemName: it.itemName ?? 'Món', where })
+        } else if (prev.has(it.id) && (it.voidDecision === 'APPROVED' || it.voidDecision === 'REJECTED')) {
+          const dedupeKey = `${it.id}:${it.voidDecision}:${it.voidRejectReason ?? ''}`
+          if (!notifiedVoidRef.current.has(dedupeKey)) {
+            notifiedVoidRef.current.add(dedupeKey)
+            chime(it.voidDecision === 'APPROVED' ? 1 : 2)
+            if (it.voidDecision === 'APPROVED') {
+              toast(`✓ Bếp đã xác nhận hủy: ${it.quantity ?? 1} × ${it.itemName} (${where})`)
+            } else {
+              toast(`⚠ Bếp từ chối hủy: ${it.quantity ?? 1} × ${it.itemName} (${where})${it.voidRejectReason ? ` — Lý do: ${it.voidRejectReason}` : ''}`, true)
+            }
+          }
+        }
+      }
+    }
+    prevVoidPendingRef.current = nextPending
+  }, [openOrders, tables.data, toast])
 
   // Clear flash state once orders poll confirms no more READY items
   const ordersByTable = useMemo(() => {
@@ -266,7 +311,7 @@ export function Pos() {
               <Wallet size={15} aria-hidden="true" /> Mở ca thu ngân
             </button>
           ) : (
-            <button type="button" className="btn btn-sm" onClick={() => navigate('/admin/billing')}>
+            <button type="button" className="btn btn-sm" onClick={() => navigate(portalPath('/billing', role))}>
               <Wallet size={15} aria-hidden="true" /> Chốt ca ({time(ownSession.openedAt)})
             </button>
           ))}
@@ -336,7 +381,7 @@ export function Pos() {
         hasBranchSession={hasBranchSession}
         canCashSession={canCashSession}
         onOpenCashSession={openCashSession}
-        onGoBilling={(orderId) => navigate(`/admin/billing?order=${orderId}`)}
+        onGoBilling={(orderId) => navigate(portalPath(`/billing?order=${orderId}`, role))}
         canViewPayment={canViewPayment}
         canTakePayment={canTakePayment}
         canOrderTake={canOrderTake}
@@ -818,14 +863,19 @@ function OrderColumn(props: {
     await props.onChanged()
   }, `Đã huỷ ${item.itemName}`)
 
-  const cancelKitchenItem = (item: OrderItemResponse) => run(async () => {
-    const reason = voidReasonPreset === 'OTHER'
-      ? (voidReason.trim() || 'Khác')
-      : voidReasonPreset
-    await put(`/orders/${order!.id}/items/${item.id}/cancel`, { reason })
-    setVoidItemId(null); setVoidReasonPreset('Khách đổi ý'); setVoidReason('')
-    await props.onChanged()
-  }, `Đã huỷ ${item.itemName}`)
+  const cancelKitchenItem = (item: OrderItemResponse) => {
+    const needsKitchenConfirm = item.needsKitchen !== false && (item.status === 'PENDING' || item.status === 'COOKING')
+    return run(async () => {
+      const reason = voidReasonPreset === 'OTHER'
+        ? (voidReason.trim() || 'Khác')
+        : voidReasonPreset
+      await put(`/orders/${order!.id}/items/${item.id}/cancel`, { reason })
+      setVoidItemId(null); setVoidReasonPreset('Khách đổi ý'); setVoidReason('')
+      await props.onChanged()
+    }, needsKitchenConfirm
+      ? `Đã gửi yêu cầu hủy ${item.itemName} sang Bếp — chờ Bếp xác nhận`
+      : `Đã huỷ ${item.itemName}`)
+  }
 
   const complete = () => run(async () => {
     await put(`/orders/${order!.id}/complete`)
@@ -972,7 +1022,12 @@ function OrderColumn(props: {
                 {(it as KitchenLine).issueType && <span className="void-reason-tag" role="status">{ISSUE_TEXT[(it as KitchenLine).issueType!]}{(it as KitchenLine).issueNote ? `: ${(it as KitchenLine).issueNote}` : ''}
                   <button className="btn btn-sm" disabled={busy} onClick={() => run(async () => { await put(`/kitchen/items/${it.id}/issue/resolve`); await props.onChanged() }, 'Đã ghi nhận: đã báo khách')}>Đã báo khách</button></span>}
                 {it.cancelReason && <span>· {it.cancelReason}</span>}
-                {voidPending && it.voidReason && <span className="void-reason-tag">"{it.voidReason}"</span>}
+                {voidPending && it.voidReason && <span className="void-reason-tag">Chờ bếp: "{it.voidReason}"</span>}
+                {!cancelled && !voidPending && it.voidDecision === 'REJECTED' && (
+                  <span className="void-reason-tag" role="status" style={{ background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca' }}>
+                    ⚠ Bếp từ chối hủy{it.voidRejectReason ? `: ${it.voidRejectReason}` : ''}
+                  </span>
+                )}
                 <span style={{ marginLeft: 'auto' }} className="row">
                   {!paid && !awaiting && canOrderTake && (it.status === 'PENDING' || it.status === 'READY') && it.needsKitchen === false && (
                     <button className="icon-btn" title="Huỷ món" aria-label={`Huỷ ${it.itemName}`} onClick={() => cancelItem(it)} disabled={busy}>
@@ -980,9 +1035,9 @@ function OrderColumn(props: {
                     </button>
                   )}
                   {!paid && !awaiting && (canOrderTake || canVoidRequest) && it.needsKitchen !== false && (it.status === 'PENDING' || it.status === 'COOKING' || it.status === 'READY' || voidPending) && (
-                    <button className="btn btn-sm btn-ghost void-req-btn" title="Huỷ món trực tiếp và gỡ khỏi bếp"
+                    <button className="btn btn-sm btn-ghost void-req-btn" title={voidPending ? 'Đang chờ bếp xác nhận hủy' : 'Gửi yêu cầu hủy món sang bếp'}
                       onClick={() => { setVoidItemId(it.id ?? null); setVoidReasonPreset('Khách đổi ý'); setVoidReason('') }} disabled={busy || voidPending}>
-                      {voidPending ? 'Chờ quản lý duyệt' : <><AlertTriangle size={14} aria-hidden="true" /> Huỷ món</>}
+                      {voidPending ? 'Chờ bếp xác nhận hủy' : <><AlertTriangle size={14} aria-hidden="true" /> Huỷ món</>}
                     </button>
                   )}
                 </span>
@@ -1150,10 +1205,21 @@ function OrderColumn(props: {
             <Wallet size={18} aria-hidden="true" /> Thanh toán / Giảm giá / Tách bill · <span className="num">{money(order.totalAmount)}</span>
           </button>
         )}
-        {order && !awaiting && order.orderType === 'TAKEAWAY' && items.filter((i) => i.status !== 'CANCELLED').length > 0 && items.filter((i) => i.status !== 'CANCELLED').every((i) => i.status === 'READY' || i.status === 'SERVED') && paid && (
-          <button className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={() => run(async () => { await put(`/orders/${order.id}/takeaway/handover`); props.onClosed() }, `Đã bàn giao & hoàn tất đơn ${order.code}`)}>
-            <Check size={18} aria-hidden="true" /> Bàn giao &amp; Hoàn tất đơn
-          </button>
+        {order && !awaiting && order.orderType === 'TAKEAWAY' && order.takeawayStage === 'HANDED_OVER' && (
+          <div className="notice notice-ok" role="status">
+            Đã bàn giao — đang chờ khách xác nhận nhận hàng (tự hoàn tất sau 2 giờ).
+          </div>
+        )}
+        {order && !awaiting && order.orderType === 'TAKEAWAY' && order.takeawayStage !== 'HANDED_OVER' && items.filter((i) => i.status !== 'CANCELLED').length > 0 && items.filter((i) => i.status !== 'CANCELLED').every((i) => i.status === 'READY' || i.status === 'SERVED') && paid && (
+          order.orderSource === 'WEB_TAKEAWAY' ? (
+            <button className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={() => run(async () => { await put(`/orders/${order.id}/takeaway/dispatch`); props.onClosed() }, `Đã bàn giao đơn ${order.code} · chờ khách xác nhận`)}>
+              <Check size={18} aria-hidden="true" /> Bàn giao · Chờ khách xác nhận
+            </button>
+          ) : (
+            <button className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={() => run(async () => { await put(`/orders/${order.id}/takeaway/handover`); props.onClosed() }, `Đã bàn giao & hoàn tất đơn ${order.code}`)}>
+              <Check size={18} aria-hidden="true" /> Bàn giao &amp; Hoàn tất đơn
+            </button>
+          )
         )}
         {order && paid && canTakePayment && order.orderType !== 'TAKEAWAY' && (
           <button className="btn btn-primary btn-lg btn-block" onClick={complete} disabled={busy || unfinished.length > 0}>

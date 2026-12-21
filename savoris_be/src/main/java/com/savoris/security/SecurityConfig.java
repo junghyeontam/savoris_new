@@ -80,8 +80,10 @@ public class SecurityConfig {
                 ).permitAll()
 
 
-                // Guest booking: slot availability + reservation creation require no login
+                // Guest booking: slot availability, reservation creation, exact-phone lookup & SSE require no login
                 .requestMatchers(HttpMethod.GET,  "/reservations/guest/slots").permitAll()
+                .requestMatchers(HttpMethod.GET,  "/reservations/guest/*").permitAll()
+                .requestMatchers(HttpMethod.GET,  "/reservations/guest/*/events").permitAll()
                 .requestMatchers(HttpMethod.POST, "/reservations/guest").permitAll()
 
                 // Customer-only endpoints: require CUSTOMER_ACCESS JWT (never accessible by staff or employee tokens)

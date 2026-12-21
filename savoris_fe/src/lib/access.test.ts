@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BRANCH_TEAM, CHAIN_ROLES, MENU, ROLES, ROLE_MATRIX, canFrom, homePath, type Permission } from './access'
+import { BRANCH_TEAM, CHAIN_ROLES, MENU, ROLES, ROLE_MATRIX, canFrom, homePath, portalPath, roleBase, type Permission } from './access'
 
 describe('Consolidated 4-role access model', () => {
   it('defines exactly 4 staff roles without WAITER, HOST, BAR, or ACCOUNTANT', () => {
@@ -9,7 +9,7 @@ describe('Consolidated 4-role access model', () => {
     expect(ROLE_MATRIX.map((r) => r.role)).toEqual(['OWNER', 'BRANCH_MANAGER', 'CASHIER', 'KITCHEN'])
   })
 
-  it('routes consolidated CASHIER (Máy POS Quầy) to /admin/pos and exposes POS + billing routes', () => {
+  it('routes consolidated CASHIER (Máy POS Quầy) to /thungan/pos and exposes POS + billing routes', () => {
     const cashierPerms: Permission[] = [
       'RESERVATION_VIEW', 'RESERVATION_MANAGE', 'FLOOR_VIEW', 'FLOOR_MANAGE',
       'ORDER_VIEW', 'TAKEAWAY_VIEW', 'TAKEAWAY_MANAGE', 'ORDER_TAKE', 'VOID_REQUEST', 'SERVE',
@@ -18,11 +18,17 @@ describe('Consolidated 4-role access model', () => {
       'CUSTOMER_MANAGE', 'SUPPORT_HANDLE',
     ]
     const can = canFrom(cashierPerms)
-    expect(homePath(can)).toBe('/admin/pos')
-    const paths = MENU.filter((m) => m.show(can)).map((m) => m.to)
+    expect(roleBase('OWNER')).toBe('/admin')
+    expect(roleBase('BRANCH_MANAGER')).toBe('/quanly')
+    expect(roleBase('CASHIER')).toBe('/thungan')
+    expect(roleBase('KITCHEN')).toBe('/bep')
+    expect(homePath(can, 'CASHIER')).toBe('/thungan/pos')
+    expect(homePath(canFrom(['DASHBOARD_VIEW']), 'BRANCH_MANAGER')).toBe('/quanly/overview')
+    expect(homePath(canFrom(['KITCHEN_WORK']), 'KITCHEN')).toBe('/bep/kitchen')
+    const paths = MENU.filter((m) => m.show(can)).map((m) => portalPath(m.to, 'CASHIER'))
     expect(paths).toEqual([
-      '/admin/pos', '/admin/orders', '/admin/reservations', '/admin/floor', '/admin/billing',
-      '/admin/support', '/admin/customers',
+      '/thungan/pos', '/thungan/orders', '/thungan/reservations', '/thungan/floor', '/thungan/billing',
+      '/thungan/support', '/thungan/customers',
     ])
   })
 

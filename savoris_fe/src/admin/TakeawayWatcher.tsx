@@ -4,7 +4,8 @@ import type { OrderManagementResponse } from '../api/types'
 import { useAuth } from '../auth'
 import { useToast } from '../components/Toast'
 import { isChainWide } from '../lib/access'
-import { shiftIso, todayIso } from './shared'
+import { chime, unlockSound } from '../lib/chime'
+import { shiftIso, todayIso, vnd } from './shared'
 
 /**
  * Watches incoming takeaway orders awaiting confirmation across the user's authorized scope
@@ -16,7 +17,11 @@ export function useTakeawayWatcher() {
   const chain = isChainWide(can)
   const watches = Boolean(session) && (can('TAKEAWAY_VIEW') || can('ORDER_VIEW'))
   const [pending, setPending] = useState(0)
-  const prevRef = useRef<number | null>(null)
+  const prevIdsRef = useRef<Set<number> | null>(null)
+
+  useEffect(() => {
+    if (watches) unlockSound()
+  }, [watches])
 
   const refresh = useCallback(async () => {
     if (!watches) return
@@ -27,14 +32,27 @@ export function useTakeawayWatcher() {
       // Chain accounts always watch the entire chain for the sidebar badge
       if (!chain && branchId) q.set('branchId', String(branchId))
       const res = await get<OrderManagementResponse>(`/orders/manage?${q}`)
-      const count = res.summary?.takeawayPending ?? 0
+      const pendingOrders = (res.orders ?? []).filter(
+        (o) => o.id != null && (o.status === 'AWAITING_PAYMENT' || o.takeawayStage === 'PENDING'),
+      )
+      const count = res.summary?.takeawayPending ?? pendingOrders.length
       setPending(count)
-      if (prevRef.current !== null && count > prevRef.current) {
-        toast(`Có đơn mang về mới chờ tiếp nhận (${count} đơn chờ)`)
+
+      const nextIds = new Set(pendingOrders.map((o) => o.id!))
+      if (prevIdsRef.current !== null) {
+        const newlyAdded = pendingOrders.filter((o) => !prevIdsRef.current!.has(o.id!))
+        if (newlyAdded.length > 0) {
+          chime(2)
+          const first = newlyAdded[0]
+          const who = first.guestName ? ` · ${first.guestName}` : ''
+          const amt = first.totalAmount != null ? ` · ${vnd(first.totalAmount)}` : ''
+          const extra = newlyAdded.length > 1 ? ` (+${newlyAdded.length - 1} đơn khác)` : ''
+          toast(`Đơn mang về mới: ${first.code ?? `#${first.id}`}${who}${amt}${extra}`)
+        }
       }
-      prevRef.current = count
+      prevIdsRef.current = nextIds
     } catch {
-      // Errors are surfaced on /admin/orders
+      // Errors are surfaced on /orders
     }
   }, [watches, chain, branchId, toast])
 
@@ -42,7 +60,7 @@ export function useTakeawayWatcher() {
   useEffect(() => {
     if (!watches || !staffId) {
       setPending(0)
-      prevRef.current = null
+      prevIdsRef.current = null
       return
     }
     void refresh()

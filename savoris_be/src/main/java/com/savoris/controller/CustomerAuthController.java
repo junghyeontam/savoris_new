@@ -4,6 +4,7 @@ import com.savoris.constant.VietnamesePhone;
 import com.savoris.dto.response.CustomerResponse;
 import com.savoris.exception.AppException;
 import com.savoris.exception.ErrorCode;
+import com.savoris.live.LiveEvents;
 import com.savoris.security.CustomerPrincipal;
 import com.savoris.service.CustomerAuthService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -12,11 +13,14 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @RestController
@@ -25,6 +29,7 @@ import java.util.List;
 public class CustomerAuthController {
 
     private final CustomerAuthService customerAuthService;
+    private final LiveEvents liveEvents;
 
     public record RegisterRequest(
         @NotBlank(message = "Vui lòng nhập số điện thoại") @VietnamesePhone String phone,
@@ -71,6 +76,18 @@ public class CustomerAuthController {
     public ResponseEntity<Void> changePassword(@Valid @RequestBody ChangePasswordRequest req) {
         customerAuthService.changePassword(currentCustomerId(), req.currentPassword(), req.newPassword());
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping(path = "/me/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter myEvents() {
+        Integer customerId = currentCustomerId();
+        CustomerResponse profile = customerAuthService.me(customerId);
+        List<String> topics = new ArrayList<>();
+        topics.add(LiveEvents.customer(customerId));
+        if (profile != null && profile.getPhone() != null && !profile.getPhone().isBlank()) {
+            topics.add(LiveEvents.customerPhone(profile.getPhone()));
+        }
+        return liveEvents.subscribe(topics);
     }
 
     @GetMapping("/me/reservations")

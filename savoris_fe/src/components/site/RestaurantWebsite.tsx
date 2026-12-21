@@ -5,6 +5,7 @@ import { getCustomerSession, onCustomerSessionChange, type CustomerSession } fro
 import { usePublicWebsiteBranches } from '../../api/site'
 import { websiteContent, type WebsiteBranch } from '../../content/website'
 import { applySeo } from '../../lib/seo'
+import { useGuestHistory } from '../../lib/guest-history'
 import { cartTotals, useTakeawayCart } from '../../lib/takeaway-cart'
 import { BranchMapSection } from './BranchMapSection'
 import { SiteMenuShowcase } from './SiteMenuShowcase'
@@ -17,6 +18,7 @@ type WebsiteProps = { branch?: WebsiteBranch }
 export function WebsiteHeader({ branch }: WebsiteProps) {
   const [scrolled, setScrolled] = useState(false)
   const [customerSession, setCustomerSession] = useState<CustomerSession | null>(getCustomerSession)
+  const guestHistory = useGuestHistory()
   const { branches: liveBranches } = usePublicWebsiteBranches()
   const cart = useTakeawayCart()
   const cartCount = cartTotals(cart).totalCount
@@ -84,9 +86,16 @@ export function WebsiteHeader({ branch }: WebsiteProps) {
             <span>{cartCount}</span>
           </Link>
         )}
-        <Link className="sv-account-link" to="/tai-khoan" aria-label="Tài khoản hội viên">
+        <Link
+          className="sv-account-link"
+          to={!customerSession && guestHistory.totalCount > 0 ? '/tai-khoan#lich-su-thiet-bi' : '/tai-khoan'}
+          aria-label={!customerSession && guestHistory.totalCount > 0 ? `Tài khoản & Lịch sử (${guestHistory.totalCount})` : 'Tài khoản hội viên'}
+        >
           <User size={15} />
           <span>{customerSession?.customer?.fullName?.split(' ').slice(-1)[0] || 'Tài khoản'}</span>
+          {!customerSession && guestHistory.totalCount > 0 && (
+            <em className="sv-history-badge">{guestHistory.totalCount}</em>
+          )}
         </Link>
         <Link className="sv-button sv-button--small" to={booking}>Đặt bàn</Link>
         <button className="sv-menu-toggle" onClick={() => menu.current?.showModal()} aria-label="Mở menu"><Menu size={25}/></button>

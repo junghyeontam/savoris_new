@@ -7,6 +7,7 @@ import type { PublicBranchResponse, ReservationResponse, SlotAvailability } from
 import { branchLabel, formatBranchAddress, getBranches, type PublicBranch } from '../api/site'
 import { findWebsiteBranch } from '../content/website'
 import { ErrorNotice, Loading } from '../components/Feedback'
+import { saveGuestReservation, useGuestHistory } from '../lib/guest-history'
 import { VN_PHONE_ERROR, isValidVnPhone, normalizeVnPhone } from '../lib/phone'
 import { readIntInput } from '../lib/number-input'
 import './booking-page.css'
@@ -30,6 +31,7 @@ export function BookingPage() {
   const [params] = useSearchParams()
   const requestedBranch = params.get('chi-nhanh') ?? ''
   const customerSession = getCustomerSession()
+  const guestHistory = useGuestHistory()
   const [branches, setBranches] = useState<Branch[]>([])
   const [branchId, setBranchId] = useState<number | null>(null)
   const [date, setDate] = useState(today)
@@ -125,6 +127,17 @@ export function BookingPage() {
       const result = liveCustomer?.accessToken && typeof postWithHeaders === 'function'
         ? await postWithHeaders<ReservationResponse>('/reservations/guest', payload, { Authorization: `Bearer ${liveCustomer.accessToken}` })
         : await post<ReservationResponse>('/reservations/guest', payload)
+      if (!liveCustomer) {
+        saveGuestReservation(result, {
+          branchName: branch ? branchLabel(branch) : undefined,
+          branchAddress: branch?.address ? formatBranchAddress(branch.address, branch.city) : undefined,
+          fallbackDate: slot,
+          fallbackGuests: guestCount,
+          fallbackName: guestName.trim(),
+          fallbackPhone: normalizeVnPhone(guestPhone),
+          fallbackNotes: notes.trim() || undefined,
+        })
+      }
       setConfirmed(result)
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Chưa gửi được yêu cầu đặt bàn') }
     finally { setSending(false) }
@@ -145,7 +158,14 @@ export function BookingPage() {
         <header>
           <div className="booking-header-inner">
             <Link to="/" className="venue-brand">SAVORIS</Link>
-            <Link to="/" className="booking-back">← Trang chủ</Link>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+              {!hasSession && guestHistory.totalCount > 0 && (
+                <Link to="/tai-khoan#lich-su-thiet-bi" className="booking-back">
+                  Lịch sử đã đặt ({guestHistory.totalCount})
+                </Link>
+              )}
+              <Link to="/" className="booking-back">← Trang chủ</Link>
+            </div>
           </div>
         </header>
         <section className="booking-confirm-shell" aria-labelledby="booking-confirm-title">
@@ -211,8 +231,8 @@ export function BookingPage() {
                 </>
               ) : (
                 <>
-                  <Link className="venue-button" to="/">Về trang chủ</Link>
-                  <Link className="venue-button venue-button--ghost" to="/#chi-nhanh">Xem chi nhánh</Link>
+                  <Link className="venue-button" to="/tai-khoan#lich-su-thiet-bi">Xem lịch sử đặt của tôi</Link>
+                  <Link className="venue-button venue-button--ghost" to="/">Về trang chủ</Link>
                 </>
               )}
               <button
@@ -240,7 +260,14 @@ export function BookingPage() {
     <header>
       <div className="booking-header-inner">
         <Link to="/" className="venue-brand">SAVORIS</Link>
-        <Link to="/" className="booking-back">← Trang chủ</Link>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          {!customerSession && guestHistory.totalCount > 0 && (
+            <Link to="/tai-khoan#lich-su-thiet-bi" className="booking-back">
+              Lịch sử đã đặt ({guestHistory.totalCount})
+            </Link>
+          )}
+          <Link to="/" className="booking-back">← Trang chủ</Link>
+        </div>
       </div>
     </header>
     <div className="booking-layout">

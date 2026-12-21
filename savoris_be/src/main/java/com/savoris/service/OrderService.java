@@ -51,6 +51,8 @@ public interface OrderService {
     OrderResponse requestVoid(Integer staffId, Integer orderId, Integer itemId, String reason);
     /** The manager's decision on a void request: cancel the dish, or put it back where it was */
     void decideVoid(Integer deciderId, ApprovalRequestEntity request, boolean approved);
+    /** Kitchen/bar confirms or rejects a cashier's void request before the dish is marked READY */
+    com.savoris.dto.response.KitchenTicketResponse decideKitchenVoid(Integer staffId, Integer itemId, boolean approve, String rejectReason);
     /** Cashier's discount in percent; above the branch threshold it waits for the manager instead */
     OrderResponse applyManualDiscount(Integer staffId, Integer orderId, BigDecimal percent, String reason);
     /** A discount the manager approved */

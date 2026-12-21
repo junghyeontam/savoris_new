@@ -1,7 +1,8 @@
 import { Award, CalendarDays, Eye, EyeOff, ExternalLink, LockKeyhole, LogOut, Mail, Phone, ReceiptText, RefreshCw, ShoppingBag, User, UtensilsCrossed, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
+import { subscribeCustomerEvents } from '../api/customer-events'
 import { publicBranchDisplayName } from '../api/site'
 import {
   cancelMyOrder,
@@ -20,6 +21,7 @@ import {
   type CustomerReservationSummary,
   type CustomerSession,
 } from '../api/customer-client'
+import { GuestDeviceHistorySection } from '../components/GuestDeviceHistorySection'
 import { WebsiteFooter, WebsiteHeader } from '../components/site/RestaurantWebsite'
 import { confirmDialog } from '../components/ui/Dialog'
 import { RESERVATION_STATUS_LABEL } from '../lib/access'
@@ -70,6 +72,7 @@ function initialsOf(name?: string) {
 
 export function CustomerAccountPage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams] = useSearchParams()
   const nextPath = searchParams.get('next')
   const [session, setSession] = useState<CustomerSession | null>(getCustomerSession)
@@ -88,6 +91,7 @@ export function CustomerAccountPage() {
   const [reservations, setReservations] = useState<CustomerReservationSummary[]>([])
   const [orders, setOrders] = useState<CustomerOrderSummary[]>([])
   const [loadingData, setLoadingData] = useState(false)
+  const [liveConnected, setLiveConnected] = useState(false)
   const [resMsg, setResMsg] = useState('')
   const [resErr, setResErr] = useState('')
   const [cancellingId, setCancellingId] = useState<number | null>(null)
@@ -113,9 +117,16 @@ export function CustomerAccountPage() {
   useEffect(() => onCustomerSessionChange(setSession), [])
 
   useEffect(() => {
+    if (location.hash === '#lich-su-thiet-bi') {
+      const target = document.getElementById('lich-su-thiet-bi')
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        return
+      }
+    }
     window.scrollTo(0, 0)
     applySeo({ title: 'Tài khoản hội viên | Savoris', description: 'Theo dõi điểm thưởng, hạng thành viên, lịch sử đặt bàn và đánh giá món ăn tại Savoris.' })
-  }, [])
+  }, [location.hash])
 
   const loadMemberData = useCallback(async () => {
     setLoadingData(true)
@@ -148,6 +159,21 @@ export function CustomerAccountPage() {
     setEditEmail(session.customer.email ?? '')
     void loadMemberData()
   }, [session?.customer.id, loadMemberData])
+
+  useEffect(() => {
+    if (!session?.accessToken || typeof subscribeCustomerEvents !== 'function') {
+      setLiveConnected(false)
+      return
+    }
+    return subscribeCustomerEvents(
+      '/customer/me/events',
+      () => { void loadMemberData() },
+      {
+        bearerToken: session.accessToken,
+        onConnection: setLiveConnected,
+      },
+    )
+  }, [session?.accessToken, loadMemberData])
 
   async function handleCancelReservation(r: CustomerReservationSummary) {
     const ok = await confirmDialog({
@@ -281,46 +307,49 @@ export function CustomerAccountPage() {
       <main id="sv-main" className="svc-main">
         <div className="svc-shell">
           {!customer ? (
-            <section className="svc-auth-wrap" aria-label="Tài khoản khách hàng">
-              <span className="sv-eyebrow">HỘI VIÊN SAVORIS</span>
-              <h1>{authMode === 'login' ? <>Chào mừng <em>trở lại.</em></> : <>Trở thành <em>hội viên.</em></>}</h1>
-              <p className="svc-auth-lead">
-                Tích điểm tự động theo hạng thành viên, theo dõi lịch sử đặt bàn và chia sẻ đánh giá về những món ăn bạn yêu thích.
-              </p>
-              <div className="svc-tabs svc-tabs--auth" role="tablist">
-                <button type="button" role="tab" aria-selected={authMode === 'login'} className={authMode === 'login' ? 'is-active' : ''} onClick={() => { setAuthMode('login'); setAuthError('') }}>Đăng nhập</button>
-                <button type="button" role="tab" aria-selected={authMode === 'register'} className={authMode === 'register' ? 'is-active' : ''} onClick={() => { setAuthMode('register'); setAuthError('') }}>Đăng ký</button>
-              </div>
-              {authError && <div className="svc-alert" role="alert" style={{ marginBottom: 16 }}>{authError}</div>}
-              <form className="svc-form" onSubmit={submitAuth}>
-                {authMode === 'register' && (
+            <div className="svc-guest-grid">
+              <section className="svc-auth-wrap" aria-label="Tài khoản khách hàng">
+                <span className="sv-eyebrow">HỘI VIÊN SAVORIS</span>
+                <h1>{authMode === 'login' ? <>Chào mừng <em>trở lại.</em></> : <>Trở thành <em>hội viên.</em></>}</h1>
+                <p className="svc-auth-lead">
+                  Tích điểm tự động theo hạng thành viên, theo dõi lịch sử đặt bàn và chia sẻ đánh giá về những món ăn bạn yêu thích.
+                </p>
+                <div className="svc-tabs svc-tabs--auth" role="tablist">
+                  <button type="button" role="tab" aria-selected={authMode === 'login'} className={authMode === 'login' ? 'is-active' : ''} onClick={() => { setAuthMode('login'); setAuthError('') }}>Đăng nhập</button>
+                  <button type="button" role="tab" aria-selected={authMode === 'register'} className={authMode === 'register' ? 'is-active' : ''} onClick={() => { setAuthMode('register'); setAuthError('') }}>Đăng ký</button>
+                </div>
+                {authError && <div className="svc-alert" role="alert" style={{ marginBottom: 16 }}>{authError}</div>}
+                <form className="svc-form" onSubmit={submitAuth}>
+                  {authMode === 'register' && (
+                    <label className="svc-field">
+                      <span>Họ và tên</span>
+                      <input required minLength={2} value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Nhập họ và tên" />
+                    </label>
+                  )}
                   <label className="svc-field">
-                    <span>Họ và tên</span>
-                    <input required minLength={2} value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Nhập họ và tên" />
+                    <span>Số điện thoại</span>
+                    <input required type="tel" maxLength={15} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Nhập số điện thoại" />
                   </label>
-                )}
-                <label className="svc-field">
-                  <span>Số điện thoại</span>
-                  <input required type="tel" maxLength={15} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Nhập số điện thoại" />
-                </label>
-                {authMode === 'register' && (
+                  {authMode === 'register' && (
+                    <label className="svc-field">
+                      <span>Email (không bắt buộc)</span>
+                      <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ban@email.com" />
+                    </label>
+                  )}
                   <label className="svc-field">
-                    <span>Email (không bắt buộc)</span>
-                    <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ban@email.com" />
+                    <span>Mật khẩu</span>
+                    <input required type="password" minLength={authMode === 'register' ? 8 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={authMode === 'register' ? 'Ít nhất 8 ký tự, gồm chữ và số' : 'Nhập mật khẩu'} />
                   </label>
-                )}
-                <label className="svc-field">
-                  <span>Mật khẩu</span>
-                  <input required type="password" minLength={authMode === 'register' ? 8 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={authMode === 'register' ? 'Ít nhất 8 ký tự, gồm chữ và số' : 'Nhập mật khẩu'} />
-                </label>
-                <button type="submit" className="svc-btn svc-btn--primary svc-btn--full" disabled={authBusy}>
-                  {authBusy ? 'Đang xử lý…' : authMode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản hội viên'}
-                </button>
-              </form>
-              <p className="svc-note">
-                Nếu bạn đã từng đặt bàn hoặc dùng bữa tại Savoris bằng số điện thoại này, đăng ký cùng SĐT sẽ tự động liên kết điểm thưởng và lịch sử cũ của bạn.
-              </p>
-            </section>
+                  <button type="submit" className="svc-btn svc-btn--primary svc-btn--full" disabled={authBusy}>
+                    {authBusy ? 'Đang xử lý…' : authMode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản hội viên'}
+                  </button>
+                </form>
+                <p className="svc-note">
+                  Nếu bạn đã từng đặt bàn hoặc dùng bữa tại Savoris bằng số điện thoại này, đăng ký cùng SĐT sẽ tự động liên kết điểm thưởng và lịch sử cũ của bạn.
+                </p>
+              </section>
+              <GuestDeviceHistorySection />
+            </div>
           ) : (
             <>
               <section className="svc-member-card" aria-label="Thông tin hội viên">
@@ -395,7 +424,10 @@ export function CustomerAccountPage() {
               {tab === 'reservations' && (
                 <>
                   <div className="svc-section-bar">
-                    <span className="svc-section-hint">Lịch sử tự động liên kết theo tài khoản và số điện thoại {customer.phone}.</span>
+                    <span className="svc-section-hint">
+                      Lịch sử tự động liên kết theo tài khoản và số điện thoại {customer.phone}.
+                      {liveConnected && <span className="svc-live-pill">● Trực tiếp</span>}
+                    </span>
                     <button type="button" className="svc-btn svc-btn--ghost svc-btn--sm" onClick={() => void loadMemberData()} disabled={loadingData}>
                       <RefreshCw size={13} /> Làm mới
                     </button>
@@ -456,7 +488,10 @@ export function CustomerAccountPage() {
               {tab === 'orders' && (
                 <>
                   <div className="svc-section-bar">
-                    <span className="svc-section-hint">Bao gồm đơn dùng tại bàn và đơn đặt mang về liên kết với SĐT {customer.phone}.</span>
+                    <span className="svc-section-hint">
+                      Bao gồm đơn dùng tại bàn và đơn đặt mang về liên kết với SĐT {customer.phone}.
+                      {liveConnected && <span className="svc-live-pill">● Trực tiếp</span>}
+                    </span>
                     <button type="button" className="svc-btn svc-btn--ghost svc-btn--sm" onClick={() => void loadMemberData()} disabled={loadingData}>
                       <RefreshCw size={13} /> Làm mới
                     </button>

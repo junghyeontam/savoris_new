@@ -25,6 +25,10 @@ public class OrderItemResponse {
     private OrderItemStatus status;
     private String notes;
     private String cancelReason;
+    private String voidReason;
+    private String voidDecision;
+    private String voidRejectReason;
+    private LocalDateTime voidDecidedAt;
     // When the kitchen finished it (ready-made: when ordered), to remind the cashier of food waiting to be collected
     private LocalDateTime readyAt;
     // Kitchen or bar
@@ -40,7 +44,8 @@ public class OrderItemResponse {
     public static OrderItemResponse from(OrderItemEntity entity) {
         return new OrderItemResponse(entity.getId(), entity.getOrderId(), entity.getMenuItemId(), entity.getItemName(),
             entity.getUnitPrice(), entity.getQuantity(), entity.getAmount(), entity.getStatus(), entity.getNote(),
-            entity.getCancelReason(), entity.getReadyAt(), entity.getStation(), !Boolean.FALSE.equals(entity.getNeedsKitchen()),
+            entity.getCancelReason(), entity.getVoidReason(), entity.getVoidDecision(), entity.getVoidRejectReason(),
+            entity.getVoidDecidedAt(), entity.getReadyAt(), entity.getStation(), !Boolean.FALSE.equals(entity.getNeedsKitchen()),
             entity.getAllergyNote(), openIssue(entity) ? entity.getIssueType() : null, openIssue(entity) ? entity.getIssueNote() : null,
             openIssue(entity) ? entity.getIssueReportedAt() : null);
     }

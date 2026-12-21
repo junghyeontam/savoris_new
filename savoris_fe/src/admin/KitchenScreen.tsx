@@ -19,6 +19,12 @@ interface Ticket extends KitchenTicketResponse {
   priority?: 'NORMAL' | 'LATE' | 'ISSUE'
 }
 
+const VOID_REJECT_REASONS = [
+  'Đang chế biến gần xong',
+  'Đã thả chảo, không kịp dừng',
+  'Món sắp ra đĩa',
+] as const
+
 export const ISSUE_LABEL: Record<IssueType, string> = {
   OUT_OF_STOCK: 'Thiếu nguyên liệu', DELAYED: 'Sẽ chậm', CANNOT_PREPARE: 'Không làm được', OTHER: 'Vấn đề khác',
 }
@@ -40,6 +46,10 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
   const [sound, setSound] = useState(true)
   const [busy, setBusy] = useState<number | null>(null)
   const [busyIssueId, setBusyIssueId] = useState<number | null>(null)
+  const [busyVoidId, setBusyVoidId] = useState<number | null>(null)
+  const [rejectVoidFor, setRejectVoidFor] = useState<number | null>(null)
+  const [rejectReasonPreset, setRejectReasonPreset] = useState<string>(VOID_REJECT_REASONS[0])
+  const [rejectReasonCustom, setRejectReasonCustom] = useState('')
   const [busyMenuId, setBusyMenuId] = useState<number | null>(null)
   const [issueFor, setIssueFor] = useState<number | null>(null)
   const [showMenu, setShowMenu] = useState(false)
@@ -88,8 +98,9 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
       }
       if (known.current && works && soundRef.current) {
         const hasNewPending = queue.some((t) => t.itemId != null && !known.current!.has(t.itemId) && t.status === 'PENDING')
+        const hasNewVoidReq = queue.some((t) => t.itemId != null && t.status === 'VOID_REQUESTED' && known.current!.get(t.itemId) !== 'VOID_REQUESTED')
         const hasNewCancelled = queue.some((t) => t.itemId != null && t.status === 'CANCELLED' && known.current!.get(t.itemId) !== 'CANCELLED')
-        if (hasNewPending || hasNewCancelled) ring()
+        if (hasNewPending || hasNewVoidReq || hasNewCancelled) ring()
       }
       known.current = nextKnown
       setTickets(queue); setLoad(l)
@@ -169,6 +180,45 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
     finally { setBusyIssueId(null) }
   }
 
+  async function decideVoid(t: Ticket, approve: boolean, reason?: string) {
+    if (!t.itemId || busyVoidId) return
+    const cleanReason = approve ? undefined : (reason ?? (rejectReasonPreset === 'OTHER' ? rejectReasonCustom.trim() : rejectReasonPreset))
+    if (!approve && (!cleanReason || cleanReason.length < 2)) {
+      toast('Vui lòng chọn hoặc nhập lý do từ chối hủy món', true)
+      return
+    }
+    setBusyVoidId(t.itemId)
+    try {
+      await put(`/kitchen/items/${t.itemId}/void-decision`, { approve, reason: cleanReason })
+      try {
+        const ch = new BroadcastChannel('savoris-kitchen')
+        ch.postMessage({
+          type: 'VOID_DECISION',
+          itemId: t.itemId,
+          approve,
+          reason: cleanReason,
+          itemName: t.itemName,
+          quantity: t.quantity,
+          orderType: t.orderType,
+          tableName: t.tableName,
+          orderCode: t.orderCode,
+          tableId: t.tableId,
+        })
+        ch.close()
+      } catch { /* BroadcastChannel unavailable */ }
+      setRejectVoidFor(null)
+      setRejectReasonPreset(VOID_REJECT_REASONS[0])
+      setRejectReasonCustom('')
+      toast(approve ? `Đã xác nhận hủy ${t.itemName}` : `Đã từ chối hủy ${t.itemName} và báo thu ngân`)
+      await refresh()
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'Không xử lý được yêu cầu hủy món', true)
+      await refresh()
+    } finally {
+      setBusyVoidId(null)
+    }
+  }
+
   async function resolve(t: Ticket) {
     if (!t.itemId || busyIssueId) return
     setBusyIssueId(t.itemId)
@@ -189,6 +239,7 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
   }
 
   const dismissedSet = useMemo(() => new Set(dismissedCancelled), [dismissedCancelled])
+  const voidRequests = useMemo(() => tickets.filter((t) => t.status === 'VOID_REQUESTED'), [tickets])
   const visibleCancelled = useMemo(
     () => tickets.filter((t) => t.status === 'CANCELLED' && t.itemId != null && !dismissedSet.has(t.itemId)),
     [tickets, dismissedSet],
@@ -289,6 +340,10 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
       </div>
     </section>}
 
+    {voidRequests.length > 0 && <section className="ad-kds-rush" aria-label="Yêu cầu hủy món từ thu ngân" style={{ background: '#fffbeb', borderColor: '#f59e0b', color: '#92400e' }}>
+      <AlertTriangle size={16} /> Có {voidRequests.length} yêu cầu hủy món từ thu ngân — vui lòng bấm Xác nhận hủy hoặc Từ chối bên dưới.
+    </section>}
+
     {visibleCancelled.length > 0 && <section className="ad-kds-rush" aria-label="Món vừa báo hủy" style={{ background: '#fef2f2', borderColor: '#fecaca', color: '#991b1b' }}>
       <Ban size={16} /> Có {visibleCancelled.length} món vừa báo hủy — ngừng chế biến các món đánh dấu ĐÃ HỦY bên dưới.
     </section>}
@@ -316,34 +371,95 @@ export function KitchenScreen({ branchId: forBranch, viewOnly: forcedView }: { b
           </header>
           <ul>{items.map((t) => {
             const isCancelled = t.status === 'CANCELLED'
-            return <li key={t.itemId} className={`is-${t.status?.toLowerCase()}${t.priority === 'LATE' && !isCancelled ? ' is-late' : ''}${t.priority === 'ISSUE' && !isCancelled ? ' is-issue' : ''}`} style={isCancelled ? { background: '#fef2f2', borderRadius: 8, padding: '8px 10px', border: '1px solid #fecaca' } : undefined}>
+            const isVoidReq = t.status === 'VOID_REQUESTED'
+            const isRejecting = rejectVoidFor === t.itemId
+            return <li key={t.itemId} className={`is-${t.status?.toLowerCase()}${t.priority === 'LATE' && !isCancelled ? ' is-late' : ''}${t.priority === 'ISSUE' && !isCancelled ? ' is-issue' : ''}`} style={isCancelled ? { background: '#fef2f2', borderRadius: 8, padding: '8px 10px', border: '1px solid #fecaca' } : isVoidReq ? { background: '#fffbeb', borderRadius: 8, padding: '8px 10px', border: '1px solid #fcd34d' } : undefined}>
             <div className="ad-ticket-dish">
               <span style={isCancelled ? { textDecoration: 'line-through', color: '#991b1b' } : undefined}><b>{t.quantity} ×</b> {t.itemName}</span>
+              {isVoidReq && <span className="ap-status" style={{ marginLeft: 6, fontSize: 11, background: '#d97706', color: '#fff', fontWeight: 700 }}>YÊU CẦU HỦY</span>}
               {isCancelled && <span className="ap-status" style={{ marginLeft: 6, fontSize: 11, background: '#dc2626', color: '#fff', fontWeight: 700 }}>ĐÃ HỦY</span>}
               {station === 'ALL' && t.station && <span className="ap-status" style={{ marginLeft: 6, fontSize: 11 }}>{t.station === 'BAR' ? 'Bar' : 'Bếp'}</span>}
-              {!isCancelled && t.priority === 'LATE' && <em className="ad-void">Trễ</em>}
+              {!isCancelled && !isVoidReq && t.priority === 'LATE' && <em className="ad-void">Trễ</em>}
               {!isCancelled && t.allergyNote && <em className="ad-void" role="note">⚠ Dị ứng: {t.allergyNote}</em>}
               {!isCancelled && t.note && <em>{t.note}</em>}
-              {!isCancelled && t.issueType && <em className="ad-void">{ISSUE_LABEL[t.issueType]}{t.issueNote ? `: ${t.issueNote}` : ''}</em>}
+              {!isCancelled && !isVoidReq && t.issueType && <em className="ad-void">{ISSUE_LABEL[t.issueType]}{t.issueNote ? `: ${t.issueNote}` : ''}</em>}
+              {isVoidReq && (
+                <em className="ad-void" style={{ color: '#b45309' }}>
+                  Thu ngân báo hủy{t.voidReason ? `: ${t.voidReason}` : ''}
+                </em>
+              )}
               {isCancelled && (
                 <em className="ad-void" style={{ color: '#b91c1c' }}>
                   Thu ngân đã hủy{t.cancelReason || t.voidReason ? `: ${t.cancelReason || t.voidReason}` : ''}{t.updatedAt ? ` · ${clock(t.updatedAt)}` : ''}
                 </em>
               )}
-              {works && !isCancelled && t.status !== 'VOID_REQUESTED' && !t.issueType && (issueFor === t.itemId
+              {works && !isCancelled && !isVoidReq && !t.issueType && (issueFor === t.itemId
                 ? <span className="ad-row">{(Object.keys(ISSUE_LABEL) as IssueType[]).map((k) => <button key={k} className="ap-text-button" onClick={() => void report(t, k)}>{ISSUE_LABEL[k]}</button>)}<button className="ap-text-button" onClick={() => setIssueFor(null)}>Đóng</button></span>
                 : <button className="ap-text-button" aria-label={`Báo sự cố ${t.itemName}`} onClick={() => setIssueFor(t.itemId!)}><AlertTriangle size={14} /> Báo sự cố</button>)}
-              {t.status === 'VOID_REQUESTED' && <em className="ad-void">Chờ quản lý duyệt hủy: {t.voidReason}</em>}
+              {works && isVoidReq && isRejecting && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8, alignItems: 'center' }}>
+                  <select
+                    aria-label={`Lý do từ chối hủy ${t.itemName}`}
+                    value={rejectReasonPreset}
+                    onChange={(e) => setRejectReasonPreset(e.target.value)}
+                    style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6, border: '1px solid #d1d5db' }}
+                  >
+                    {VOID_REJECT_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
+                    <option value="OTHER">Lý do khác</option>
+                  </select>
+                  {rejectReasonPreset === 'OTHER' && (
+                    <input
+                      type="text"
+                      placeholder="Nhập lý do từ chối…"
+                      value={rejectReasonCustom}
+                      onChange={(e) => setRejectReasonCustom(e.target.value)}
+                      style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6, border: '1px solid #d1d5db' }}
+                    />
+                  )}
+                  <button
+                    type="button"
+                    className="ap-primary"
+                    style={{ fontSize: 12, padding: '4px 10px' }}
+                    disabled={busyVoidId === t.itemId || (rejectReasonPreset === 'OTHER' && !rejectReasonCustom.trim())}
+                    onClick={() => void decideVoid(t, false)}
+                  >
+                    Gửi từ chối
+                  </button>
+                  <button type="button" className="ap-text-button" onClick={() => setRejectVoidFor(null)}>Đóng</button>
+                </div>
+              )}
             </div>
             {isCancelled
               ? <button type="button" className="ap-secondary" style={{ fontSize: 12, padding: '6px 10px', whiteSpace: 'nowrap' }} onClick={() => t.itemId != null && dismissCancelled(t.itemId)}>
                 <Check size={14} /> Đã hiểu
               </button>
-              : works && t.status !== 'VOID_REQUESTED'
-                ? <button type="button" className="ad-done" disabled={busy === t.itemId} onClick={() => void step(t)}>
-                  <Check size={15} /> Ra món
-                </button>
-                : <span className="ad-ticket-state">{t.status === 'PENDING' || t.status === 'COOKING' ? 'Chờ ra món' : ''}</span>}
+              : isVoidReq
+                ? (works ? (
+                  <div style={{ display: 'flex', gap: 6, flexShrink: 0, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      style={{ fontSize: 12, padding: '6px 10px', background: '#dc2626', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600 }}
+                      disabled={busyVoidId === t.itemId}
+                      onClick={() => void decideVoid(t, true)}
+                    >
+                      <Check size={14} /> Xác nhận hủy
+                    </button>
+                    <button
+                      type="button"
+                      className="ap-secondary"
+                      style={{ fontSize: 12, padding: '6px 10px' }}
+                      disabled={busyVoidId === t.itemId}
+                      onClick={() => { setRejectVoidFor(isRejecting ? null : t.itemId!); setRejectReasonPreset(VOID_REJECT_REASONS[0]); setRejectReasonCustom('') }}
+                    >
+                      <Ban size={14} /> Từ chối
+                    </button>
+                  </div>
+                ) : <span className="ad-ticket-state">Chờ bếp xác nhận hủy</span>)
+                : works
+                  ? <button type="button" className="ad-done" disabled={busy === t.itemId} onClick={() => void step(t)}>
+                    <Check size={15} /> Ra món
+                  </button>
+                  : <span className="ad-ticket-state">{t.status === 'PENDING' || t.status === 'COOKING' ? 'Chờ ra món' : ''}</span>}
           </li>})}</ul>
         </article>
       })}

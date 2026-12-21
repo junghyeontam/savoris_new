@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom'
 import { readMigratedStorage } from './lib/storage'
 import { abortAllEventStreams, apiUrl, get, getSession, getSessionEpoch, onSessionChange, post, saveSession, sessionFromAuth, type Session } from './api/client'
 import type { AuthResponse, BranchResponse, StaffResponse } from './api/types'
-import { canFrom, isChainWide, type Can } from './lib/access'
+import { canFrom, homePath, isChainWide, type Can } from './lib/access'
 
 interface AuthState {
   session: Session | null
@@ -30,10 +30,25 @@ const AuthContext = createContext<AuthState | null>(null)
 const BRANCH_KEY = 'savoris.branch'
 const LEGACY_BRANCH_KEY = 'dinechain.branch'
 
+// Login page of the restaurant's own people; guests use the root of the site
+export const STAFF = '/nha-hang'
+
+const STAFF_PREFIXES = ['/admin', '/quanly', '/quan-ly', '/thungan', '/thu-ngan', '/bep', '/nha-hang', '/phuc-vu']
+const LOGIN_ROUTES = new Set([
+  `${STAFF}/dang-nhap`,
+  '/admin/login',
+  '/admin/dang-nhap',
+  '/quanly/dang-nhap',
+  '/quan-ly/dang-nhap',
+  '/thungan/dang-nhap',
+  '/thu-ngan/dang-nhap',
+  '/bep/dang-nhap',
+])
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
-  const isLoginRoute = pathname === `${STAFF}/dang-nhap` || pathname === '/admin/login'
-  const requiresAuth = !isLoginRoute && (pathname.startsWith('/admin') || pathname.startsWith('/nha-hang') || pathname.startsWith('/phuc-vu'))
+  const isLoginRoute = LOGIN_ROUTES.has(pathname)
+  const requiresAuth = !isLoginRoute && STAFF_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))
   const [session, setSession] = useState<Session | null>(getSession())
   const [authLoading, setAuthLoading] = useState(() => requiresAuth && !getSession())
   const [branches, setBranches] = useState<BranchResponse[]>([])
@@ -139,9 +154,6 @@ export function useOptionalAuth() {
   return useContext(AuthContext)
 }
 
-// Login page of the restaurant's own people; guests use the root of the site
-export const STAFF = '/nha-hang'
-
 export const can = {
   owner: (r?: string) => r === 'OWNER',
   branchAdmin: (r?: string) => r === 'OWNER',
@@ -154,9 +166,14 @@ export const can = {
 }
 
 export function homeFor(role?: string): string {
-  if (role === 'OWNER' || role === 'BRANCH_MANAGER') return '/admin/overview'
-  if (role === 'CASHIER') return '/admin/pos'
-  if (role === 'KITCHEN') return '/admin/kitchen'
+  if (role === 'OWNER') return '/admin/overview'
+  if (role === 'BRANCH_MANAGER') return '/quanly/overview'
+  if (role === 'CASHIER') return '/thungan/pos'
+  if (role === 'KITCHEN') return '/bep/kitchen'
   return '/admin/overview'
+}
+
+export function homeForCan(canMap: Can, role?: string): string {
+  return homePath(canMap, role)
 }
 

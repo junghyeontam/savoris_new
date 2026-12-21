@@ -38,6 +38,9 @@ public interface ReservationService {
     /** Public: create a reservation from the guest-facing booking form (no customerId needed). */
     ReservationResponse createGuestReservation(GuestReservationRequest request);
 
+    /** Public: lookup a guest reservation by id + exact matching phone (for unauthenticated localStorage history refresh). */
+    ReservationResponse getGuestReservation(Integer reservationId, String phone);
+
     ReservationResponse updateReservation(Integer staffId, Integer reservationId, UpdateReservationRequest request);
 
     /** Seats the party: opens the dining session of the table and links it to the booking */

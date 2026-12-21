@@ -236,7 +236,10 @@ class ConsolidatedRolesAndWebSyncTest extends IntegrationTestSupport {
         mockMvc.perform(get("/public/takeaway-orders/" + token))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.takeawayStage").value("READY_FOR_PICKUP"));
-        mockMvc.perform(put("/orders/" + orderId + "/takeaway/handover").with(as(cashier)))
+        mockMvc.perform(put("/orders/" + orderId + "/takeaway/dispatch").with(as(cashier)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.takeawayStage").value("HANDED_OVER"));
+        mockMvc.perform(post("/public/takeaway-orders/" + token + "/confirm-received"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("COMPLETED"));
 

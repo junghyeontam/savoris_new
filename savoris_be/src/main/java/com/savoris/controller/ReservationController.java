@@ -172,6 +172,23 @@ public class ReservationController {
                 .body(reservationService.createGuestReservation(request));
     }
 
+    @GetMapping("/guest/{reservationId}")
+    @Operation(summary = "Tra cứu trạng thái lịch đặt bàn cho khách chưa đăng nhập", description = "Yêu cầu khớp chính xác mã đặt bàn và số điện thoại đã đặt")
+    public ResponseEntity<ReservationResponse> getGuestReservation(
+            @PathVariable Integer reservationId,
+            @RequestParam String phone) {
+        return ResponseEntity.ok(reservationService.getGuestReservation(reservationId, phone));
+    }
+
+    @GetMapping(path = "/guest/{reservationId}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @Operation(summary = "Luồng cập nhật trạng thái đặt bàn realtime cho khách (SSE)", description = "Yêu cầu khớp chính xác mã đặt bàn và số điện thoại đã đặt")
+    public SseEmitter guestReservationEvents(
+            @PathVariable Integer reservationId,
+            @RequestParam String phone) {
+        reservationService.getGuestReservation(reservationId, phone);
+        return liveEvents.subscribe(LiveEvents.reservation(reservationId));
+    }
+
     @PutMapping("/{reservationId}")
     @PreAuthorize(Can.RESERVATION_MANAGE)
     @Operation(summary = "Đổi đặt bàn", description = "Giờ hẹn, số khách, ghi chú")

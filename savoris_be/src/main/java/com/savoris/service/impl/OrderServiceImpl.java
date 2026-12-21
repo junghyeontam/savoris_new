@@ -687,6 +687,10 @@ public class OrderServiceImpl implements OrderService {
         if (order.getType() != OrderType.TAKEAWAY) {
             throw new AppException(ErrorCode.INVALID_STATE, "Chỉ áp dụng bàn giao cho đơn mang về");
         }
+        if ("WEB_TAKEAWAY".equals(order.getOrderSource()) || order.getTakeawayStage() == TakeawayStage.HANDED_OVER) {
+            throw new AppException(ErrorCode.INVALID_STATE,
+                "Đơn mang về đặt trực tuyến cần khách hàng xác nhận đã nhận hàng hoặc hệ thống tự hoàn tất sau 2 giờ");
+        }
         List<OrderItemEntity> items = orderItemRepository.findByOrderId(orderId);
         requireAllDishesPrepared(order, items);
         if (!paymentRepository.existsByOrderIdAndStatus(orderId, PaymentStatus.PAID)) {
@@ -827,8 +831,9 @@ public class OrderServiceImpl implements OrderService {
         return phone.substring(0, 3) + "****" + phone.substring(phone.length() - 3);
     }
 
-    // Kitchen/bar and ready-made unserved items can be cancelled directly without manager approval.
-    // Paid or served items cannot be cancelled here (use refund for paid orders).
+    // Ready-made unserved items (or READY items) cancel directly.
+    // Kitchen/bar dishes still awaiting preparation (PENDING / COOKING) send a void request (VOID_REQUESTED)
+    // to the kitchen screen so the chef confirms or rejects before money is removed.
     @Override
     @Transactional
     public OrderResponse cancelItem(Integer staffId, Integer orderId, Integer itemId, String reason) {
@@ -843,17 +848,39 @@ public class OrderServiceImpl implements OrderService {
             throw new AppException(ErrorCode.INVALID_STATE, item.getItemName() + " is already " + from);
         }
         if (from == OrderItemStatus.VOID_REQUESTED) {
-            throw new AppException(ErrorCode.INVALID_STATE, "Món đang có yêu cầu chờ quản lý duyệt hủy");
+            throw new AppException(ErrorCode.INVALID_STATE, "Món đang chờ bếp xác nhận hủy");
         }
-        // Compare-and-set: whoever changes the dish at this very moment, one of the two loses cleanly
-        if (orderItemRepository.transition(itemId, from, OrderItemStatus.CANCELLED, LocalDateTime.now()) == 0) {
+        String cleanReason = reason != null && !reason.isBlank() ? reason.trim() : "Huỷ tại quầy";
+        LocalDateTime now = LocalDateTime.now();
+
+        // Kitchen/bar dish not yet marked READY -> send to kitchen for confirm/reject
+        if (Boolean.TRUE.equals(item.getNeedsKitchen())
+            && (from == OrderItemStatus.PENDING || from == OrderItemStatus.COOKING)) {
+            if (orderItemRepository.transition(itemId, from, OrderItemStatus.VOID_REQUESTED, now) == 0) {
+                throw new AppException(ErrorCode.INVALID_STATE, item.getItemName() + " vừa được bếp cập nhật, vui lòng thử lại");
+            }
+            OrderItemEntity requested = orderItemRepository.findById(itemId).orElseThrow();
+            requested.setVoidReason(cleanReason);
+            requested.setVoidRequestedBy(staffId);
+            requested.setVoidDecision(null);
+            requested.setVoidRejectReason(null);
+            requested.setVoidDecidedBy(null);
+            requested.setVoidDecidedAt(null);
+            orderItemRepository.save(requested);
+            auditLogger.log(staffId, order.getBranchId(), "KITCHEN_VOID_REQUESTED", "ORDER", orderId,
+                auditLogger.json(Map.of("item", itemId, "dish", item.getItemName(), "status", from.name())),
+                auditLogger.json(Map.of("item", itemId, "status", OrderItemStatus.VOID_REQUESTED.name(), "reason", cleanReason)));
+            log.info("Requested kitchen void for {} on order {} ({})", item.getItemName(), order.getCode(), cleanReason);
+            return toResponse(order, orderItemRepository.findByOrderId(orderId));
+        }
+
+        // Compare-and-set for ready-made or READY items: cancel directly
+        if (orderItemRepository.transition(itemId, from, OrderItemStatus.CANCELLED, now) == 0) {
             throw new AppException(ErrorCode.INVALID_STATE, item.getItemName() + " changed in the meantime, try again");
         }
-        String cleanReason = reason != null && !reason.isBlank() ? reason.trim() : null;
         OrderItemEntity cancelled = orderItemRepository.findById(itemId).orElseThrow();
         cancelled.setCancelReason(cleanReason);
         orderItemRepository.save(cancelled);
-        // Ready-made items deduct stock on creation; kitchen/bar items only deduct when cooking starts
         boolean stockWasDeducted = Boolean.FALSE.equals(item.getNeedsKitchen()) || from != OrderItemStatus.PENDING;
         if (stockWasDeducted) {
             inventoryService.restockForDish(order.getBranchId(), cancelled, staffId);
@@ -865,9 +892,75 @@ public class OrderServiceImpl implements OrderService {
 
         auditLogger.log(staffId, order.getBranchId(), "ORDER_ITEM_CANCELLED", "ORDER", orderId,
             auditLogger.json(Map.of("item", itemId, "dish", item.getItemName(), "status", from.name())),
-            auditLogger.json(Map.of("item", itemId, "status", OrderItemStatus.CANCELLED.name(), "reason", cleanReason == null ? "" : cleanReason)));
+            auditLogger.json(Map.of("item", itemId, "status", OrderItemStatus.CANCELLED.name(), "reason", cleanReason)));
         log.info("Cancelled {} on order {} ({})", item.getItemName(), order.getCode(), cleanReason);
         return toResponse(order, orderItemRepository.findByOrderId(orderId));
+    }
+
+    @Override
+    @Transactional
+    public com.savoris.dto.response.KitchenTicketResponse decideKitchenVoid(Integer staffId, Integer itemId,
+                                                                            boolean approve, String rejectReason) {
+        OrderItemEntity item = orderItemRepository.findById(itemId)
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Order item not found: " + itemId));
+        OrderEntity order = orderRepository.findByIdForUpdate(item.getOrderId())
+            .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND, "Order not found: " + item.getOrderId()));
+        branchAccessGuard.check(staffId, order.getBranchId(), Permission.KITCHEN_WORK);
+        if (order.getStatus() != OrderStatus.OPEN) {
+            throw new AppException(ErrorCode.INVALID_STATE, "Order " + order.getCode() + " is already " + order.getStatus());
+        }
+        if (item.getStatus() != OrderItemStatus.VOID_REQUESTED) {
+            throw new AppException(ErrorCode.INVALID_STATE, item.getItemName() + " không ở trạng thái chờ bếp xác nhận hủy");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        OrderItemEntity updated;
+        if (approve) {
+            if (orderItemRepository.transition(itemId, OrderItemStatus.VOID_REQUESTED, OrderItemStatus.CANCELLED, now) == 0) {
+                throw new AppException(ErrorCode.INVALID_STATE, item.getItemName() + " đã thay đổi trạng thái");
+            }
+            updated = orderItemRepository.findById(itemId).orElseThrow();
+            updated.setCancelReason(updated.getVoidReason() != null ? updated.getVoidReason() : "Bếp xác nhận hủy");
+            updated.setVoidDecision("APPROVED");
+            updated.setVoidRejectReason(null);
+            updated.setVoidDecidedBy(staffId);
+            updated.setVoidDecidedAt(now);
+            orderItemRepository.save(updated);
+            if (updated.getCookedBy() != null) {
+                inventoryService.restockForDish(order.getBranchId(), updated, staffId);
+            }
+            recalculate(order);
+            if (order.getType() == OrderType.TAKEAWAY) {
+                takeawayNotifier.notifyIfReady(order);
+            }
+            auditLogger.log(staffId, order.getBranchId(), "KITCHEN_VOID_APPROVED", "ORDER", order.getId(),
+                auditLogger.json(Map.of("item", itemId, "dish", updated.getItemName(), "status", OrderItemStatus.VOID_REQUESTED.name())),
+                auditLogger.json(Map.of("item", itemId, "status", OrderItemStatus.CANCELLED.name(), "reason", updated.getCancelReason())));
+            log.info("Kitchen approved void for {} on order {}", updated.getItemName(), order.getCode());
+        } else {
+            if (rejectReason == null || rejectReason.isBlank()) {
+                throw new AppException(ErrorCode.INVALID_REQUEST, "Vui lòng chọn hoặc nhập lý do từ chối hủy món");
+            }
+            String cleanReject = rejectReason.trim();
+            OrderItemStatus backTo = item.getCookedBy() != null ? OrderItemStatus.COOKING : OrderItemStatus.PENDING;
+            if (orderItemRepository.transition(itemId, OrderItemStatus.VOID_REQUESTED, backTo, now) == 0) {
+                throw new AppException(ErrorCode.INVALID_STATE, item.getItemName() + " đã thay đổi trạng thái");
+            }
+            updated = orderItemRepository.findById(itemId).orElseThrow();
+            updated.setVoidDecision("REJECTED");
+            updated.setVoidRejectReason(cleanReject);
+            updated.setVoidDecidedBy(staffId);
+            updated.setVoidDecidedAt(now);
+            orderItemRepository.save(updated);
+            auditLogger.log(staffId, order.getBranchId(), "KITCHEN_VOID_REJECTED", "ORDER", order.getId(),
+                auditLogger.json(Map.of("item", itemId, "dish", updated.getItemName(), "status", OrderItemStatus.VOID_REQUESTED.name())),
+                auditLogger.json(Map.of("item", itemId, "status", backTo.name(), "rejectReason", cleanReject)));
+            log.info("Kitchen rejected void for {} on order {} ({})", updated.getItemName(), order.getCode(), cleanReject);
+        }
+        com.savoris.dto.response.KitchenTicketResponse ticket = com.savoris.dto.response.KitchenTicketResponse.from(updated, order, now);
+        if (order.getTableId() != null) {
+            diningTableRepository.findById(order.getTableId()).ifPresent(t -> ticket.setTableName(t.getName()));
+        }
+        return ticket;
     }
 
     @Override

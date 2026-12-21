@@ -2,7 +2,7 @@ import { Suspense, lazy, type ReactNode } from 'react'
 import { NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { Award, BarChart3, Building2, CalendarClock, CalendarDays, ChefHat, Headset, History, LayoutDashboard, LogOut, Package, ReceiptText, Settings, ShieldAlert, ShoppingBag, Soup, Star, Store, Tag, UserCheck, Users, Utensils } from 'lucide-react'
 import { STAFF, useAuth } from '../auth'
-import { MENU, ROLE_NAME, homePath, type Can } from '../lib/access'
+import { MENU, ROLE_NAME, homePath, portalPath, roleBase, type Can } from '../lib/access'
 import logo from '../assets/savoris-logo.webp'
 import '../pages/admin-portal.css'
 import './admin.css'
@@ -50,13 +50,27 @@ function StockAdminPage() {
   return <div className="ap-page"><Stock key={branchId ?? 'chain'} /></div>
 }
 
-// Pages where the owner and the accountant pick the branch (or the whole chain) in the header
-const SCOPED = ['/admin/overview', '/admin/orders', '/admin/reports', '/admin/reservations', '/admin/billing', '/admin/branch-schedule', '/admin/stock', '/admin/hr', '/admin/customers', '/admin/audit']
+// Sub-paths where the owner and branch manager pick/display the branch scope in the header
+const SCOPED_SUBPATHS = ['/overview', '/orders', '/reports', '/reservations', '/billing', '/branch-schedule', '/stock', '/hr', '/customers', '/audit']
+
+function stripPortalPrefix(pathname: string): string {
+  for (const prefix of ['/admin', '/quanly', '/thungan', '/bep']) {
+    if (pathname === prefix) return ''
+    if (pathname.startsWith(`${prefix}/`)) return pathname.slice(prefix.length)
+  }
+  return pathname
+}
 
 function SignedIn() {
-  const { session, authLoading } = useAuth()
+  const { session, authLoading, role } = useAuth()
+  const { pathname, search } = useLocation()
   if (authLoading) return <div className="ap-auth-loading" aria-busy="true">Đang xác thực…</div>
   if (!session) return <Navigate to={`${STAFF}/dang-nhap`} replace />
+  const base = roleBase(role)
+  if (pathname !== base && !pathname.startsWith(`${base}/`)) {
+    const sub = stripPortalPrefix(pathname)
+    return <Navigate to={`${base}${sub}${search}`} replace />
+  }
   return <Outlet />
 }
 
@@ -85,25 +99,28 @@ function ScopeSelector() {
 }
 
 function AdminLayout() {
-  const { session, can, logout } = useAuth()
+  const { session, role, can, logout } = useAuth()
   const { pathname } = useLocation()
   const pending = useApprovalWatcher()
   const pendingTakeaway = useTakeawayWatcher()
   const pendingReservations = useReservationWatcher()
+  const base = roleBase(role)
+  const subPath = stripPortalPrefix(pathname)
   const entries = MENU.filter((m) => m.show(can))
-  const current = MENU.find((m) => pathname.startsWith(m.to))
+  const current = MENU.find((m) => subPath.startsWith(stripPortalPrefix(m.to)))
   const groupNames = Array.from(new Set(entries.map((e) => e.group)))
   const groups = groupNames.map((g) => ({ g, items: entries.filter((e) => e.group === g) }))
-  const scoped = SCOPED.some((p) => pathname.startsWith(p))
+  const scoped = SCOPED_SUBPATHS.some((p) => subPath.startsWith(p))
   return <div className="ap-layout">
     <aside className="ap-sidebar">
-      <a className="ap-brand" href="/admin"><img src={logo} alt="Savoris" /><span>SAVORIS<small>QUẢN TRỊ HỆ THỐNG</small></span></a>
+      <a className="ap-brand" href={base}><img src={logo} alt="Savoris" /><span>SAVORIS<small>QUẢN TRỊ HỆ THỐNG</small></span></a>
       <div className="ap-side-scroll">
         {groups.map(({ g, items }) => <div key={g} className="ad-nav-group">
           <div className="ap-side-caption">{g.toLocaleUpperCase('vi')}</div>
           <nav aria-label={g}>{items.map(({ to, label, icon }) => {
             const Icon = ICONS[icon]
-            return <NavLink key={to} to={to} className={({ isActive }) => `ap-nav${isActive ? ' is-active' : ''}`}>
+            const target = portalPath(to, role)
+            return <NavLink key={target} to={target} className={({ isActive }) => `ap-nav${isActive ? ' is-active' : ''}`}>
               <Icon size={17} /><span>{label}</span>
               {to === '/admin/orders' && pendingTakeaway > 0 && <b className="ad-badge" aria-label={`${pendingTakeaway} đơn mang về chờ tiếp nhận`}>{pendingTakeaway}</b>}
               {to === '/admin/reservations' && pendingReservations > 0 && <b className="ad-badge" aria-label={`${pendingReservations} lịch đặt bàn chờ xác nhận`}>{pendingReservations}</b>}
@@ -130,46 +147,59 @@ function AdminLayout() {
 }
 
 function Home() {
-  const { can } = useAuth()
-  return <Navigate to={homePath(can)} replace />
+  const { can, role } = useAuth()
+  return <Navigate to={homePath(can, role)} replace />
 }
 
 const show = (path: string) => (can: Can) => MENU.find((m) => m.to === path)!.show(can)
 
+function PortalRoutes({ base }: { base: string }) {
+  return (
+    <Route path={base} element={<AdminLayout />}>
+      <Route index element={<Home />} />
+      <Route path="overview" element={<Allowed when={show('/admin/overview')}><OverviewPage /></Allowed>} />
+      <Route path="pos" element={<Allowed when={show('/admin/pos')}><Pos /></Allowed>} />
+      <Route path="orders" element={<Allowed when={show('/admin/orders')}><OrdersAdminPage /></Allowed>} />
+      <Route path="reports" element={<Allowed when={show('/admin/reports')}><ReportsPage /></Allowed>} />
+      <Route path="reservations" element={<Allowed when={show('/admin/reservations')}><ReservationsPage /></Allowed>} />
+      <Route path="floor" element={<Allowed when={show('/admin/floor')}><FloorPage /></Allowed>} />
+      <Route path="kitchen" element={<Allowed when={show('/admin/kitchen')}><KitchenScreen /></Allowed>} />
+      <Route path="billing" element={<Allowed when={show('/admin/billing')}><BillingPage /></Allowed>} />
+      {/* "QR & thanh toán" became "Thanh toán" */}
+      <Route path="payments" element={<Navigate to={`${base}/billing`} replace />} />
+      <Route path="stock" element={<Allowed when={show('/admin/stock')}><StockAdminPage /></Allowed>} />
+      <Route path="hr" element={<Allowed when={show('/admin/hr')}><HrPage /></Allowed>} />
+      <Route path="menu" element={<Allowed when={show('/admin/menu')}><MenuManagementPage /></Allowed>} />
+      <Route path="promotions" element={<Allowed when={show('/admin/promotions')}><PromotionsAdminPage /></Allowed>} />
+      <Route path="reviews" element={<Allowed when={show('/admin/reviews')}><ReviewsAdminPage /></Allowed>} />
+      <Route path="customers" element={<Allowed when={show('/admin/customers')}><CustomersAdminPage /></Allowed>} />
+      <Route path="branches" element={<Allowed when={show('/admin/branches')}><BranchesPage /></Allowed>} />
+      <Route path="branches/:branchId/*" element={<Allowed when={show('/admin/branches')}><BranchDetailPage /></Allowed>} />
+      <Route path="branch" element={<Navigate to={`${base}/branches`} replace />} />
+      <Route path="staff" element={<Allowed when={show('/admin/staff')}><StaffPage /></Allowed>} />
+      <Route path="branch-schedule" element={<Allowed when={show('/admin/branch-schedule')}><BranchSchedulePage /></Allowed>} />
+      <Route path="support" element={<Allowed when={show('/admin/support')}><SupportPage /></Allowed>} />
+      <Route path="audit" element={<Allowed when={show('/admin/audit')}><AuditLogPage /></Allowed>} />
+      <Route path="settings" element={<Allowed when={show('/admin/settings')}><SettingsAdminPage /></Allowed>} />
+      <Route path="users" element={<Navigate to={`${base}/staff`} replace />} />
+      <Route path="users.html" element={<Navigate to={`${base}/staff`} replace />} />
+      <Route path="*" element={<NoAccess />} />
+    </Route>
+  )
+}
+
 export function AdminApp() {
   return <Suspense fallback={<div className="ap-auth-loading" aria-busy="true">Đang tải…</div>}><Routes>
     <Route path="/admin/login" element={<Navigate to={`${STAFF}/dang-nhap`} replace />} />
+    <Route path="/admin/dang-nhap" element={<Navigate to={`${STAFF}/dang-nhap`} replace />} />
+    <Route path="/quanly/dang-nhap" element={<Navigate to={`${STAFF}/dang-nhap`} replace />} />
+    <Route path="/thungan/dang-nhap" element={<Navigate to={`${STAFF}/dang-nhap`} replace />} />
+    <Route path="/bep/dang-nhap" element={<Navigate to={`${STAFF}/dang-nhap`} replace />} />
     <Route element={<SignedIn />}>
-      <Route path="/admin" element={<AdminLayout />}>
-        <Route index element={<Home />} />
-        <Route path="overview" element={<Allowed when={show('/admin/overview')}><OverviewPage /></Allowed>} />
-        <Route path="pos" element={<Allowed when={show('/admin/pos')}><Pos /></Allowed>} />
-        <Route path="orders" element={<Allowed when={show('/admin/orders')}><OrdersAdminPage /></Allowed>} />
-        <Route path="reports" element={<Allowed when={show('/admin/reports')}><ReportsPage /></Allowed>} />
-        <Route path="reservations" element={<Allowed when={show('/admin/reservations')}><ReservationsPage /></Allowed>} />
-        <Route path="floor" element={<Allowed when={show('/admin/floor')}><FloorPage /></Allowed>} />
-        <Route path="kitchen" element={<Allowed when={show('/admin/kitchen')}><KitchenScreen /></Allowed>} />
-        <Route path="billing" element={<Allowed when={show('/admin/billing')}><BillingPage /></Allowed>} />
-        {/* "QR & thanh toán" became "Thanh toán" */}
-        <Route path="payments" element={<Navigate to="/admin/billing" replace />} />
-        <Route path="stock" element={<Allowed when={show('/admin/stock')}><StockAdminPage /></Allowed>} />
-        <Route path="hr" element={<Allowed when={show('/admin/hr')}><HrPage /></Allowed>} />
-        <Route path="menu" element={<Allowed when={show('/admin/menu')}><MenuManagementPage /></Allowed>} />
-        <Route path="promotions" element={<Allowed when={show('/admin/promotions')}><PromotionsAdminPage /></Allowed>} />
-        <Route path="reviews" element={<Allowed when={show('/admin/reviews')}><ReviewsAdminPage /></Allowed>} />
-        <Route path="customers" element={<Allowed when={show('/admin/customers')}><CustomersAdminPage /></Allowed>} />
-        <Route path="branches" element={<Allowed when={show('/admin/branches')}><BranchesPage /></Allowed>} />
-        <Route path="branches/:branchId/*" element={<Allowed when={show('/admin/branches')}><BranchDetailPage /></Allowed>} />
-        <Route path="branch" element={<Navigate to="/admin/branches" replace />} />
-        <Route path="staff" element={<Allowed when={show('/admin/staff')}><StaffPage /></Allowed>} />
-        <Route path="branch-schedule" element={<Allowed when={show('/admin/branch-schedule')}><BranchSchedulePage /></Allowed>} />
-        <Route path="support" element={<Allowed when={show('/admin/support')}><SupportPage /></Allowed>} />
-        <Route path="audit" element={<Allowed when={show('/admin/audit')}><AuditLogPage /></Allowed>} />
-        <Route path="settings" element={<Allowed when={show('/admin/settings')}><SettingsAdminPage /></Allowed>} />
-        <Route path="users" element={<Navigate to="/admin/staff" replace />} />
-        <Route path="users.html" element={<Navigate to="/admin/staff" replace />} />
-        <Route path="*" element={<NoAccess />} />
-      </Route>
+      {PortalRoutes({ base: '/admin' })}
+      {PortalRoutes({ base: '/quanly' })}
+      {PortalRoutes({ base: '/thungan' })}
+      {PortalRoutes({ base: '/bep' })}
     </Route>
     <Route path="*" element={<Navigate to={`${STAFF}/dang-nhap`} replace />} />
   </Routes></Suspense>

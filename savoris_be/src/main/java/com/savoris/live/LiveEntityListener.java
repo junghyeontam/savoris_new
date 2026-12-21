@@ -23,9 +23,19 @@ public class LiveEntityListener {
             return;
         }
         if (entity instanceof ReservationEntity reservation) {
-            publisher.reservationChanged(reservation.getBranchId());
+            publisher.reservationChanged(
+                reservation.getBranchId(),
+                reservation.getId(),
+                reservation.getCustomerId(),
+                reservation.getCustomerPhone()
+            );
         } else if (entity instanceof OrderEntity order) {
-            publisher.orderChanged(order.getBranchId());
+            publisher.orderChanged(
+                order.getBranchId(),
+                order.getPublicToken(),
+                order.getCustomerId(),
+                order.getGuestPhone()
+            );
         } else if (entity instanceof OrderItemEntity line) {
             publisher.orderLineChanged(line.getOrderId());
         } else if (entity instanceof ApprovalRequestEntity approval) {

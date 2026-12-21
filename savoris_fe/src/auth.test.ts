@@ -4,9 +4,9 @@ import { can, homeFor } from './auth'
 describe('role routes and capabilities', () => {
   it('routes each of the 4 consolidated roles to its own landing page', () => {
     expect(homeFor('OWNER')).toBe('/admin/overview')
-    expect(homeFor('BRANCH_MANAGER')).toBe('/admin/overview')
-    expect(homeFor('CASHIER')).toBe('/admin/pos')
-    expect(homeFor('KITCHEN')).toBe('/admin/kitchen')
+    expect(homeFor('BRANCH_MANAGER')).toBe('/quanly/overview')
+    expect(homeFor('CASHIER')).toBe('/thungan/pos')
+    expect(homeFor('KITCHEN')).toBe('/bep/kitchen')
   })
 
   it('only OWNER edits branch data and only management sees staff administration', () => {
