@@ -68,7 +68,7 @@ const CRUD_BADGE_STYLE: Record<CrudAction, { background: string; color: string; 
 
 const ENTITY_OPTIONS: Array<{ value: string; label: string }> = [
   { value: 'SECURITY', label: 'Tài khoản & Phân quyền' },
-  { value: 'APPROVAL_FINANCE', label: 'Duyệt 2 cấp & Hoàn tiền' },
+  { value: 'REFUND', label: 'Hoàn tiền' },
   { value: 'PRICING_SETTINGS', label: 'Giá & Cài đặt tài chính' },
   { value: 'PAYROLL_HR', label: 'Lương & Chấm công' },
 ]
