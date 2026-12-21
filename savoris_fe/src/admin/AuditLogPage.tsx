@@ -427,11 +427,18 @@ export function AuditLogPage() {
 
   const formatActorDisplay = (role?: string, byOwner?: boolean, actorBranchId?: number, fallbackName?: string) => {
     if (role === 'OWNER' || byOwner) return 'Admin'
+    const code = branchCodeOf(actorBranchId)
     if (role === 'BRANCH_MANAGER') {
-      const code = branchCodeOf(actorBranchId)
       return code ? `Quản lý ${code}` : (fallbackName || 'Quản lý cơ sở')
     }
-    return fallbackName || 'Hệ thống'
+    const cleanName = fallbackName?.replace(/Bếp\s*&\s*Bar/gi, 'Bếp')
+    if (role === 'CASHIER') {
+      return cleanName || (code ? `POS Quầy ${code}` : 'Máy POS Quầy')
+    }
+    if (role === 'KITCHEN') {
+      return cleanName || (code ? `Màn hình Bếp ${code}` : 'Màn hình Bếp')
+    }
+    return cleanName || 'Hệ thống'
   }
 
   const actorLabel = (r: AuditLogItem) =>
