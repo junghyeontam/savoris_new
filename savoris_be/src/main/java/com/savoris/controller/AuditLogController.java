@@ -63,18 +63,11 @@ public class AuditLogController {
             @RequestParam(required = false) Integer branchId) {
         Integer scope = branchAccessGuard.scope(staffId, branchId, Permission.AUDIT_VIEW);
         List<ActorOption> result = staffRepository.findAll().stream()
-            .filter(s -> s.getRole() != null && (
-                (scope == null && s.getRole() == com.savoris.constant.StaffRole.OWNER)
-                || (s.getRole() == com.savoris.constant.StaffRole.OWNER && s.getBranchId() == null)
-                || (scope == null || java.util.Objects.equals(s.getBranchId(), scope))
-            ))
+            .filter(s -> s.getRole() == com.savoris.constant.StaffRole.OWNER
+                || (s.getRole() == com.savoris.constant.StaffRole.BRANCH_MANAGER
+                    && (scope == null || java.util.Objects.equals(s.getBranchId(), scope))))
             .sorted(java.util.Comparator
-                .comparingInt((StaffEntity s) -> switch (s.getRole()) {
-                    case OWNER -> 0;
-                    case BRANCH_MANAGER -> 1;
-                    case CASHIER -> 2;
-                    case KITCHEN -> 3;
-                })
+                .comparingInt((StaffEntity s) -> s.getRole() == com.savoris.constant.StaffRole.OWNER ? 0 : 1)
                 .thenComparing(s -> s.getBranchId() == null ? 0 : s.getBranchId())
                 .thenComparing(StaffEntity::getId))
             .map(s -> new ActorOption(s.getId(), s.getFullName(), s.getRole().name(), s.getBranchId()))

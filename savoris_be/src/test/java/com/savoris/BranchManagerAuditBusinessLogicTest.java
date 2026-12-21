@@ -437,26 +437,28 @@ class BranchManagerAuditBusinessLogicTest extends IntegrationTestSupport {
     }
 
     @Test
-    void auditLogActors_includesAllRolesWithinBranchScope() throws Exception {
+    void auditLogActors_onlyIncludesOwnerAndBranchManagerWithinScope() throws Exception {
         StaffEntity kitchenA = createStaff(StaffRole.KITCHEN, branchA);
         StaffEntity cashierB = createStaff(StaffRole.CASHIER, branchB);
 
-        // Chain owner without branch filter sees OWNER + all branch roles (MANAGER, CASHIER, KITCHEN)
+        // Chain owner without branch filter sees only OWNER and BRANCH_MANAGER accounts
         String allActors = mockMvc.perform(get("/audit-logs/actors").with(as(owner)))
             .andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         assertThat(JsonPath.<List<Integer>>read(allActors, "$[*].id"))
-            .contains(owner.getId(), managerA.getId(), cashierA.getId(), kitchenA.getId(), managerB.getId(), cashierB.getId());
+            .contains(owner.getId(), managerA.getId(), managerB.getId())
+            .doesNotContain(cashierA.getId(), kitchenA.getId(), cashierB.getId());
         assertThat(JsonPath.<List<String>>read(allActors, "$[*].role"))
-            .contains("OWNER", "BRANCH_MANAGER", "CASHIER", "KITCHEN");
+            .contains("OWNER", "BRANCH_MANAGER")
+            .doesNotContain("CASHIER", "KITCHEN");
 
-        // Branch A manager sees only branch A actors (managerA, cashierA, kitchenA) + chain OWNER (null branch)
+        // Branch A manager sees only OWNER and branch A's BRANCH_MANAGER
         String branchAActors = mockMvc.perform(get("/audit-logs/actors").with(as(managerA)))
             .andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         assertThat(JsonPath.<List<Integer>>read(branchAActors, "$[*].id"))
-            .contains(owner.getId(), managerA.getId(), cashierA.getId(), kitchenA.getId())
-            .doesNotContain(managerB.getId(), cashierB.getId());
+            .contains(owner.getId(), managerA.getId())
+            .doesNotContain(managerB.getId(), cashierA.getId(), kitchenA.getId(), cashierB.getId());
     }
 
     private int table(BranchEntity b, int number, int cap) {
