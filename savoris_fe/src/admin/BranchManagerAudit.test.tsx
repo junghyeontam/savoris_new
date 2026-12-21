@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { get, post, put } from '../api/client'
+import { get, post } from '../api/client'
 import { BillingPage } from './BillingPage'
 import { StockImport } from '../pages/StockImport'
 
@@ -39,41 +39,14 @@ describe('Branch Manager audit FE fixes', () => {
     vi.mocked(post).mockResolvedValue({ created: 0, updated: 1 } as never)
   })
 
-  it('ApprovalQueue shows error toast when Step-2 approval execution returns FAILED', async () => {
-    vi.mocked(get).mockImplementation(async (path: string) => {
-      if (path.startsWith('/approvals')) {
-        return [{
-          id: 77,
-          branchId: 1,
-          type: 'VOID_ITEM',
-          status: 'PENDING',
-          orderCode: 'B1-TEST-01',
-          itemName: 'Phở bò',
-          quantity: 1,
-          reason: 'Khách đổi món',
-          requestedBy: 5,
-          requestedByName: 'POS Quầy',
-          requestedByRole: 'CASHIER',
-          requestedAt: '2026-12-16T10:00:00',
-        }] as never
-      }
-      return [] as never
-    })
-    vi.mocked(put).mockResolvedValue({
-      id: 77,
-      status: 'FAILED',
-      executionResult: 'Hóa đơn đã thanh toán trước khi hủy món',
-    } as never)
-
+  it('BillingPage shows only refund approval tab and hides manual discount controls', async () => {
+    vi.mocked(get).mockResolvedValue([] as never)
     render(<BillingPage />)
-    fireEvent.click(await screen.findByRole('button', { name: /Duyệt/ }))
-
-    await waitFor(() =>
-      expect(toastSpy).toHaveBeenCalledWith(
-        'Đã duyệt nhưng không thực hiện được: Hóa đơn đã thanh toán trước khi hủy món',
-        true,
-      ),
-    )
+    expect(screen.getByRole('tab', { name: /Duyệt hoàn đơn/ })).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: /Hàng chờ duyệt/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: /Yêu cầu của tôi/ })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Giảm thủ công/)).not.toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /Hóa đơn/ })).toBeInTheDocument()
   })
 
   it('Invoices aggregates split-tender amounts accurately per payment method in summary bar', async () => {

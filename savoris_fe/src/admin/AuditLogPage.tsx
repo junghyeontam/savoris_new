@@ -68,6 +68,7 @@ const CRUD_BADGE_STYLE: Record<CrudAction, { background: string; color: string; 
 
 const ENTITY_OPTIONS: Array<{ value: string; label: string }> = [
   { value: 'SECURITY', label: 'Tài khoản & Phân quyền' },
+  { value: 'REFUND', label: 'Duyệt hoàn đơn' },
   { value: 'PRICING_SETTINGS', label: 'Giá & Cài đặt tài chính' },
   { value: 'PAYROLL_HR', label: 'Lương & Chấm công' },
 ]
@@ -75,7 +76,7 @@ const ENTITY_OPTIONS: Array<{ value: string; label: string }> = [
 const ENTITY_LABEL: Record<string, string> = {
   STAFF: 'Tài khoản & Phân quyền',
   APPROVAL: 'Duyệt 2 cấp',
-  REFUND: 'Hoàn tiền',
+  REFUND: 'Duyệt hoàn đơn',
   SETTING: 'Cài đặt tài chính',
   MENU_ITEM: 'Giá món',
   PROMOTION: 'Khuyến mãi',
@@ -178,6 +179,7 @@ const FIELD_LABEL: Record<string, string> = {
   amount: 'Số tiền',
   method: 'Phương thức',
   orderId: 'Đơn hàng',
+  order: 'Mã đơn hàng',
   lastLoginAt: 'Đăng nhập gần nhất',
   passwordChangedAt: 'Đổi mật khẩu lúc',
   deletedAt: 'Ngày xóa',

@@ -205,6 +205,25 @@ public class ApprovalServiceImpl implements ApprovalService {
         }
         auditLogger.log(staffId, request.getBranchId(), approved ? "APPROVAL_APPROVED" : "APPROVAL_REJECTED", "APPROVAL",
             request.getId(), auditLogger.json(Map.of("status", "PENDING")), auditLogger.json(detail), request.getDecisionNote());
+        if (request.getType() == ApprovalType.REFUND) {
+            Map<String, Object> refundBefore = new LinkedHashMap<>();
+            refundBefore.put("status", "PENDING");
+            refundBefore.put("order", view.orderCode());
+            refundBefore.put("amount", request.getAmount());
+            refundBefore.put("reason", request.getReason());
+
+            Map<String, Object> refundAfter = new LinkedHashMap<>();
+            refundAfter.put("status", approved ? "APPROVED" : "REJECTED");
+            refundAfter.put("order", view.orderCode());
+            refundAfter.put("amount", request.getAmount());
+            refundAfter.put("reason", request.getReason());
+            if (request.getDecisionNote() != null) {
+                refundBefore.put("note", null);
+                refundAfter.put("note", request.getDecisionNote());
+            }
+            auditLogger.log(staffId, request.getBranchId(), approved ? "REFUND_APPROVED" : "REFUND_REJECTED", "REFUND",
+                request.getId(), auditLogger.json(refundBefore), auditLogger.json(refundAfter), request.getDecisionNote());
+        }
         log.info("Approval {} ({}) {} by staff {}", request.getId(), request.getType(), request.getStatus(), staffId);
         return view;
     }

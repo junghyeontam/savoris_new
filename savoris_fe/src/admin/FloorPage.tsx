@@ -142,7 +142,6 @@ export function FloorPage({ branchId: forBranch, viewOnly: forcedView }: { branc
           {inArea.map((t) => {
             const bills = orderOf.get(t.id!) ?? []
             const total = bills.reduce((s, o) => s + (o.totalAmount ?? 0), 0)
-            const pending = bills.some((o) => (o.pendingApprovals?.length ?? 0) > 0)
             const held = t.reservedNow && t.status === 'AVAILABLE'
             return <button key={t.id} type="button" className={`ad-table is-${held ? 'reserved' : (t.status ?? 'AVAILABLE').toLowerCase()}${selected === t.id ? ' is-selected' : ''}`}
               onClick={() => setSelected(t.id!)} aria-label={`Bàn ${t.name}, ${TABLE_STATUS_LABEL[t.status ?? 'AVAILABLE']}`}>
@@ -151,7 +150,6 @@ export function FloorPage({ branchId: forBranch, viewOnly: forcedView }: { branc
               {t.upcomingReservationAt && <small className="ad-table-bill">Đặt {t.upcomingReservationAt.slice(11, 16)} · {t.upcomingReservationName} ({t.upcomingReservationGuests})</small>}
               <small>{t.capacity} chỗ</small>
               {bills.length > 0 && <small className="ad-table-bill">{bills.length} hóa đơn{can('PRICE_VIEW') ? ` · ${vnd(total)}` : ''}</small>}
-              {pending && <i className="ad-flag">Chờ duyệt</i>}
             </button>
           })}
           {editLayout && <AddTable areaId={area.id!} onAdded={load} />}

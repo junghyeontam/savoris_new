@@ -6,7 +6,6 @@ import { MENU, ROLE_NAME, homePath, portalPath, roleBase, type Can } from '../li
 import logo from '../assets/savoris-logo.webp'
 import '../pages/admin-portal.css'
 import './admin.css'
-import { useApprovalWatcher } from './ApprovalWatcher'
 import { useReservationWatcher } from './ReservationWatcher'
 import { useTakeawayWatcher } from './TakeawayWatcher'
 
@@ -101,7 +100,6 @@ function ScopeSelector() {
 function AdminLayout() {
   const { session, role, can, logout } = useAuth()
   const { pathname } = useLocation()
-  const pending = useApprovalWatcher()
   const pendingTakeaway = useTakeawayWatcher()
   const pendingReservations = useReservationWatcher()
   const base = roleBase(role)
@@ -124,7 +122,6 @@ function AdminLayout() {
               <Icon size={17} /><span>{label}</span>
               {to === '/admin/orders' && pendingTakeaway > 0 && <b className="ad-badge" aria-label={`${pendingTakeaway} đơn mang về chờ tiếp nhận`}>{pendingTakeaway}</b>}
               {to === '/admin/reservations' && pendingReservations > 0 && <b className="ad-badge" aria-label={`${pendingReservations} lịch đặt bàn chờ xác nhận`}>{pendingReservations}</b>}
-              {to === '/admin/billing' && pending > 0 && <b className="ad-badge" aria-label={`${pending} yêu cầu chờ duyệt`}>{pending}</b>}
             </NavLink>
           })}</nav>
         </div>)}
