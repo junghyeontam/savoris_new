@@ -1,13 +1,13 @@
 # SAVORIS
 
-Hệ thống quản lý chuỗi nhà hàng **SAVORIS** — nền tảng vận hành hợp nhất cho chuỗi nhà hàng nhiều chi nhánh: website khách hàng, đặt bàn trực tuyến & danh sách chờ, đặt món mang về (Web Takeaway), POS tại bàn & thu ngân, màn hình bếp/bar (KDS realtime), kho nguyên liệu theo lô FEFO & giá vốn bình quân gia quyền, nhân sự & chấm công (kèm Cổng nhân viên độc lập), CRM khách hàng & hội viên, khuyến mãi, báo cáo quản trị, nhật ký kiểm toán bất biến và phân quyền theo **vai trò + phạm vi dữ liệu (`GLOBAL` / `BRANCH`)**.
+Hệ thống quản lý chuỗi nhà hàng **SAVORIS** — nền tảng vận hành hợp nhất cho chuỗi nhà hàng nhiều chi nhánh: website khách hàng, đặt bàn trực tuyến & danh sách chờ, đặt món mang về (Web Takeaway + VietQR/SePay), lưu lịch sử khách chưa đăng nhập (`localStorage`) & đồng bộ trạng thái realtime (SSE), POS tại bàn & thu ngân, màn hình bếp (KDS realtime), kho nguyên liệu theo lô FEFO & giá vốn bình quân gia quyền, nhân sự & chấm công (kèm Cổng nhân viên độc lập), CRM khách hàng & hội viên, khuyến mãi, báo cáo quản trị, nhật ký kiểm toán bất biến và phân quyền theo **vai trò + phạm vi dữ liệu (`GLOBAL` / `BRANCH`)**.
 
 | Thành phần | Thư mục | Công nghệ chính |
 |---|---|---|
-| Backend API | [savoris_be](savoris_be) | Spring Boot 4.1.1, Java 25, Spring Security (JWT RS256 3 miền), JPA/Hibernate (`validate`), Flyway (`V1–V52`), SSE & Web Push |
+| Backend API | [savoris_be](savoris_be) | Spring Boot 4.1.1, Java 25, Spring Security (JWT RS256 3 miền), JPA/Hibernate (`validate`), Flyway (`V1–V57`), SSE & Web Push |
 | Frontend SPA | [savoris_fe](savoris_fe) | React 19.2, TypeScript 6.0, Vite 8.3, React Router 7.18, Vitest 5, Playwright, Oxlint |
 | Cơ sở dữ liệu | [database](database) | PostgreSQL 16 (Docker), seed ẩn danh (`savoris_dev_seed.sql`) + script khôi phục / xuất / ẩn danh |
-| Tài liệu kỹ thuật | [docs](docs) | Từ điển dữ liệu (`V52`), ERD, DBML, ma trận phân quyền, chính sách endpoint, nhật ký nâng cấp |
+| Tài liệu kỹ thuật | [docs](docs) | Từ điển dữ liệu, ERD, DBML, ma trận phân quyền, chính sách endpoint, nhật ký nâng cấp |
 
 > Repo này là **monorepo duy nhất**: `savoris_be` và `savoris_fe` là thư mục thường (không phải Git submodule).
 
@@ -18,7 +18,7 @@ Hệ thống quản lý chuỗi nhà hàng **SAVORIS** — nền tảng vận h�
 3. [Cập nhật code mới](#3-cập-nhật-code-mới)
 4. [Vai trò, phân quyền & 3 miền xác thực](#4-vai-trò-phân-quyền--3-miền-xác-thực)
 5. [Tài khoản mẫu](#5-tài-khoản-mẫu)
-6. [Kiến trúc Cơ sở dữ liệu (PostgreSQL 16 — Flyway V1–V52)](#6-kiến-trúc-cơ-sở-dữ-liệu-postgresql-16--flyway-v1v52)
+6. [Kiến trúc Cơ sở dữ liệu (PostgreSQL 16 — Flyway V1–V57)](#6-kiến-trúc-cơ-sở-dữ-liệu-postgresql-16--flyway-v1v57)
 7. [Các phân hệ nghiệp vụ & Luồng vận hành chính](#7-các-phân-hệ-nghiệp-vụ--luồng-vận-hành-chính)
 8. [Cấu trúc mã nguồn & Tài liệu dự án](#8-cấu-trúc-mã-nguồn--tài-liệu-dự-án)
 9. [Cấu hình & Biến môi trường](#9-cấu-hình--biến-môi-trường)
@@ -57,17 +57,18 @@ powershell -ExecutionPolicy Bypass -File .\start-local.ps1
 3. Khởi động PostgreSQL 16 qua `docker compose up -d db` (container mặc định `savoris-postgres`).
 4. Tạo database `savoris` và nạp [database/seed/savoris_dev_seed.sql](database/seed/savoris_dev_seed.sql) **chỉ khi database đang rỗng** (không bao giờ xóa hoặc ghi đè dữ liệu hiện có).
 5. Build backend bằng `mvnw.cmd`, khởi chạy API tại `http://localhost:8080/api/v1`; cài dependency `npm ci` và khởi chạy Vite dev server tại `http://localhost:5173`.
-6. Khi backend khởi động, **Flyway** tự động chạy các migration từ phiên bản seed (`V37`) nối tiếp lên **`V52`**.
+6. Khi backend khởi động, **Flyway** tự động chạy các migration từ phiên bản seed (`V37`) nối tiếp lên **`V57`**.
 
 Địa chỉ truy cập sau khi khởi động:
 
 | Cổng / Giao diện | URL |
 |---|---|
 | Website khách hàng (Trang chủ, Chi nhánh, Đặt bàn, Mang về) | <http://localhost:5173> |
-| Tài khoản khách hàng & Hội viên | <http://localhost:5173/tai-khoan> |
+| Tài khoản khách hàng, Hội viên & Lịch sử thiết bị (`localStorage`) | <http://localhost:5173/tai-khoan> |
 | Hộp thư hỗ trợ khách hàng | <http://localhost:5173/ho-tro> |
 | Cổng nhân viên HR (xem công & thu nhập dự kiến) | <http://localhost:5173/nhan-vien> |
-| Đăng nhập Nhân viên vận hành / Quản trị (`/admin/*`) | <http://localhost:5173/nha-hang/dang-nhap> |
+| Đăng nhập Nhân viên vận hành / Quản trị | <http://localhost:5173/nha-hang/dang-nhap> |
+| Cổng riêng theo vai trò (sau đăng nhập) | `/admin/*` (`OWNER`), `/quanly/*` (`BRANCH_MANAGER`), `/thungan/*` (`CASHIER`), `/bep/*` (`KITCHEN`) |
 | Tài liệu OpenAPI / Swagger UI | <http://localhost:8080/api/v1/swagger-ui/index.html> |
 
 - Dừng backend & frontend: `.\stop-local.ps1` (PostgreSQL vẫn chạy để giữ nguyên dữ liệu).
@@ -86,12 +87,12 @@ powershell -ExecutionPolicy Bypass -File .\start-local.ps1 -Rebuild
 Các migration Flyway mới tự chạy khi backend khởi động. Dữ liệu hiện có **không bị xóa**; mọi thay đổi schema đều đi qua migration bổ sung.
 
 > [!IMPORTANT]
-> Chuỗi nâng cấp tới **V52** đã chuẩn hóa toàn bộ hệ thống:
-> - **4 vai trò vận hành** (`OWNER`, `BRANCH_MANAGER`, `CASHIER`, `KITCHEN`) cùng phân quyền RBAC chặt chẽ theo phạm vi `GLOBAL` / `BRANCH` (`V45`, `V51`).
-> - **Phân hệ Nhân sự & Cổng nhân viên HR** độc lập (`V44`, `V46`), tự động khóa truy cập cổng `/nhan-vien` và thu hồi phiên ngay khi nhân viên nghỉ việc.
-> - **Siết ca thu ngân, hoàn tiền & SePay** (`V49`): mỗi thu ngân chỉ mở 1 ca két tại một thời điểm, hoàn tiền gắn về `cash_session_id`, chống replay webhook SePay qua `sepay_webhook_events`.
-> - **Chuẩn hóa loại đơn & dọn sạch schema** (`V48`, `V50`, `V51`): gỡ bỏ hoàn toàn chuyển kho liên chi nhánh và loại đơn `DELIVERY` cũ (chỉ giữ `DINE_IN` và `TAKEAWAY`), xóa các cột/index dư thừa và bổ sung hot FK index.
-> - **Tự động hóa vận hành nền (`V52`)**: tự động chuyển `EXPIRED` cho danh sách chờ bàn (`reservation_waitlist`) quá hạn kèm SSE + audit log, xóa ngay `push_subscriptions` khi đơn mang về kết thúc, và chạy `DataHousekeepingJob` định kỳ 6 giờ dọn token hết hạn/idempotency/push dư thừa.
+> Chuỗi nâng cấp tới **V57** đã chuẩn hóa toàn bộ hệ thống:
+> - **4 vai trò vận hành & URL riêng từng vai trò** (`OWNER` → `/admin/*`, `BRANCH_MANAGER` → `/quanly/*`, `CASHIER` → `/thungan/*`, `KITCHEN` → `/bep/*`) cùng phân quyền RBAC chặt chẽ theo phạm vi `GLOBAL` / `BRANCH` (`V45`, `V51`), đồng bộ thay đổi vai trò tức thì qua `StaffRoleAssignmentRepository`.
+> - **Tinh gọn Bếp & Hủy món 2 chiều (`V56`, `V57`)**: gỡ bỏ trạm Bar (đồ uống tự sẵn sàng tại quầy, không hiện trên Màn hình Bếp); Bếp bấm `Ra món` trực tiếp (`PENDING → READY`); khi thu ngân báo hủy món bếp trước lúc ra món, món chuyển `VOID_REQUESTED` để Bếp xác nhận/từ chối và bắn realtime về POS.
+> - **Web Takeaway & Khách hàng realtime (`V54`)**: đặt mang về online chỉ dùng `BANK_TRANSFER` (VietQR/SePay, hết hạn thanh toán 15 phút), giai đoạn `HANDED_OVER` chờ khách tự xác nhận đã nhận hàng (hoặc tự hoàn tất sau 2 giờ), lưu lịch sử `localStorage` cho khách chưa đăng nhập và đẩy SSE realtime từ Thu ngân/Bếp lên màn hình khách hàng.
+> - **Thanh toán & Kiểm toán (`V49`, `V55`)**: mỗi thu ngân chỉ mở 1 ca két tại một thời điểm, bỏ phương thức thẻ và giảm thủ công (chỉ còn Tiền mặt & Chuyển khoản/VietQR + Mã giảm giá + Đổi điểm + Quản lý duyệt hoàn tiền `REFUND`), chống replay webhook SePay qua `sepay_webhook_events`, phân vùng `audit_logs` theo tháng (`V55`).
+> - **Tự động hóa vận hành nền (`V52`)**: tự động chuyển `EXPIRED` cho `reservation_waitlist` quá hạn kèm SSE + audit log, xóa ngay `push_subscriptions` khi đơn kết thúc, và chạy `DataHousekeepingJob` định kỳ 6 giờ.
 >
 > Sau khi pull code mới, nhân viên đang đăng nhập nên **đăng xuất và đăng nhập lại** để làm mới tập quyền trong token.
 
@@ -110,10 +111,10 @@ Quyền hạn được kiểm tra Authoritative tại Backend qua `RolePermissio
 
 | Vai trò | Mã (`StaffRole`) | Phạm vi | Trang mặc định | Nhiệm vụ & Quyền hạn chính |
 |---|---|---|---|---|
-| Quản trị chuỗi | `OWNER` | Toàn chuỗi (`GLOBAL` / `CHAIN_SCOPE`) | `/admin/overview` | Quản lý chi nhánh, nhân sự, xem HR & mở khóa kỳ công (`HR_VIEW`, `HR_PERIOD_UNLOCK`), thực đơn & giá chuỗi, khuyến mãi, đánh giá món, khách hàng & hội viên toàn chuỗi (`CUSTOMER_MANAGE`), xem kho toàn chuỗi & xuất Excel, báo cáo, cài đặt (VAT, phí dịch vụ, VietQR), kiểm toán (**23 quyền**) |
-| Quản lý cơ sở | `BRANCH_MANAGER` | Chi nhánh được giao (`BRANCH`) | `/admin/overview` | Điều hành chi nhánh: nhân sự & chấm công (`HR_MANAGE`), kho & nhập hàng (`STOCK_MANAGE`), phê duyệt 2 cấp (giảm giá/hoàn tiền/hủy món), sơ đồ bàn & di chuyển bàn giữa các khu vực, đơn hàng, đặt bàn, KDS, bật/tắt còn món, khách hàng & hỗ trợ CN, báo cáo chi nhánh (**27 quyền**) |
-| Máy POS Quầy | `CASHIER` | Chi nhánh được giao (`BRANCH`) | `/admin/pos` | Mở/bán đơn tại bàn (`DINE_IN`) & mang về (`TAKEAWAY`), bưng món (`SERVE`), gửi yêu cầu hủy món (`VOID_REQUEST`), thu tiền đa phương thức (Tiền mặt / Thẻ / VietQR / Split Tender), mở & chốt ca thu ngân, đặt bàn, danh sách chờ (`waitlist`), xếp bàn, tích điểm khách hàng & xử lý hỗ trợ (**19 quyền**) |
-| Màn hình Bếp & Bar | `KITCHEN` | Trạm Bếp + Bar tại chi nhánh (`BRANCH`) | `/admin/kitchen` | KDS chung lọc theo `Tất cả / Bếp / Bar` (`KITCHEN_WORK`), nhận chế biến → báo xong, báo sự cố nguyên liệu, bật/tắt còn món realtime tại chi nhánh — không xem giá bán hay doanh thu (**4 quyền**) |
+| Quản trị chuỗi | `OWNER` | Toàn chuỗi (`GLOBAL` / `CHAIN_SCOPE`) | `/admin/overview` | Quản lý chi nhánh, nhân sự, xem HR & mở khóa kỳ công (`HR_VIEW`, `HR_PERIOD_UNLOCK`), thực đơn & giá chuỗi, khuyến mãi, đánh giá món, khách hàng & hội viên toàn chuỗi (`CUSTOMER_MANAGE`), xem kho toàn chuỗi & xuất Excel, báo cáo, cài đặt (VAT, phí dịch vụ, VietQR), kiểm toán |
+| Quản lý cơ sở | `BRANCH_MANAGER` | Chi nhánh được giao (`BRANCH`) | `/quanly/overview` | Điều hành chi nhánh: nhân sự & chấm công (`HR_MANAGE`), kho & nhập hàng (`STOCK_MANAGE`), duyệt hoàn tiền 2 cấp (`REFUND`), sơ đồ bàn & di chuyển bàn giữa các khu vực, đơn hàng, đặt bàn, KDS, bật/tắt còn món, khách hàng & hỗ trợ CN, báo cáo chi nhánh |
+| Máy POS Quầy | `CASHIER` | Chi nhánh được giao (`BRANCH`) | `/thungan/pos` | Mở/bán đơn tại bàn (`DINE_IN`) & mang về (`TAKEAWAY`), bưng món (`SERVE`), gửi yêu cầu hủy món (`VOID_REQUEST` sang Bếp), thu tiền (Tiền mặt / Chuyển khoản VietQR / Split Tender), áp mã giảm giá & đổi điểm, tách hóa đơn, gửi yêu cầu hoàn tiền, mở & chốt ca thu ngân, đặt bàn, danh sách chờ (`waitlist`), xếp bàn & hỗ trợ KH |
+| Màn hình Bếp | `KITCHEN` | Trạm Bếp tại chi nhánh (`BRANCH`) | `/bep/kitchen` | KDS hiển thị các món chế biến tại bếp (`KITCHEN_WORK`, không hiển thị đồ uống), bấm `Ra món` trực tiếp, xác nhận/từ chối yêu cầu hủy món từ POS, báo sự cố nguyên liệu, bật/tắt còn món realtime tại chi nhánh — không xem giá bán hay doanh thu |
 
 Các vai trò cũ đã ngừng hoạt động (`roles.active = false`, giữ lịch sử đối soát):
 
@@ -125,7 +126,7 @@ Các vai trò cũ đã ngừng hoạt động (`roles.active = false`, giữ l�
 | `WAITER` (Phục vụ) | Gộp `ORDER_TAKE`, `SERVE`, `VOID_REQUEST` sang `CASHIER`, tài khoản cũ chuyển `RESIGNED` (`V45`) |
 
 ### Nguyên tắc bảo mật & toàn vẹn dữ liệu
-- **Phê duyệt tách nhiệm vụ (Separation of Duties):** Các thao tác nhạy cảm (hủy món đã báo bếp, giảm giá vượt ngưỡng chi nhánh, hoàn tiền) đi qua `approval_requests`; hệ thống cấm tự phê duyệt yêu cầu do chính mình tạo.
+- **Phê duyệt tách nhiệm vụ (Separation of Duties):** Yêu cầu hoàn tiền (`REFUND`) đi qua `approval_requests` (quản lý cơ sở duyệt); hệ thống cấm tự phê duyệt yêu cầu do chính mình tạo. Yêu cầu hủy món bếp trước lúc ra món đi qua xác nhận trực tiếp 2 chiều giữa POS và Bếp (`VOID_REQUESTED`).
 - **Tính tiền & Snapshot tại Backend:** Toàn bộ giá món, VAT, phí dịch vụ, điểm thưởng, đơn giá nhân công dùng `BigDecimal` / `NUMERIC`; mọi giao dịch lưu snapshot giá/tên/thuế/hệ số lương tại thời điểm phát sinh.
 - **Idempotency & Audit Log bất biến:** Giao dịch tiền tệ và thanh toán hỗ trợ header `Idempotency-Key` (`idempotency_records`); bảng `audit_logs` được bảo vệ bởi DB trigger `append-only` (cấm `UPDATE`/`DELETE`).
 
@@ -137,7 +138,7 @@ Chi tiết phân quyền xem thêm tại: [04_ROLE_PERMISSION_MATRIX.md](docs/up
 
 Mật khẩu dùng chung cho **toàn bộ** tài khoản mẫu trên môi trường phát triển: `Savoris@Dev2026`
 
-Danh sách tài khoản sẵn có trong seed sau khi backend chạy migration tới **V52**:
+Danh sách tài khoản sẵn có trong seed sau khi backend chạy migration tới **V57**:
 
 | Vai trò | Tên đăng nhập | Chi nhánh | Trạng thái |
 |---|---|---|---|
@@ -146,7 +147,7 @@ Danh sách tài khoản sẵn có trong seed sau khi backend chạy migration t�
 | Quản lý cơ sở (`BRANCH_MANAGER`) | `quanly2` | CN02 – Cầu Giấy | Hoạt động |
 | Máy POS Quầy (`CASHIER`) | `thungan`, `letan` | CN01 – Hoàn Kiếm | Hoạt động |
 | Máy POS Quầy (`CASHIER`) | `thungan2` | CN02 – Cầu Giấy | Hoạt động |
-| Màn hình Bếp & Bar (`KITCHEN`) | `daubep`, `phache` | CN01 – Hoàn Kiếm | Hoạt động |
+| Màn hình Bếp (`KITCHEN`) | `daubep`, `phache` | CN01 – Hoàn Kiếm | Hoạt động |
 
 - `ketoan` (`V39`) và `phucvu` (`V45`) đã chuyển sang trạng thái `RESIGNED` và **không thể đăng nhập**.
 - **Khách hàng mẫu** (đăng nhập tại `/tai-khoan`): SĐT `0910000001`, `0910000002` (cùng mật khẩu phát triển ở trên).
@@ -156,10 +157,10 @@ Danh sách tài khoản sẵn có trong seed sau khi backend chạy migration t�
 
 ---
 
-## 6. Kiến trúc Cơ sở dữ liệu (PostgreSQL 16 — Flyway V1–V52)
+## 6. Kiến trúc Cơ sở dữ liệu (PostgreSQL 16 — Flyway V1–V57)
 
-- **Hệ quản trị:** PostgreSQL 16. Schema thuộc quyền quản lý duy nhất của **Flyway** tại [`savoris_be/src/main/resources/db/migration`](savoris_be/src/main/resources/db/migration) (**V1–V52**). Hibernate cấu hình `ddl-auto: validate`, không tự ý chỉnh sửa schema.
-- **Quy mô hiện tại (`V52`):** **52 bảng nghiệp vụ đang hoạt động** với **554 cột**, tổ chức thành **9 phân hệ** (+ `flyway_schema_history`; integration test dùng schema riêng `savoris_test`).
+- **Hệ quản trị:** PostgreSQL 16. Schema thuộc quyền quản lý duy nhất của **Flyway** tại [`savoris_be/src/main/resources/db/migration`](savoris_be/src/main/resources/db/migration) (**V1–V57**). Hibernate cấu hình `ddl-auto: validate`, không tự ý chỉnh sửa schema.
+- **Quy mô hiện tại (`V57`):** **52 bảng nghiệp vụ đang hoạt động** (trong đó `audit_logs` được phân vùng theo tháng từ `V55`), tổ chức thành **9 phân hệ** (+ `flyway_schema_history`; integration test dùng schema riêng `savoris_test`).
 
 ### Tổng quan 9 phân hệ CSDL
 
@@ -180,7 +181,7 @@ Tài liệu thiết kế CSDL chi tiết (đã đồng bộ tới `V52`):
 - [Sơ đồ thực thể kết hợp (ERD Mermaid)](docs/database/savoris_erd.md)
 - [Lược đồ DBML](docs/database/savoris_schema.dbml)
 
-### Thay đổi schema gần đây (Flyway `V38–V52`)
+### Thay đổi schema gần đây (Flyway `V38–V57`)
 
 | Migration | Nội dung chính |
 |---|---|
@@ -199,6 +200,11 @@ Tài liệu thiết kế CSDL chi tiết (đã đồng bộ tới `V52`):
 | [V50](savoris_be/src/main/resources/db/migration/V50__cleanup_legacy_columns_and_add_hot_fk_indexes.sql) | Xóa cột chết (`stock_movements.related_branch_id`, `branches.open_time`/`close_time`, `roles.system_role`), bỏ `TRANSFER_IN`/`TRANSFER_OUT`, dọn 2 index trùng Hibernate và bổ sung 8 hot FK index |
 | [V51](savoris_be/src/main/resources/db/migration/V51__retire_delivery_type_and_tighten_assignment_scopes.sql) | Chuẩn hóa dữ liệu cũ `DELIVERY` → `TAKEAWAY`, siết `orders.type` chỉ còn `DINE_IN`/`TAKEAWAY`, xóa `staff_role_assignments.scope_id` và siết phạm vi gán quyền còn `GLOBAL`/`BRANCH` |
 | [V52](savoris_be/src/main/resources/db/migration/V52__add_housekeeping_indexes.sql) | Bổ sung 4 index phục vụ dọn dẹp dữ liệu hết hạn (`refresh_tokens`, `idempotency_records`, `push_subscriptions`, `reservation_waitlist`) |
+| [V53](savoris_be/src/main/resources/db/migration/V53__route_bar_beverages_through_kds.sql) | Định tuyến đồ uống qua trạm Bar KDS (đã được cập nhật lại ở `V57`) |
+| [V54](savoris_be/src/main/resources/db/migration/V54__add_takeaway_handed_over_stage.sql) | Bổ sung giai đoạn `HANDED_OVER`, cột `handed_over_by`/`handed_over_at`/`customer_confirmed_at` cho quy trình khách xác nhận đã nhận đơn mang về |
+| [V55](savoris_be/src/main/resources/db/migration/V55__partition_audit_logs_monthly.sql) | Phân vùng `audit_logs` theo tháng (`RANGE` trên `created_at`), giữ nguyên dữ liệu, FK, index và trigger bất biến `append-only` |
+| [V56](savoris_be/src/main/resources/db/migration/V56__kitchen_void_decision_fields.sql) | Thêm `void_decided_by`, `void_decided_at`, `void_decision`, `void_reject_reason` vào `order_items` phục vụ Bếp xác nhận/từ chối hủy món từ POS |
+| [V57](savoris_be/src/main/resources/db/migration/V57__disable_bar_station_for_beverages.sql) | Tắt trạm Bar trên KDS: chuyển đồ uống sang `needs_kitchen = FALSE` (lấy sẵn tại quầy, không hiển thị trên Màn hình Bếp) |
 
 ### Script quản trị database
 
@@ -217,20 +223,22 @@ Tài liệu thiết kế CSDL chi tiết (đã đồng bộ tới `V52`):
 
 ## 7. Các phân hệ nghiệp vụ & Luồng vận hành chính
 
-1. **Website Khách hàng, Đặt bàn & Hàng chờ (`Waitlist`):**
+1. **Website Khách hàng, Đặt bàn, Hàng chờ (`Waitlist`) & Lịch sử không cần đăng nhập:**
    - Duyệt thực đơn theo từng chi nhánh, xem giờ mở cửa theo ngày/lịch đóng cửa đặc biệt, đặt bàn trực tuyến có tính sức chứa khung giờ (`reservation_slot_minutes`, `reservation_capacity`).
+   - Khách chưa đăng nhập vẫn xem lại được lịch đặt bàn và đơn mang về đã đặt nhờ lưu an toàn trong `localStorage` (`savoris.guest.reservations.v1`, `savoris.guest.orders.v1`), kèm API tra cứu khớp chính xác SĐT (`GET /reservations/guest/{id}?phone=...`) và đồng bộ trạng thái realtime qua SSE (`/reservations/guest/{id}/events`, `/customer/me/events`).
    - Hàng chờ khách vãng lai (`reservation_waitlist`) hỗ trợ gọi khách khi có bàn trống và tự động chuyển `EXPIRED` sau 240 phút (mặc định `WAITLIST_EXPIRE_MINUTES=240`) kèm phát sự kiện SSE và ghi `audit_logs`.
-2. **Đặt món Mang về (`Web Takeaway`) & Thanh toán Hybrid VietQR/SePay:**
-   - Luồng chi tiết tại [TAKEAWAY_ORDER.md](docs/TAKEAWAY_ORDER.md): kiểm tra trạng thái mở cửa & công suất bếp (`kitchen_capacity`), tạo mã QR chuyển khoản VietQR theo đơn.
+2. **Đặt món Mang về (`Web Takeaway`) & Thanh toán VietQR/SePay:**
+   - Luồng chi tiết tại [TAKEAWAY_ORDER.md](docs/TAKEAWAY_ORDER.md): kiểm tra trạng thái mở cửa, công suất bếp (`kitchen_capacity`) và tài khoản ngân hàng chi nhánh; đơn mang về trực tuyến chỉ dùng `BANK_TRANSFER` (VietQR/SePay) với thời hạn giữ thanh toán mặc định 15 phút.
    - Hỗ trợ webhook SePay tự động gạch nợ (`sepay_webhook_events` đảm bảo idempotent theo `sepay_tx_id`) hoặc thu ngân xác nhận tay tại quầy.
-   - Khách hàng theo dõi trạng thái đơn trực tiếp tại `/don-mang-ve/:token` và nhận thông báo Web Push (VAPID); bản ghi `push_subscriptions` được tự động xóa ngay khi đơn chuyển trạng thái kết thúc (`COMPLETED`/`CANCELLED`).
-3. **POS Tại bàn, Sơ đồ bàn & Màn hình Bếp/Bar (`KDS`):**
+   - Khách hàng theo dõi trạng thái đơn trực tiếp qua SSE (`/public/takeaway-orders/{token}/events`) tại `/don-mang-ve/:token`, tự bấm xác nhận đã nhận hàng ở bước `HANDED_OVER` (hoặc hệ thống tự hoàn tất sau 2 giờ), và nhận thông báo Web Push (VAPID); bản ghi `push_subscriptions` được tự động xóa ngay khi đơn chuyển trạng thái kết thúc (`COMPLETED`/`CANCELLED`).
+3. **POS Tại bàn, Sơ đồ bàn & Màn hình Bếp (`KDS`):**
    - Sơ đồ bàn phân theo khu vực (`areas`), hỗ trợ ghép/tách/đổi bàn kể cả di chuyển bàn giữa các khu vực, khóa thao tác gọi món khi chi nhánh đóng cửa hoặc hết hạn lịch mở cửa.
-   - KDS phân trạm Bếp/Bar, cập nhật trạng thái món realtime qua SSE; khi Bếp hoặc Quản lý bật/tắt trạng thái còn món tại chi nhánh (`branch_menu_items`), cập nhật được đẩy live tức thì sang POS và website khách hàng.
-4. **Thu ngân, Ca két tiền & Phê duyệt 2 cấp:**
+   - Màn hình Bếp chỉ hiển thị món chế biến (`KITCHEN`, bỏ trạm Bar và đồ uống); Bếp bấm `Ra món` trực tiếp (`PENDING → READY`). Khi thu ngân báo hủy món bếp trước khi ra món, món chuyển `VOID_REQUESTED` để Bếp xác nhận/từ chối và bắn thông báo realtime (SSE + `BroadcastChannel`) về POS; món lấy sẵn/đồ uống/đã `READY` được hủy trực tiếp.
+   - Khi Bếp hoặc Quản lý bật/tắt trạng thái còn món tại chi nhánh (`branch_menu_items`), cập nhật được đẩy live tức thì sang POS và website khách hàng.
+4. **Thu ngân, Ca két tiền & Duyệt hoàn tiền 2 cấp:**
    - Quy trình mở/chốt ca thu ngân (`cash_sessions`) có đối soát tiền mặt đầu ca – thu/chi/hoàn tiền trong ca – tiền bàn giao thực tế.
-   - Hỗ trợ thanh toán gộp nhiều phương thức (`payment_tenders`: tiền mặt, thẻ, chuyển khoản/QR, đổi điểm).
-   - Yêu cầu giảm giá vượt ngưỡng chi nhánh, hủy món đã nấu, hoặc hoàn tiền đi qua hàng đợi phê duyệt 2 cấp (`approval_requests`), không cho phép tự duyệt.
+   - Hỗ trợ thanh toán gộp nhiều phương thức (`payment_tenders`: tiền mặt, chuyển khoản/VietQR), áp mã giảm giá và đổi điểm hội viên (đã gỡ bỏ giảm thủ công và thanh toán thẻ).
+   - Yêu cầu hoàn tiền (`REFUND`) đi qua hàng đợi phê duyệt 2 cấp (`approval_requests`) để Quản lý cơ sở duyệt, không cho phép tự duyệt.
 5. **Kho nguyên liệu (FEFO & Giá vốn BQ) & Nhập hàng:**
    - 3 tab vận hành gọn (`Tồn kho`, `Nhập hàng`, `Lịch sử xuất / nhập`), trừ kho tự động theo định lượng món (`recipes`) và lô hạn sử dụng gần nhất (FEFO).
    - Hỗ trợ nhập hàng trực tiếp 1 bước (`POST /purchase-orders/direct-receive`) cập nhật giá vốn bình quân gia quyền, theo dõi công nợ NCC, nhập nguyên liệu hàng loạt và xuất Excel toàn chuỗi (cho `OWNER`) hoặc theo chi nhánh.
@@ -259,7 +267,7 @@ savoris_new/
 │  │  └─ configuration/ exception/            # Cấu hình hệ thống, BootstrapDataSeeder, xử lý lỗi chuẩn hóa
 │  ├─ src/main/resources/
 │  │  ├─ application.yml                      # Cấu hình runtime & tham số nghiệp vụ mặc định
-│  │  └─ db/migration/                        # Flyway V1–V52
+│  │  └─ db/migration/                        # Flyway V1–V57
 │  └─ src/test/java/com/savoris/              # Integration tests chạy trên PostgreSQL thật (schema savoris_test)
 ├─ savoris_fe/                                # Frontend React 19 + TypeScript + Vite 8
 │  └─ src/
@@ -294,7 +302,7 @@ Các biến môi trường được mô tả trong [.env.example](.env.example) 
 | `BOOTSTRAP_ENABLED`, `BOOTSTRAP_PASSWORD` | Khởi tạo | Tự seed 4 chi nhánh & 4 tài khoản mẫu khi DB trống hoàn toàn (`>= 12` ký tự) |
 | `CLOUDINARY_URL` | Media | Upload ảnh thực đơn/cửa hàng (để trống = tắt, QR ngân hàng fallback vào DB) |
 | `SEPAY_API_KEY` | Thanh toán | API key xác thực webhook SePay tự gạch nợ (`Authorization: Apikey <key>`) |
-| `TAKEAWAY_PAYMENT_TIMEOUT_MINUTES` | Vận hành | Thời hạn tự hủy đơn mang về chưa thanh toán (mặc định `30` phút) |
+| `TAKEAWAY_PAYMENT_TIMEOUT_MINUTES` | Vận hành | Thời hạn tự hủy đơn mang về chưa thanh toán (mặc định `15` phút) |
 | `WAITLIST_EXPIRE_MINUTES` | Vận hành | Thời hạn tự chuyển `EXPIRED` cho hàng chờ walk-in quá giờ (mặc định `240` phút) |
 | `HOUSEKEEPING_INTERVAL_MS`, `HOUSEKEEPING_INITIAL_DELAY_MS` | Housekeeping | Chu kỳ và độ trễ khởi động job dọn dữ liệu (mặc định `21600000` ms = 6 giờ / `120000` ms) |
 | `HOUSEKEEPING_REVOKED_TOKEN_DAYS`, `HOUSEKEEPING_IDEMPOTENCY_DAYS`, `HOUSEKEEPING_TERMINAL_PUSH_HOURS` | Housekeeping | Thời gian lưu giữ token đã thu hồi (`7` ngày), idempotency (`7` ngày), push subscription đơn kết thúc (`24` giờ) |
@@ -328,9 +336,8 @@ npm run build       # tsc -b && vite build
 npm run test:e2e
 ```
 
-Kết quả kiểm thử xác nhận trên phiên bản **`V52`**:
-- **Backend (`mvnw.cmd -B test`):** **217 test chạy, 216 pass, 0 lỗi, 0 failure, 1 skip có chủ đích (`PeakLoadTest`)**.
-- **Frontend (`oxlint` + `tsc` + `vitest` + `vite build`):** **39/39 file — 150/150 test pass**, `oxlint` 0 lỗi, `typecheck` 0 lỗi, `vite build` thành công.
+> [!NOTE]
+> Toàn bộ backend integration tests (`mvnw.cmd -B test`) chạy trên PostgreSQL thật ở schema cô lập `savoris_test`; frontend kiểm tra toàn diện qua `oxlint`, `tsc --noEmit`, `vitest run` và `vite build`.
 
 ---
 
