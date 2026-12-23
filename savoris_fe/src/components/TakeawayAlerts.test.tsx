@@ -116,11 +116,11 @@ describe('waitDuration & TakeawayAlerts', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Bàn B03 · B1-TEST-0050/ }))
     fireEvent.click(screen.getByLabelText(/Chia nhiều phương thức/))
 
-    // Switch primary tender to CARD: second method must not remain CARD
-    fireEvent.click(screen.getByRole('radio', { name: 'Thẻ' }))
+    // Switch primary tender to bank transfer: second method must not remain bank transfer
+    fireEvent.click(screen.getByRole('radio', { name: 'Chuyển khoản / VietQR' }))
     const split2Select = screen.getByLabelText(/Phần 2/) as HTMLSelectElement
-    expect(split2Select.value).not.toBe('CARD')
+    expect(split2Select.value).not.toBe('BANK_TRANSFER')
     const optionValues = [...split2Select.options].map((o) => o.value)
-    expect(optionValues).not.toContain('CARD')
+    expect(optionValues).not.toContain('BANK_TRANSFER')
   })
 })
