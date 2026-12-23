@@ -1,10 +1,12 @@
 package com.savoris.repository;
 
+import com.savoris.constant.AssignmentStatus;
 import com.savoris.entity.StaffRoleAssignmentEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -16,7 +18,13 @@ public interface StaffRoleAssignmentRepository extends JpaRepository<StaffRoleAs
     Optional<StaffRoleAssignmentEntity> findFirstByStaffIdAndSourceAndStatusOrderByIdDesc(
         Integer staffId,
         String source,
-        com.savoris.constant.AssignmentStatus status
+        AssignmentStatus status
+    );
+
+    List<StaffRoleAssignmentEntity> findByStaffIdAndSourceAndStatus(
+        Integer staffId,
+        String source,
+        AssignmentStatus status
     );
 
     @Query(value = """
@@ -27,11 +35,11 @@ public interface StaffRoleAssignmentRepository extends JpaRepository<StaffRoleAs
         join permissions p on p.id = rp.permission_id
         where a.staff_id = :staffId
           and a.status = 'ACTIVE'
-          and a.valid_from <= current_timestamp
-          and (a.valid_to is null or a.valid_to > current_timestamp)
+          and a.valid_from <= :now
+          and (a.valid_to is null or a.valid_to > :now)
           and (a.scope_type = 'GLOBAL' or (a.scope_type = 'BRANCH' and a.branch_id is not null))
         """, nativeQuery = true)
-    List<String> findActivePermissionCodes(@Param("staffId") Integer staffId);
+    List<String> findActivePermissionCodes(@Param("staffId") Integer staffId, @Param("now") LocalDateTime now);
 
     @Query(value = """
         select distinct p.code
@@ -41,13 +49,14 @@ public interface StaffRoleAssignmentRepository extends JpaRepository<StaffRoleAs
         join permissions p on p.id = rp.permission_id
         where a.staff_id = :staffId
           and a.status = 'ACTIVE'
-          and a.valid_from <= current_timestamp
-          and (a.valid_to is null or a.valid_to > current_timestamp)
+          and a.valid_from <= :now
+          and (a.valid_to is null or a.valid_to > :now)
           and (a.scope_type = 'GLOBAL' or (a.scope_type = 'BRANCH' and a.branch_id = :branchId))
         """, nativeQuery = true)
     List<String> findActivePermissionCodesAtBranch(
         @Param("staffId") Integer staffId,
-        @Param("branchId") Integer branchId
+        @Param("branchId") Integer branchId,
+        @Param("now") LocalDateTime now
     );
 
     @Query(value = """
@@ -59,10 +68,10 @@ public interface StaffRoleAssignmentRepository extends JpaRepository<StaffRoleAs
         where a.staff_id = :staffId
           and a.scope_type = 'GLOBAL'
           and a.status = 'ACTIVE'
-          and a.valid_from <= current_timestamp
-          and (a.valid_to is null or a.valid_to > current_timestamp)
+          and a.valid_from <= :now
+          and (a.valid_to is null or a.valid_to > :now)
         """, nativeQuery = true)
-    List<String> findActiveGlobalPermissionCodes(@Param("staffId") Integer staffId);
+    List<String> findActiveGlobalPermissionCodes(@Param("staffId") Integer staffId, @Param("now") LocalDateTime now);
 
     @Query(value = """
         select distinct r.code
@@ -70,11 +79,11 @@ public interface StaffRoleAssignmentRepository extends JpaRepository<StaffRoleAs
         join roles r on r.id = a.role_id and r.active = true
         where a.staff_id = :staffId
           and a.status = 'ACTIVE'
-          and a.valid_from <= current_timestamp
-          and (a.valid_to is null or a.valid_to > current_timestamp)
+          and a.valid_from <= :now
+          and (a.valid_to is null or a.valid_to > :now)
           and (a.scope_type = 'GLOBAL' or (a.scope_type = 'BRANCH' and a.branch_id is not null))
         """, nativeQuery = true)
-    List<String> findActiveRoleCodes(@Param("staffId") Integer staffId);
+    List<String> findActiveRoleCodes(@Param("staffId") Integer staffId, @Param("now") LocalDateTime now);
 
     @Query(value = """
         select distinct r.code
@@ -82,13 +91,14 @@ public interface StaffRoleAssignmentRepository extends JpaRepository<StaffRoleAs
         join roles r on r.id = a.role_id and r.active = true
         where a.staff_id = :staffId
           and a.status = 'ACTIVE'
-          and a.valid_from <= current_timestamp
-          and (a.valid_to is null or a.valid_to > current_timestamp)
+          and a.valid_from <= :now
+          and (a.valid_to is null or a.valid_to > :now)
           and (a.scope_type = 'GLOBAL' or (a.scope_type = 'BRANCH' and a.branch_id = :branchId))
         """, nativeQuery = true)
     List<String> findActiveRoleCodesAtBranch(
         @Param("staffId") Integer staffId,
-        @Param("branchId") Integer branchId
+        @Param("branchId") Integer branchId,
+        @Param("now") LocalDateTime now
     );
 
     @Query(value = """
@@ -97,11 +107,11 @@ public interface StaffRoleAssignmentRepository extends JpaRepository<StaffRoleAs
         join roles r on r.id = a.role_id and r.active = true
         where a.staff_id = :staffId
           and a.status = 'ACTIVE'
-          and a.valid_from <= current_timestamp
-          and (a.valid_to is null or a.valid_to > current_timestamp)
+          and a.valid_from <= :now
+          and (a.valid_to is null or a.valid_to > :now)
           and (a.scope_type = 'GLOBAL' or (a.scope_type = 'BRANCH' and a.branch_id is not null))
         """, nativeQuery = true)
-    long countActiveAssignments(@Param("staffId") Integer staffId);
+    long countActiveAssignments(@Param("staffId") Integer staffId, @Param("now") LocalDateTime now);
 
     @Query(value = """
         select count(distinct a.branch_id)
@@ -110,10 +120,10 @@ public interface StaffRoleAssignmentRepository extends JpaRepository<StaffRoleAs
         where a.staff_id = :staffId
           and a.scope_type = 'BRANCH'
           and a.status = 'ACTIVE'
-          and a.valid_from <= current_timestamp
-          and (a.valid_to is null or a.valid_to > current_timestamp)
+          and a.valid_from <= :now
+          and (a.valid_to is null or a.valid_to > :now)
         """, nativeQuery = true)
-    long countActiveBranchScopes(@Param("staffId") Integer staffId);
+    long countActiveBranchScopes(@Param("staffId") Integer staffId, @Param("now") LocalDateTime now);
 
     @Query(value = """
         select distinct a.branch_id
@@ -124,13 +134,14 @@ public interface StaffRoleAssignmentRepository extends JpaRepository<StaffRoleAs
         where a.staff_id = :staffId
           and a.scope_type = 'BRANCH'
           and a.status = 'ACTIVE'
-          and a.valid_from <= current_timestamp
-          and (a.valid_to is null or a.valid_to > current_timestamp)
+          and a.valid_from <= :now
+          and (a.valid_to is null or a.valid_to > :now)
           and p.code = :permissionCode
         order by a.branch_id
         """, nativeQuery = true)
     List<Integer> findActiveBranchIdsForPermission(
         @Param("staffId") Integer staffId,
-        @Param("permissionCode") String permissionCode
+        @Param("permissionCode") String permissionCode,
+        @Param("now") LocalDateTime now
     );
 }

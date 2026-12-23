@@ -61,13 +61,17 @@ function stripPortalPrefix(pathname: string): string {
 }
 
 function SignedIn() {
-  const { session, authLoading, role } = useAuth()
+  const { session, authLoading, role, can } = useAuth()
   const { pathname, search } = useLocation()
   if (authLoading) return <div className="ap-auth-loading" aria-busy="true">Đang xác thực…</div>
   if (!session) return <Navigate to={`${STAFF}/dang-nhap`} replace />
   const base = roleBase(role)
   if (pathname !== base && !pathname.startsWith(`${base}/`)) {
     const sub = stripPortalPrefix(pathname)
+    const entry = sub ? MENU.find((m) => sub.startsWith(stripPortalPrefix(m.to))) : undefined
+    if (!entry || !entry.show(can)) {
+      return <Navigate to={homePath(can, role)} replace />
+    }
     return <Navigate to={`${base}${sub}${search}`} replace />
   }
   return <Outlet />
