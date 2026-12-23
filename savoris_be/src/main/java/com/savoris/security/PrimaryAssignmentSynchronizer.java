@@ -24,15 +24,17 @@ public class PrimaryAssignmentSynchronizer {
 
     public void sync(StaffEntity staff, Integer actorId) {
         LocalDateTime now = LocalDateTime.now();
-        assignmentRepository
-            .findFirstByStaffIdAndSourceAndStatusOrderByIdDesc(staff.getId(), SOURCE, AssignmentStatus.ACTIVE)
-            .ifPresent(existing -> {
-                existing.setStatus(AssignmentStatus.REVOKED);
-                existing.setValidTo(now);
-                existing.setRevokedAt(now);
-                existing.setRevokedBy(actorId);
-                assignmentRepository.save(existing);
-            });
+        for (StaffRoleAssignmentEntity existing : assignmentRepository
+            .findByStaffIdAndSourceAndStatus(staff.getId(), SOURCE, AssignmentStatus.ACTIVE)) {
+            existing.setStatus(AssignmentStatus.REVOKED);
+            LocalDateTime validTo = existing.getValidFrom() != null && !now.isAfter(existing.getValidFrom())
+                ? existing.getValidFrom().plusNanos(1_000)
+                : now;
+            existing.setValidTo(validTo);
+            existing.setRevokedAt(now);
+            existing.setRevokedBy(actorId);
+            assignmentRepository.save(existing);
+        }
 
         StaffRoleAssignmentEntity assignment = new StaffRoleAssignmentEntity();
         assignment.setStaffId(staff.getId());

@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -18,12 +19,12 @@ public class AssignmentPermissionResolver {
 
     @Transactional(readOnly = true)
     public Set<Permission> permissions(Integer staffId) {
-        return toPermissions(assignmentRepository.findActivePermissionCodes(staffId));
+        return toPermissions(assignmentRepository.findActivePermissionCodes(staffId, LocalDateTime.now()));
     }
 
     @Transactional(readOnly = true)
     public Set<Permission> permissionsAtBranch(Integer staffId, Integer branchId) {
-        return toPermissions(assignmentRepository.findActivePermissionCodesAtBranch(staffId, branchId));
+        return toPermissions(assignmentRepository.findActivePermissionCodesAtBranch(staffId, branchId, LocalDateTime.now()));
     }
 
     @Transactional(readOnly = true)
@@ -33,32 +34,32 @@ public class AssignmentPermissionResolver {
 
     @Transactional(readOnly = true)
     public boolean hasGlobal(Integer staffId, Permission permission) {
-        return toPermissions(assignmentRepository.findActiveGlobalPermissionCodes(staffId)).contains(permission);
+        return toPermissions(assignmentRepository.findActiveGlobalPermissionCodes(staffId, LocalDateTime.now())).contains(permission);
     }
 
     @Transactional(readOnly = true)
     public List<String> roles(Integer staffId) {
-        return assignmentRepository.findActiveRoleCodes(staffId);
+        return assignmentRepository.findActiveRoleCodes(staffId, LocalDateTime.now());
     }
 
     @Transactional(readOnly = true)
     public List<String> rolesAtBranch(Integer staffId, Integer branchId) {
-        return assignmentRepository.findActiveRoleCodesAtBranch(staffId, branchId);
+        return assignmentRepository.findActiveRoleCodesAtBranch(staffId, branchId, LocalDateTime.now());
     }
 
     @Transactional(readOnly = true)
     public boolean hasAssignments(Integer staffId) {
-        return assignmentRepository.countActiveAssignments(staffId) > 0;
+        return assignmentRepository.countActiveAssignments(staffId, LocalDateTime.now()) > 0;
     }
 
     @Transactional(readOnly = true)
     public boolean hasMultipleBranchScopes(Integer staffId) {
-        return assignmentRepository.countActiveBranchScopes(staffId) > 1;
+        return assignmentRepository.countActiveBranchScopes(staffId, LocalDateTime.now()) > 1;
     }
 
     @Transactional(readOnly = true)
     public List<Integer> branches(Integer staffId, Permission permission) {
-        return assignmentRepository.findActiveBranchIdsForPermission(staffId, permission.name());
+        return assignmentRepository.findActiveBranchIdsForPermission(staffId, permission.name(), LocalDateTime.now());
     }
 
     private Set<Permission> toPermissions(List<String> codes) {
