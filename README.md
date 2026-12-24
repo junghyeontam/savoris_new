@@ -20,11 +20,12 @@ Hệ thống quản lý chuỗi nhà hàng **SAVORIS** — nền tảng vận h�
 5. [Tài khoản mẫu](#5-tài-khoản-mẫu)
 6. [Kiến trúc Cơ sở dữ liệu (PostgreSQL 16 — Flyway V1–V57)](#6-kiến-trúc-cơ-sở-dữ-liệu-postgresql-16--flyway-v1v57)
 7. [Các phân hệ nghiệp vụ & Luồng vận hành chính](#7-các-phân-hệ-nghiệp-vụ--luồng-vận-hành-chính)
-8. [Cấu trúc mã nguồn & Tài liệu dự án](#8-cấu-trúc-mã-nguồn--tài-liệu-dự-án)
-9. [Cấu hình & Biến môi trường](#9-cấu-hình--biến-môi-trường)
-10. [Kiểm thử](#10-kiểm-thử)
-11. [Triển khai](#11-triển-khai)
-12. [Xử lý sự cố](#12-xử-lý-sự-cố)
+8. [Hướng dẫn sử dụng theo từng vai trò](#8-hướng-dẫn-sử-dụng-theo-từng-vai-trò)
+9. [Cấu trúc mã nguồn & Tài liệu dự án](#9-cấu-trúc-mã-nguồn--tài-liệu-dự-án)
+10. [Cấu hình & Biến môi trường](#10-cấu-hình--biến-môi-trường)
+11. [Kiểm thử](#11-kiểm-thử)
+12. [Triển khai](#12-triển-khai)
+13. [Xử lý sự cố](#13-xử-lý-sự-cố)
 
 ---
 
@@ -160,7 +161,7 @@ Danh sách tài khoản sẵn có trong seed sau khi backend chạy migration t�
 ## 6. Kiến trúc Cơ sở dữ liệu (PostgreSQL 16 — Flyway V1–V57)
 
 - **Hệ quản trị:** PostgreSQL 16. Schema thuộc quyền quản lý duy nhất của **Flyway** tại [`savoris_be/src/main/resources/db/migration`](savoris_be/src/main/resources/db/migration) (**V1–V57**). Hibernate cấu hình `ddl-auto: validate`, không tự ý chỉnh sửa schema.
-- **Quy mô hiện tại (`V57`):** **52 bảng nghiệp vụ đang hoạt động** (trong đó `audit_logs` được phân vùng theo tháng từ `V55`), tổ chức thành **9 phân hệ** (+ `flyway_schema_history`; integration test dùng schema riêng `savoris_test`).
+- **Quy mô hiện tại (`V57`):** **52 bảng nghiệp vụ đang hoạt động** (gồm **51** bảng thường + **1** bảng cha phân vùng `audit_logs` theo tháng từ `V55` với 37 phân vùng con, cộng thêm `flyway_schema_history` là 90 bảng vật lý trong schema `public`; integration test dùng schema riêng `savoris_test`).
 
 ### Tổng quan 9 phân hệ CSDL
 
@@ -251,7 +252,54 @@ Tài liệu thiết kế CSDL chi tiết (đã đồng bộ tới `V52`):
 
 ---
 
-## 8. Cấu trúc mã nguồn & Tài liệu dự án
+## 8. Hướng dẫn sử dụng theo từng vai trò
+
+### 8.1. Khách hàng (Website công khai — không bắt buộc đăng nhập)
+1. **Xem chi nhánh, thực đơn & đánh giá:** Truy cập <http://localhost:5173>, chọn chi nhánh để xem giờ mở cửa thực tế, thực đơn riêng của chi nhánh (trạng thái còn món/hết món cập nhật live) và đánh giá món ăn.
+2. **Đặt bàn trực tuyến (`/dat-ban`):**
+   - Chọn chi nhánh, ngày, khung giờ còn trống, số khách và nhập tên + SĐT.
+   - Sau khi gửi, hệ thống trả về mã đặt bàn `DB-xx`. Nếu **chưa đăng nhập**, lịch đặt tự động lưu vào `localStorage` của trình duyệt để xem lại tại `/tai-khoan#lich-su-thiet-bi` và tự cập nhật trạng thái realtime (`Chờ xác nhận → Đã xác nhận / Từ chối / Đã xếp bàn`) khi thu ngân/quản lý xử lý.
+3. **Đặt món mang về (`/mang-ve`):**
+   - Chọn chi nhánh đang mở nhận mang về và đã cấu hình tài khoản ngân hàng (`VietQR`).
+   - Thêm món vào giỏ, chọn nhận ngay hoặc hẹn giờ lấy, nhập mã giảm giá (nếu có) hoặc đổi điểm (nếu đã đăng nhập hội viên).
+   - Quét mã **VietQR** chuyển khoản trong **15 phút** (đúng số tiền & nội dung chuyển khoản là mã đơn) rồi bấm **`Tôi đã chuyển khoản`** (hoặc hệ thống tự gạch nợ nếu bật SePay webhook).
+   - Theo dõi tiến độ đơn realtime tại `/don-mang-ve/:token` (`Chờ thanh toán → Chờ xác nhận → Đang chế biến → Sẵn sàng nhận món → Đã bàn giao`). Khi nhận hàng xong, bấm **`Đã nhận được hàng`** để hoàn tất đơn và mở chức năng đánh giá món.
+4. **Tài khoản hội viên (`/tai-khoan`) & Hỗ trợ (`/ho-tro`):**
+   - Đăng ký/đăng nhập bằng SĐT để tích điểm theo hạng thành viên, xem toàn bộ lịch sử đặt bàn & đơn hàng (kể cả đơn dùng tại bàn đã gắn SĐT), hủy đơn/đặt bàn trước khi xử lý, và gửi đánh giá món ăn đã mua.
+
+### 8.2. Thu ngân / Máy POS Quầy (`CASHIER` → `/thungan/pos`)
+1. **Mở ca thu ngân:** Vào **`Thanh toán`** → bấm **`Mở ca`**, nhập tiền mặt đầu ca trước khi tạo đơn hoặc thu tiền.
+2. **Phục vụ tại bàn (`POS`):**
+   - Chọn bàn **Trống** trên sơ đồ → **`+ Gọi thêm món`** (đồ ăn gửi sang Màn hình Bếp; đồ uống tự sẵn sàng tại quầy).
+   - Khi Bếp bấm **`Ra món`**, POS nhận thông báo realtime kèm âm báo; bấm xác nhận bưng món (`SERVED`).
+   - **Hủy món:** Món làm sẵn/đồ uống/đã `READY` được hủy trực tiếp. Món bếp đang `PENDING` hoặc `COOKING` khi thu ngân báo hủy sẽ chuyển sang **`Chờ bếp xác nhận hủy`** (`VOID_REQUESTED`) và tạm khóa thanh toán cho tới khi Bếp bấm **Xác nhận hủy** hoặc **Từ chối**.
+3. **Tiếp nhận đặt bàn & Hàng chờ (`Đặt bàn & Hàng chờ`):**
+   - Nhận thông báo realtime khi có khách đặt bàn mới; bấm **`Xác nhận`** / **`Từ chối`** (kèm lý do) / **`Khách đã đến`** / **`Xếp bàn`** để mở phiên ăn tại bàn.
+4. **Xử lý đơn mang về (`Đơn hàng & Mang về`):**
+   - Khi có đơn mang về mới, hệ thống phát cảnh báo; kiểm tra tiền vào tài khoản rồi bấm **`Xác nhận đã chuyển khoản`** để đẩy món sang Bếp (hoặc **`Từ chối đơn`** kèm lý do).
+   - Sau khi Bếp ra đủ món, bấm **`Đóng gói & Sẵn sàng`** → **`Bàn giao cho khách`** (`HANDED_OVER`); bước `Hoàn thành` do khách tự xác nhận trên web (hoặc tự động sau 2 giờ).
+5. **Thanh toán & Chốt ca (`Thanh toán`):**
+   - Chọn hóa đơn → gắn SĐT hội viên để tích/đổi điểm hoặc nhập mã giảm giá → chọn **`Tiền mặt`**, **`Chuyển khoản / VietQR`** hoặc **`Chia nhiều phương thức`** → bấm **`Thu ... đ`**.
+   - Nếu cần hoàn tiền đơn đã thu: tạo yêu cầu hoàn tiền để Quản lý cơ sở duyệt; cuối ca bấm **`Chốt ca`** và nhập tiền mặt thực tế đếm được.
+
+### 8.3. Màn hình Bếp (`KITCHEN` → `/bep/kitchen`)
+1. **Theo dõi phiếu món (`KDS`):** Chỉ hiển thị các món cần chế biến tại bếp (không hiển thị đồ uống); món mới vào tự động phát âm báo.
+2. **Ra món & Báo sự cố:** Bấm **`✓ Ra món`** để báo hoàn thành món và bắn thông báo realtime về POS; nếu thiếu nguyên liệu/chậm, bấm **`Báo sự cố`** hoặc mở **`Báo hết món`** để tắt tạm món tại chi nhánh.
+3. **Xử lý yêu cầu hủy món từ Thu ngân:** Khi thấy cảnh báo vàng **`YÊU CẦU HỦY`**, bấm **`✓ Xác nhận hủy`** (trừ khỏi bill, hoàn kho nếu cần) hoặc **`✕ Từ chối`** (chọn/nhập lý do) để trả thông báo realtime về máy POS.
+
+### 8.4. Quản lý cơ sở (`BRANCH_MANAGER` → `/quanly/overview`)
+- Điều hành toàn bộ hoạt động tại chi nhánh được giao: theo dõi **Tổng quan**, cấu hình **Sơ đồ bàn & Khu vực**, quản lý **Thực đơn chi nhánh** (giá riêng & còn/hết món), **Kho & Nhập hàng 1 bước** (`Nhập kho ngay`), **Nhân sự & Chấm công** (tạo hồ sơ NV, điểm danh, bật Cổng nhân viên `/nhan-vien`, chốt kỳ công), **Duyệt yêu cầu hoàn tiền (`REFUND`)**, xử lý **Hỗ trợ khách hàng** và xem **Nhật ký hoạt động** của chi nhánh.
+
+### 8.5. Quản trị chuỗi (`OWNER` → `/admin/overview`)
+- Giám sát doanh thu, công suất bếp, tồn kho (có **Xuất Excel**) và **Báo cáo lợi nhuận** toàn chuỗi hoặc lọc từng chi nhánh.
+- Quản lý **Chi nhánh** (thêm/sửa/tắt mở chi nhánh), **Giờ mở cửa & lịch đóng cửa**, **Thực đơn gốc & Định lượng (`Recipes`)**, **Mã giảm giá**, **Kiểm duyệt đánh giá**, **Tài khoản & Phân quyền** (tạo/khóa tài khoản và đổi vai trò/phạm vi áp dụng tức thì), **Cài đặt hệ thống** (VAT, phí dịch vụ, tài khoản ngân hàng VietQR từng chi nhánh) và **Nhật ký hoạt động** toàn chuỗi.
+
+### 8.6. Cổng nhân viên HR (`/nhan-vien`)
+- Nhân viên phục vụ/bếp/tạp vụ được Quản lý bật quyền cổng có thể đăng nhập bằng mã nhân viên hoặc SĐT + mật khẩu riêng để tự xem lịch sử chấm công, số công/tăng ca và thu nhập dự kiến theo từng kỳ lương.
+
+---
+
+## 9. Cấu trúc mã nguồn & Tài liệu dự án
 
 ```text
 savoris_new/
@@ -287,7 +335,7 @@ savoris_new/
 
 ---
 
-## 9. Cấu hình & Biến môi trường
+## 10. Cấu hình & Biến môi trường
 
 Các biến môi trường được mô tả trong [.env.example](.env.example) và [application.yml](savoris_be/src/main/resources/application.yml):
 
@@ -313,7 +361,7 @@ Các biến môi trường được mô tả trong [.env.example](.env.example) 
 
 ---
 
-## 10. Kiểm thử
+## 11. Kiểm thử
 
 Backend chạy integration test trên **PostgreSQL thật ở schema cô lập `savoris_test`** (Flyway tự dựng và reset sạch schema `savoris_test` ở mỗi lượt test, **không bao giờ đụng vào schema `public`**).
 
@@ -341,20 +389,20 @@ npm run test:e2e
 
 ---
 
-## 11. Triển khai
+## 12. Triển khai
 
 - **Backend:** Đóng gói bằng [savoris_be/Dockerfile](savoris_be/Dockerfile) (build context `savoris_be/`, Java 25, múi giờ `Asia/Ho_Chi_Minh`) hoặc [savoris_be/Procfile](savoris_be/Procfile). Cần cung cấp `PORT`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH`, `CORS_ALLOWED_ORIGINS` (và `SEPAY_API_KEY` / `CLOUDINARY_URL` nếu kích hoạt). Flyway tự động migrate khi ứng dụng khởi động.
 - **Frontend:** Triển khai tĩnh hoặc trên Vercel (thư mục output `dist/`, cấu hình rewrite SPA tại [savoris_fe/vercel.json](savoris_fe/vercel.json)); đặt biến môi trường build `VITE_API_BASE_URL` trỏ về URL backend `/api/v1` (hoặc gốc API theo cấu hình client).
 
 ---
 
-## 12. Xử lý sự cố
+## 13. Xử lý sự cố
 
 | Triệu chứng | Nguyên nhân & Cách xử lý |
 |---|---|
 | `Docker is not running` | Mở Docker Desktop trước khi chạy `.\start-local.ps1` |
 | Xung đột cổng `5432`, `5433`, `8080`, `5173` | Dừng tiến trình đang chiếm cổng hoặc cập nhật `DB_PORT` / `BACKEND_PORT` trong `.env` |
 | Backend không khởi động | Kiểm tra chi tiết tại `.local-run/backend.err.log` và `.local-run/backend.out.log` |
-| Test backend báo lỗi `28P01 password authentication failed` | Chưa nạp `.env` hoặc sai `DB_PORT` trong `TEST_DB_URL`: chạy đúng chuỗi lệnh ở [mục 10](#10-kiểm-thử) |
+| Test backend báo lỗi `28P01 password authentication failed` | Chưa nạp `.env` hoặc sai `DB_PORT` trong `TEST_DB_URL`: chạy đúng chuỗi lệnh ở [mục 11](#11-kiểm-thử) |
 | Báo thiếu quyền hoặc lỗi dữ liệu sau khi `git pull` | Chạy `.\start-local.ps1 -Rebuild` để áp dụng Flyway migration mới, sau đó đăng xuất & đăng nhập lại |
 | Quên mật khẩu DB hoặc cần dựng lại DB Docker sạch hoàn toàn | Xem mật khẩu trong `.env`; hoặc chạy `docker compose down -v` *(lưu ý: lệnh này xóa dữ liệu volume Docker của dự án local)* rồi chạy lại `.\start-local.ps1` |
